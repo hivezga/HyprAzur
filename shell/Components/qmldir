@@ -1,0 +1,10 @@
+module qs.Components
+StyledText 1.0 StyledText.qml
+Glyph 1.0 Glyph.qml
+Card 1.0 Card.qml
+HoverButton 1.0 HoverButton.qml
+IconButton 1.0 IconButton.qml
+StyledSlider 1.0 StyledSlider.qml
+StyledSwitch 1.0 StyledSwitch.qml
+SearchField 1.0 SearchField.qml
+SectionLabel 1.0 SectionLabel.qml

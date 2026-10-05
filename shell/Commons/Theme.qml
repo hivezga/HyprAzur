@@ -1,0 +1,124 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Palette, type and motion tokens for the whole shell.
+// Colors come from the active theme's colors.json (written by `hyprazur theme set`)
+// and update live: the file is watched, and `hyprazur theme set` also pokes IPC.
+Singleton {
+  id: root
+
+  // ---- Palette (Everforest until the theme file loads) -------------------
+  property string mode: "dark"
+  property color background: "#2d353b"
+  property color backgroundDark: "#21272c"
+  property color backgroundDarker: "#181d20"
+  property color backgroundLight: "#343f44"
+  property color foreground: "#d3c6aa"
+  property color foregroundDim: "#9da9a0"
+  property color muted: "#475258"
+  property color accent: "#7fbbb3"
+  property color selection: "#3d484d"
+  property color red: "#e67e80"
+  property color orange: "#e09d7f"
+  property color yellow: "#dbbc7f"
+  property color green: "#a7c080"
+  property color cyan: "#83c092"
+  property color blue: "#7fbbb3"
+  property color magenta: "#d699b6"
+
+  // ---- Surfaces -----------------------------------------------------------
+  // Translucent so Hyprland's layer blur (default/hypr/layers.lua) shows through.
+  readonly property color surface: alpha(background, 0.82)
+  readonly property color surfaceStrong: alpha(backgroundDark, 0.94)
+  readonly property color surfaceRaised: alpha(backgroundLight, 0.9)
+  readonly property color surfaceHover: alpha(foreground, 0.08)
+  readonly property color surfacePressed: alpha(foreground, 0.14)
+  readonly property color border: alpha(foreground, 0.1)
+  readonly property color borderStrong: alpha(accent, 0.55)
+  readonly property color onAccent: backgroundDarker
+
+  // ---- Type ---------------------------------------------------------------
+  readonly property string fontFamily: "JetBrainsMono Nerd Font"
+  readonly property string fontFamilyUi: "Noto Sans"
+  readonly property int fontXs: 10
+  readonly property int fontSm: 11
+  readonly property int fontMd: 13
+  readonly property int fontLg: 16
+  readonly property int fontXl: 22
+  readonly property int fontHuge: 64
+
+  // ---- Shape & spacing ----------------------------------------------------
+  readonly property int radiusSm: 6
+  readonly property int radius: 10
+  readonly property int radiusLg: 16
+  readonly property int gap: 8
+  readonly property int pad: 12
+  readonly property int padLg: 18
+
+  // ---- Motion -------------------------------------------------------------
+  readonly property int animFast: 120
+  readonly property int anim: 220
+  readonly property int animSlow: 380
+  readonly property int easing: Easing.OutCubic
+  readonly property int easingEmphasized: Easing.OutBack
+
+  function alpha(c, a) {
+    return Qt.rgba(c.r, c.g, c.b, a)
+  }
+
+  function mix(a, b, t) {
+    return Qt.rgba(a.r * (1 - t) + b.r * t, a.g * (1 - t) + b.g * t, a.b * (1 - t) + b.b * t, a.a * (1 - t) + b.a * t)
+  }
+
+  function apply(text) {
+    let c
+    try {
+      c = JSON.parse(text)
+    } catch (e) {
+      console.warn("Theme: unreadable colors.json:", e)
+      return
+    }
+    const set = (prop, key) => { if (c[key]) root[prop] = c[key] }
+    root.mode = c.mode || "dark"
+    set("background", "background")
+    set("backgroundDark", "dark_background")
+    set("backgroundDarker", "darker_background")
+    set("backgroundLight", "lighter_background")
+    set("foreground", "foreground")
+    set("foregroundDim", "light_foreground")
+    set("muted", "muted")
+    set("accent", "accent")
+    set("selection", "selection")
+    set("red", "red")
+    set("orange", "orange")
+    set("yellow", "yellow")
+    set("green", "green")
+    set("cyan", "cyan")
+    set("blue", "blue")
+    set("magenta", "magenta")
+  }
+
+  function reload() {
+    colorsFile.reload()
+  }
+
+  FileView {
+    id: colorsFile
+    path: Paths.currentTheme + "/colors.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.apply(text())
+    onFileChanged: reload()
+  }
+
+  IpcHandler {
+    target: "theme"
+    // `hyprazur theme set` calls this after swapping the theme directory,
+    // because a replaced directory can drop the file watch.
+    function reload(): void {
+      root.reload()
+    }
+  }
+}

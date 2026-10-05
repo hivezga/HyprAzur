@@ -4,7 +4,12 @@
 -- is started without uwsm (the plain "Hyprland" fallback session), those files
 -- haven't been loaded, so read them here instead. They set HYPRAZUR_ENV=1.
 
-az.under_uwsm = os.getenv("HYPRAZUR_ENV") ~= nil
+-- Decide once per session: after the fallback below runs, HYPRAZUR_ENV is set
+-- in Hyprland's own environment, so a later reload must not re-check it.
+if HYPRAZUR_UNDER_UWSM == nil then
+  HYPRAZUR_UNDER_UWSM = os.getenv("HYPRAZUR_ENV") ~= nil
+end
+az.under_uwsm = HYPRAZUR_UNDER_UWSM
 
 local function load_env_file(path)
   local file = io.open(path, "r")
@@ -34,8 +39,10 @@ local function load_env_file(path)
   file:close()
 end
 
-if not az.under_uwsm then
+-- Load once: re-running would prepend $HOME/.local/bin to PATH again on every reload.
+if not az.under_uwsm and not HYPRAZUR_ENV_LOADED then
   local config = os.getenv("HOME") .. "/.config/uwsm/"
   load_env_file(config .. "env")
   load_env_file(config .. "env-hyprland")
+  HYPRAZUR_ENV_LOADED = true
 end

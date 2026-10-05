@@ -1,0 +1,94 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Hyprland
+
+// UI state shared by every module, plus the global shortcuts Hyprland triggers
+// (bindings use hl.dsp.global("hyprazur:<name>")).
+Singleton {
+  id: root
+
+  // The launcher handles every list-style picker.
+  property bool launcherOpen: false
+  property string launcherMode: "apps"   // apps | menu | power | theme | wallpaper | emoji | clipboard
+
+  // A single dropdown panel at a time (opened from the bar or a shortcut).
+  property string panel: ""              // audio | bluetooth | network | power | calendar | notifications
+  property bool cheatsheetOpen: false
+  property bool barVisible: true
+
+  // Overlays open on the monitor that has focus.
+  readonly property string focusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+
+  function openLauncher(mode) {
+    closeAll()
+    root.launcherMode = mode
+    root.launcherOpen = true
+  }
+
+  function toggleLauncher(mode) {
+    if (root.launcherOpen && root.launcherMode === mode) root.launcherOpen = false
+    else openLauncher(mode)
+  }
+
+  function togglePanel(name) {
+    const next = root.panel === name ? "" : name
+    closeAll()
+    root.panel = next
+  }
+
+  function toggleCheatsheet() {
+    const next = !root.cheatsheetOpen
+    closeAll()
+    root.cheatsheetOpen = next
+  }
+
+  function closeAll() {
+    root.launcherOpen = false
+    root.panel = ""
+    root.cheatsheetOpen = false
+  }
+
+  readonly property var shortcuts: [
+    { name: "launcher", description: "App launcher", run: () => root.toggleLauncher("apps") },
+    { name: "menu", description: "HyprAzur menu", run: () => root.toggleLauncher("menu") },
+    { name: "power", description: "Power menu", run: () => root.toggleLauncher("power") },
+    { name: "theme", description: "Theme picker", run: () => root.toggleLauncher("theme") },
+    { name: "wallpaper", description: "Wallpaper picker", run: () => root.toggleLauncher("wallpaper") },
+    { name: "emoji", description: "Emoji picker", run: () => root.toggleLauncher("emoji") },
+    { name: "clipboard", description: "Clipboard history", run: () => root.toggleLauncher("clipboard") },
+    { name: "cheatsheet", description: "Keybindings", run: () => root.toggleCheatsheet() },
+    { name: "bar", description: "Toggle bar", run: () => root.barVisible = !root.barVisible },
+    { name: "panel-audio", description: "Audio panel", run: () => root.togglePanel("audio") },
+    { name: "panel-bluetooth", description: "Bluetooth panel", run: () => root.togglePanel("bluetooth") },
+    { name: "panel-network", description: "Network panel", run: () => root.togglePanel("network") },
+    { name: "panel-power", description: "Power panel", run: () => root.togglePanel("power") },
+    { name: "panel-calendar", description: "Calendar", run: () => root.togglePanel("calendar") },
+    { name: "notifications", description: "Notification center", run: () => root.togglePanel("notifications") },
+    { name: "notification-dismiss", description: "Dismiss notification", run: () => Notifs.dismissLatest() },
+    { name: "notification-dismiss-all", description: "Dismiss all notifications", run: () => Notifs.dismissAll() },
+    { name: "dnd", description: "Do not disturb", run: () => Notifs.toggleDnd() }
+  ]
+
+  Variants {
+    model: root.shortcuts
+    GlobalShortcut {
+      required property var modelData
+      appid: "hyprazur"
+      name: modelData.name
+      description: modelData.description
+      onPressed: modelData.run()
+    }
+  }
+
+  // Same actions for scripts: qs -p ~/.local/share/hyprazur/shell ipc call shell run <name>
+  IpcHandler {
+    target: "shell"
+    function run(name: string): void {
+      const s = root.shortcuts.find(x => x.name === name)
+      if (s) s.run()
+    }
+    function close(): void { root.closeAll() }
+  }
+}
