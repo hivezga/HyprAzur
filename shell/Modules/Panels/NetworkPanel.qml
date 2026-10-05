@@ -8,6 +8,8 @@ import qs.Services
 
 // Wired status, Wi-Fi toggle, network list with password prompt.
 ColumnLayout {
+  // True inside System Settings (hides the "Settings…" link).
+  property bool embedded: false
   id: root
   spacing: Theme.pad
 
@@ -72,11 +74,5 @@ ColumnLayout {
     }
   }
 
-  HoverButton {
-    Layout.fillWidth: true
-    implicitHeight: 34
-    color: hovered ? Theme.surfaceHover : Theme.alpha(Theme.foreground, 0.05)
-    onClicked: { ShellState.panel = ""; Cli.launch([Config.launcher.terminal, "-e", "nmtui"]) }
-    StyledText { anchors.centerIn: parent; text: "󰒓  Advanced settings"; font.pixelSize: Theme.fontSm }
-  }
+  SettingsLink { visible: !root.embedded; page: "network"; label: "Network Settings…" }
 }

@@ -1,6 +1,5 @@
 //@ pragma UseQApplication
 //@ pragma Env QS_NO_RELOAD_POPUP=1
-//@ pragma IconTheme Papirus-Dark
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -13,6 +12,7 @@ import "Modules/Osd"
 import "Modules/Cheatsheet"
 import "Modules/Lock"
 import "Modules/Wallpaper"
+import "Modules/Settings"
 
 // HyprAzur Shell entry point (run by hyprazur-shell.service: qs -p <this dir>).
 ShellRoot {
@@ -25,4 +25,5 @@ ShellRoot {
   Cheatsheet {}
   Lock {}
   Idle {}
+  SystemSettings {}
 }

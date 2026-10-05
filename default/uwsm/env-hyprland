@@ -2,3 +2,6 @@
 # Bibata ships as an XCursor theme, which Hyprland uses when no hyprcursor
 # theme is set, so only the size is pinned here.
 export HYPRCURSOR_SIZE=24
+
+# System Settings. Keep this last.
+[ -r "$HOME/.local/state/hyprazur/settings/env-hyprland" ] && . "$HOME/.local/state/hyprazur/settings/env-hyprland"

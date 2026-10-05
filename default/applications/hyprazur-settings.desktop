@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=System Settings
+GenericName=Settings
+Comment=Appearance, displays, keyboard, shortcuts and everything else in HyprAzur
+Icon=preferences-system
+Exec=hyprazur settings
+Terminal=false
+Categories=Settings;System;
+Keywords=preferences;configuration;control center;theme;wallpaper;display;keyboard;mouse;shortcuts;
+StartupNotify=false

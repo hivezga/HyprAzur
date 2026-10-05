@@ -2,6 +2,8 @@
 -- Don't edit these files; override in ~/.config/hypr/*.lua instead.
 
 require("default.hypr.helpers")
+-- Values from System Settings that the defaults below read (az.settings.desktop.opacity, ...).
+az.settings = az.require_optional("hyprazur.settings.vars") or {}
 require("default.hypr.envs")
 require("default.hypr.looknfeel")
 require("default.hypr.input")
@@ -19,3 +21,7 @@ end
 
 -- Active theme (rendered by `hyprazur theme set`).
 az.require_optional("hyprazur.current.theme.hyprland")
+
+-- System Settings (generated from ~/.config/hyprazur/settings.json). Your own
+-- ~/.config/hypr/*.lua files load after this, so hand edits always win.
+az.require_optional("hyprazur.settings.hyprland")

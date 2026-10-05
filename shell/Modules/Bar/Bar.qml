@@ -6,9 +6,9 @@ import qs.Commons
 import qs.Services
 import "widgets"
 
-// One floating bar per monitor.
+// One floating bar per monitor (System Settings > Top Bar picks which monitors).
 Variants {
-  model: Quickshell.screens
+  model: Quickshell.screens.filter(s => !Config.bar.monitors || Config.bar.monitors.length === 0 || Config.bar.monitors.indexOf(s.name) >= 0)
 
   PanelWindow {
     id: bar
@@ -46,9 +46,14 @@ Variants {
 
         Logo {}
         Workspaces { monitorName: bar.modelData.name }
-        WindowTitle {
-          monitorName: bar.modelData.name
-          maxWidth: Math.max(0, island.width / 2 - 420)
+        // Optional widgets load only when enabled (System Settings > Top Bar).
+        Loader {
+          active: Config.bar.widgets.windowTitle
+          visible: active
+          sourceComponent: WindowTitle {
+            monitorName: bar.modelData.name
+            maxWidth: Math.max(0, island.width / 2 - 420)
+          }
         }
       }
 
@@ -57,7 +62,7 @@ Variants {
         anchors.centerIn: parent
         spacing: 8
 
-        MediaPill {}
+        Loader { active: Config.bar.widgets.media; visible: active && !!item && item.visible; sourceComponent: MediaPill {} }
         Clock {}
       }
 
@@ -68,8 +73,8 @@ Variants {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
 
-        Tray { barWindow: bar }
-        SystemStats {}
+        Loader { active: Config.bar.widgets.tray; visible: active && !!item && item.visible; sourceComponent: Tray { barWindow: bar } }
+        Loader { active: Config.bar.widgets.stats; visible: active; sourceComponent: SystemStats {} }
         StatusIcons {}
         NotificationBell {}
         PowerButton {}

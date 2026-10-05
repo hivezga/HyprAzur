@@ -10,8 +10,11 @@ az.window({ class = "^$", title = "^$", xwayland = true, float = true, fullscree
 -- Tag terminals once; other rules (scroll speed, transparency, clipboard) key off the tag.
 az.window("(kitty|Alacritty|foot|com.mitchellh.ghostty)", { tag = "+terminal" })
 
--- Gentle translucency for terminals so the blur shows through.
-az.window({ tag = "terminal" }, { opacity = "0.96 0.92" })
+-- Gentle translucency for terminals so the blur shows through (System Settings > Desktop & Windows).
+local opacity = (az.settings.desktop or {}).opacity or {}
+az.window({ tag = "terminal" }, {
+  opacity = string.format("%.2f %.2f", opacity.terminalActive or 0.96, opacity.terminalInactive or 0.92),
+})
 
 for _, file in ipairs({ "dialogs", "media", "system", "gaming" }) do
   require("default.hypr.apps." .. file)

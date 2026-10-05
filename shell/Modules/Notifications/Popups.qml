@@ -5,16 +5,23 @@ import Quickshell.Hyprland
 import qs.Commons
 import qs.Services
 
-// Notification popups, top-right of the focused monitor, under the bar.
+// Notification popups on the focused monitor, in the corner picked in
+// System Settings > Notifications (under the bar when it's at the top).
 PanelWindow {
   id: root
 
   screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
   visible: Notifs.popups.length > 0
 
-  anchors { top: true; right: true }
+  readonly property string position: Config.notifications.position || "top-right"
+  readonly property bool atTop: position.startsWith("top")
+  readonly property bool atLeft: position.endsWith("left")
+
+  anchors { top: atTop; bottom: !atTop; left: atLeft; right: !atLeft }
   margins {
     top: Config.bar.margin + (ShellState.barVisible ? Config.bar.height + Theme.gap : 0)
+    bottom: Config.bar.margin + Theme.gap
+    left: Config.bar.margin
     right: Config.bar.margin
   }
   implicitWidth: 380
@@ -43,8 +50,8 @@ PanelWindow {
         popup: true
         width: column.width
 
-        // Slide in from the right.
-        NumberAnimation on x { from: 48; to: 0; duration: Theme.anim; easing.type: Theme.easing }
+        // Slide in from the screen edge.
+        NumberAnimation on x { from: root.atLeft ? -48 : 48; to: 0; duration: Theme.anim; easing.type: Theme.easing }
         NumberAnimation on opacity { from: 0; to: 1; duration: Theme.anim }
       }
     }

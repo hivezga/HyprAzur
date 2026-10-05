@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import qs.Commons
 
 // UI state shared by every module, plus the global shortcuts Hyprland triggers
 // (bindings use hl.dsp.global("hyprazur:<name>")).
@@ -17,6 +18,11 @@ Singleton {
   property string panel: ""              // audio | bluetooth | network | power | calendar | notifications
   property bool cheatsheetOpen: false
   property bool barVisible: true
+
+  // System Settings is a real (floating) window, so overlays don't close it.
+  property bool settingsOpen: false
+  property string settingsPage: ""       // page id to show; "" = last page
+  property int settingsRequest: 0        // bumps on every open request (re-focus, change page)
 
   // Overlays open on the monitor that has focus.
   readonly property string focusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
@@ -56,6 +62,18 @@ Singleton {
     root.cheatsheetOpen = next
   }
 
+  function openSettings(page) {
+    closeAll()
+    root.settingsPage = page || ""
+    root.settingsOpen = true
+    root.settingsRequest++
+  }
+
+  function toggleSettings() {
+    if (root.settingsOpen) root.settingsOpen = false
+    else openSettings("")
+  }
+
   function closeAll() {
     root.launcherOpen = false
     root.panel = ""
@@ -63,6 +81,7 @@ Singleton {
   }
 
   readonly property var shortcuts: [
+    { name: "settings", description: "System Settings", run: () => root.openSettings("") },
     { name: "launcher", description: "App launcher", run: () => root.toggleLauncher("apps") },
     { name: "menu", description: "HyprAzur menu", run: () => root.toggleLauncher("menu") },
     { name: "power", description: "Power menu", run: () => root.toggleLauncher("power") },
@@ -102,5 +121,40 @@ Singleton {
       if (s) s.run()
     }
     function close(): void { root.closeAll() }
+  }
+
+  // Runtime toggles that survive a restart or a new login (do not disturb, bar visibility).
+  FileView {
+    id: persisted
+    path: Paths.state + "/shell-state.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: {
+      try {
+        const d = JSON.parse(text())
+        if (typeof d.dnd === "boolean") Notifs.dnd = d.dnd
+        if (typeof d.barVisible === "boolean") root.barVisible = d.barVisible
+      } catch (e) {}
+      root._persistReady = true
+    }
+    onLoadFailed: root._persistReady = true
+  }
+  property bool _persistReady: false
+  function savePersisted() {
+    if (_persistReady) persisted.setText(JSON.stringify({ dnd: Notifs.dnd, barVisible: root.barVisible }) + "\n")
+  }
+  onBarVisibleChanged: savePersisted()
+  Connections {
+    target: Notifs
+    function onDndChanged() { root.savePersisted() }
+  }
+
+  // qs -p ~/.local/share/hyprazur/shell ipc call settings open <page>   (or: hyprazur settings <page>)
+  IpcHandler {
+    target: "settings"
+    function open(page: string): void { root.openSettings(page) }
+    function toggle(): void { root.toggleSettings() }
+    function close(): void { root.settingsOpen = false }
   }
 }

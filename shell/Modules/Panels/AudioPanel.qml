@@ -7,6 +7,8 @@ import qs.Services
 
 // Output/input volume, device selection and per-app volume.
 ColumnLayout {
+  // True inside System Settings (hides the "Settings…" link).
+  property bool embedded: false
   spacing: Theme.pad
 
   PanelHeader { icon: "󰕾"; title: "Sound" }
@@ -97,4 +99,6 @@ ColumnLayout {
       }
     }
   }
+
+  SettingsLink { visible: !parent.embedded; page: "sound"; label: "Sound Settings…" }
 }

@@ -28,6 +28,7 @@ notify() {
 launch() { exec app2unit -- "$@"; }
 
 shell_ipc() { qs -p "$SHELL_PATH" ipc call "$@" >/dev/null 2>&1; }
+settings_py() { python3 "$HYPRAZUR_PATH/lib/settings.py" "$@"; }
 shell_running() { qs -p "$SHELL_PATH" ipc show >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- themes ---
@@ -50,25 +51,8 @@ theme_list() {
 theme_current() { cat "$CURRENT/theme.name" 2>/dev/null || echo everforest; }
 
 theme_apply_apps() {
-  local mode
-  mode=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode","dark"))' "$CURRENT/theme/colors.json")
-
-  # GTK / libadwaita / icons / cursor.
-  if have gsettings; then
-    if [[ $mode == light ]]; then
-      gsettings set org.gnome.desktop.interface color-scheme prefer-light
-      gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3
-      gsettings set org.gnome.desktop.interface icon-theme Papirus-Light
-    else
-      gsettings set org.gnome.desktop.interface color-scheme prefer-dark
-      gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
-      gsettings set org.gnome.desktop.interface icon-theme Papirus-Dark
-    fi
-    gsettings set org.gnome.desktop.interface cursor-theme "${XCURSOR_THEME:-Bibata-Modern-Classic}"
-    gsettings set org.gnome.desktop.interface cursor-size "${XCURSOR_SIZE:-24}"
-    gsettings set org.gnome.desktop.interface font-name "Noto Sans 11"
-    gsettings set org.gnome.desktop.interface monospace-font-name "JetBrainsMono Nerd Font 11"
-  fi
+  # GTK / libadwaita: color scheme by mode, plus fonts, cursor and icons from System Settings.
+  settings_py apply gtk >/dev/null || true
 
   # btop reads themes from its own dir.
   if [[ -f $CURRENT/theme/btop.theme ]]; then
@@ -86,18 +70,31 @@ theme_apply_apps() {
   if [[ -x $CONFIG/hooks/theme-set ]]; then "$CONFIG/hooks/theme-set" "$(theme_current)" || true; fi
 }
 
-theme_set() {
-  local name=${1:-} dir next
-  [[ -n $name ]] || die "usage: hyprazur theme set <name>   (see: hyprazur theme list)"
-  dir=$(theme_dir "$name") || die "no theme named '$name'"
-
+theme_render() {
+  # theme_render <theme dir>: render into theme.next, then swap it in atomically.
+  local dir=$1 next="$CURRENT/theme.next"
   mkdir -p "$CURRENT"
-  next="$CURRENT/theme.next"
   rm -rf "$next"
   python3 "$HYPRAZUR_PATH/lib/theme.py" render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"
   ln -sfn "$dir" "$next/source"
   rm -rf "$CURRENT/theme"
   mv "$next" "$CURRENT/theme"
+}
+
+theme_refresh() {
+  # Re-render the current theme (System Settings changed fonts, accent or icons).
+  local dir
+  dir=$(readlink -f "$CURRENT/theme/source" 2>/dev/null) || dir=$(theme_dir "$(theme_current)") || die "no current theme"
+  theme_render "$dir"
+  theme_apply_apps
+}
+
+theme_set() {
+  local name=${1:-} dir
+  [[ -n $name ]] || die "usage: hyprazur theme set <name>   (see: hyprazur theme list)"
+  dir=$(theme_dir "$name") || die "no theme named '$name'"
+
+  theme_render "$dir"
   echo "$name" >"$CURRENT/theme.name"
 
   # Keep the current wallpaper if it belongs to this theme, otherwise use the theme's first.
@@ -491,13 +488,31 @@ for combo, desc in rows:
 '
 }
 
+# -------------------------------------------------------------- settings ---
+
+settings() {
+  case ${1:-open} in
+    open)
+      # hyprazur settings [open] [page]: show the System Settings window.
+      [[ ${1:-} == open ]] && shift
+      shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
+      ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy) settings_py "$@" ;;
+    -h|--help|help) settings_py help ;;
+    *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
+  esac
+}
+
 # ----------------------------------------------------------------- main ---
 
 usage() {
   cat <<'EOF'
 hyprazur — HyprAzur control
 
+  settings [page]                      open System Settings (SUPER + I)
+  settings get|set|reset|apply ...     change settings from scripts (see: settings help)
   theme list | current | set <name>    switch color theme (live)
+  theme refresh                        re-render the current theme
   bg next | set <file> | list          change wallpaper
   launch browser [--private] | editor  open apps
   dropdown                             toggle the drop-down terminal
@@ -526,7 +541,8 @@ case $cmd in
         ;;
       current) theme_current ;;
       set) shift; theme_set "${1:-}" ;;
-      *) die "usage: hyprazur theme list|current|set <name>" ;;
+      refresh) theme_refresh ;;
+      *) die "usage: hyprazur theme list|current|set <name>|refresh" ;;
     esac
     ;;
   bg)
@@ -544,6 +560,7 @@ case $cmd in
       *) die "usage: hyprazur launch browser|editor" ;;
     esac
     ;;
+  settings) settings "$@" ;;
   dropdown) dropdown ;;
   lock) lock "$@" ;;
   toggle) toggle "$@" ;;

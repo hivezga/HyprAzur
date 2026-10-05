@@ -11,6 +11,9 @@ Template tokens:
   {{ mix a b 35% }}      a blended toward b (also mix_strip / mix_rgb)
   {{ hypr_gradient key fallback }}   Hyprland Lua color value (string or gradient table)
 
+System Settings tokens (lib/settings.py): {{ font_ui }} {{ font_ui_size }}
+{{ font_mono }} {{ font_mono_size }}; the accent and icon theme can be overridden too.
+
 Usage: theme.py render <theme_dir> <out_dir> <template_dir>...
        theme.py colors <theme_dir>          (print resolved palette as JSON)
        theme.py list <themes_dir>...        (JSON summary of every theme)
@@ -49,7 +52,17 @@ def parse_amount(text: str) -> float:
     return float(text.rstrip("%")) / 100 if text.endswith("%") else float(text)
 
 
-def load_palette(theme_dir: Path) -> dict[str, str]:
+def settings_tokens() -> dict:
+    """Fonts / accent / icon overrides from System Settings (empty if unavailable)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from settings import theme_tokens
+        return theme_tokens()
+    except Exception:
+        return {}
+
+
+def load_palette(theme_dir: Path, with_settings: bool = False) -> dict[str, str]:
     raw = tomllib.loads((theme_dir / "colors.toml").read_text())
     c = {k: (norm(v) if isinstance(v, str) else v) for k, v in raw.items() if not isinstance(v, dict)}
 
@@ -92,6 +105,17 @@ def load_palette(theme_dir: Path) -> dict[str, str]:
     # Non-color helpers for templates.
     c["icon_theme"] = "Papirus-Light" if c["mode"] == "light" else "Papirus-Dark"
     c["theme_dir"] = str(Path.home() / ".local/state/hyprazur/current/theme")
+    # Defaults for the settings tokens, so templates render without settings.py too.
+    c.update({"font_ui": "Noto Sans", "font_ui_size": "11", "font_mono": "JetBrainsMono Nerd Font", "font_mono_size": "11"})
+    if with_settings:
+        tokens = settings_tokens()
+        accent = tokens.pop("accent_override", "")
+        if accent and accent in c:
+            c["accent"] = c[accent]
+        icon = tokens.pop("icon_theme_override", "")
+        if icon:
+            c["icon_theme"] = icon
+        c.update(tokens)
     return c
 
 
@@ -137,7 +161,7 @@ def resolve(c: dict, expr: str) -> str:
 
 
 def render(theme_dir: Path, out_dir: Path, template_dirs: list[Path]) -> None:
-    c = load_palette(theme_dir)
+    c = load_palette(theme_dir, with_settings=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     seen = set()
     # Earlier template dirs win (user overrides first).

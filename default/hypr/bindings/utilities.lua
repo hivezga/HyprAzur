@@ -3,6 +3,7 @@
 
 az.bind("SUPER + SPACE", "App launcher", { shell = "launcher" })
 az.bind("SUPER + ALT + SPACE", "HyprAzur menu", { shell = "menu" })
+az.bind("SUPER + I", "System Settings", { shell = "settings" })
 az.bind("SUPER + ESCAPE", "Power menu", { shell = "power" })
 az.bind("XF86PowerOff", "Power menu", { shell = "power" }, { locked = true })
 az.bind("SUPER + K", "Keybindings cheatsheet", { shell = "cheatsheet" })

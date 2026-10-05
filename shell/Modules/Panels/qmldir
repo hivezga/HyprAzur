@@ -1,0 +1,11 @@
+module qs.Modules.Panels
+AudioPanel 1.0 AudioPanel.qml
+BluetoothPanel 1.0 BluetoothPanel.qml
+CalendarPanel 1.0 CalendarPanel.qml
+DeviceRow 1.0 DeviceRow.qml
+NetworkPanel 1.0 NetworkPanel.qml
+NotificationCenter 1.0 NotificationCenter.qml
+PanelHeader 1.0 PanelHeader.qml
+Panels 1.0 Panels.qml
+PowerPanel 1.0 PowerPanel.qml
+SettingsLink 1.0 SettingsLink.qml

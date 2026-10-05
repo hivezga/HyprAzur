@@ -1,0 +1,11 @@
+ButtonRow 1.0 ButtonRow.qml
+ChoiceRow 1.0 ChoiceRow.qml
+InfoRow 1.0 InfoRow.qml
+NavRow 1.0 NavRow.qml
+SegmentedRow 1.0 SegmentedRow.qml
+SettingsGroup 1.0 SettingsGroup.qml
+SettingsRow 1.0 SettingsRow.qml
+SliderRow 1.0 SliderRow.qml
+StepperRow 1.0 StepperRow.qml
+SwitchRow 1.0 SwitchRow.qml
+TextRow 1.0 TextRow.qml

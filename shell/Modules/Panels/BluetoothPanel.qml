@@ -7,6 +7,8 @@ import qs.Services
 
 // Bluetooth power, paired/nearby devices; click connects or pairs.
 ColumnLayout {
+  // True inside System Settings (hides the "Settings…" link).
+  property bool embedded: false
   spacing: Theme.pad
 
   Component.onCompleted: Bt.scan(true)
@@ -58,4 +60,6 @@ ColumnLayout {
     color: Theme.foregroundDim
     horizontalAlignment: Text.AlignHCenter
   }
+
+  SettingsLink { visible: !parent.embedded; page: "bluetooth"; label: "Bluetooth Settings…" }
 }

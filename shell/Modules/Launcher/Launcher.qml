@@ -120,6 +120,7 @@ Scope {
 
     if (mode === "menu") {
       list = [
+        { title: "System Settings", subtitle: "Appearance, displays, keyboard, shortcuts and more  ·  SUPER + I", icon: "󰒓", run: () => ShellState.openSettings("") },
         { title: "Apps", subtitle: "Search and launch applications", icon: "󰀻", to: "apps" },
         { title: "Themes", subtitle: currentTheme ? "Current: " + pretty(currentTheme) : "Change the color theme", icon: "󰏘", to: "theme" },
         { title: "Wallpapers", subtitle: "Pick a background for this theme", icon: "󰸉", to: "wallpaper" },

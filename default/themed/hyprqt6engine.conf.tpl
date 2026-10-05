@@ -3,8 +3,8 @@ theme {
     color_scheme = {{ theme_dir }}/qt-colors.conf
     icon_theme = {{ icon_theme }}
     style = Fusion
-    font = Noto Sans
-    font_size = 11
-    font_fixed = JetBrainsMono Nerd Font
-    font_fixed_size = 11
+    font = {{ font_ui }}
+    font_size = {{ font_ui_size }}
+    font_fixed = {{ font_mono }}
+    font_fixed_size = {{ font_mono_size }}
 }

@@ -29,8 +29,10 @@ local function load_env_file(path)
       end
       hl.env(key, value)
     else
-      -- `. /path/to/file` includes another env file (our defaults).
+      -- `. /path/to/file` includes another env file (our defaults), optionally
+      -- guarded as `[ -r "file" ] && . "file"`.
       local include = line:match("^%s*%.%s+\"?([^\"]+)\"?%s*$")
+        or line:match("^%s*%[%s+%-r%s+.-%]%s*&&%s*%.%s+\"?([^\"]+)\"?%s*$")
       if include then
         load_env_file((include:gsub("%$HOME", os.getenv("HOME")):gsub("%${HOME}", os.getenv("HOME"))))
       end

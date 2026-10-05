@@ -8,3 +8,10 @@ StyledSlider 1.0 StyledSlider.qml
 StyledSwitch 1.0 StyledSwitch.qml
 SearchField 1.0 SearchField.qml
 SectionLabel 1.0 SectionLabel.qml
+IconChip 1.0 IconChip.qml
+Segmented 1.0 Segmented.qml
+Stepper 1.0 Stepper.qml
+TextField 1.0 TextField.qml
+Banner 1.0 Banner.qml
+Dropdown 1.0 Dropdown.qml
+PushButton 1.0 PushButton.qml

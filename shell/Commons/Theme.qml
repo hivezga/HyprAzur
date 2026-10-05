@@ -30,7 +30,9 @@ Singleton {
 
   // ---- Surfaces -----------------------------------------------------------
   // Translucent so Hyprland's layer blur (default/hypr/layers.lua) shows through.
-  readonly property color surface: alpha(background, 0.82)
+  // System Settings > Appearance > Shell transparency.
+  readonly property real surfaceOpacity: Config.appearance.shell ? Config.appearance.shell.opacity : 0.82
+  readonly property color surface: alpha(background, surfaceOpacity)
   readonly property color surfaceStrong: alpha(backgroundDark, 0.94)
   readonly property color surfaceRaised: alpha(backgroundLight, 0.9)
   readonly property color surfaceHover: alpha(foreground, 0.08)
@@ -40,14 +42,17 @@ Singleton {
   readonly property color onAccent: backgroundDarker
 
   // ---- Type ---------------------------------------------------------------
-  readonly property string fontFamily: "JetBrainsMono Nerd Font"
-  readonly property string fontFamilyUi: "Noto Sans"
-  readonly property int fontXs: 10
-  readonly property int fontSm: 11
-  readonly property int fontMd: 13
-  readonly property int fontLg: 16
-  readonly property int fontXl: 22
-  readonly property int fontHuge: 64
+  // Families and scale follow System Settings > Appearance > Fonts.
+  readonly property var fonts: Config.appearance.fonts || {}
+  readonly property string fontFamily: fonts.mono || "JetBrainsMono Nerd Font"
+  readonly property string fontFamilyUi: fonts.ui || "Noto Sans"
+  readonly property real fontScale: Config.appearance.shell ? Config.appearance.shell.fontScale : 1
+  readonly property int fontXs: Math.round(10 * fontScale)
+  readonly property int fontSm: Math.round(11 * fontScale)
+  readonly property int fontMd: Math.round(13 * fontScale)
+  readonly property int fontLg: Math.round(16 * fontScale)
+  readonly property int fontXl: Math.round(22 * fontScale)
+  readonly property int fontHuge: Math.round(64 * fontScale)
 
   // ---- Shape & spacing ----------------------------------------------------
   readonly property int radiusSm: 6

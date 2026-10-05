@@ -6,6 +6,8 @@ After=graphical-session.target
 
 [Service]
 Type=exec
+# Icon theme and other variables from System Settings.
+EnvironmentFile=-%h/.local/state/hyprazur/settings/shell.env
 ExecStart=/usr/bin/qs --no-duplicate -p %h/.local/share/hyprazur/shell
 Restart=on-failure
 RestartSec=1
