@@ -216,5 +216,39 @@ class TestSystemDomains(SettingsTestCase):
         self.assertIn("az.dump_keybinds()", self.s.gen_late({}, self.schema))
 
 
+class TestAppsAndGaming(SettingsTestCase):
+    def test_kitty_options(self):
+        out = self.s.gen_kitty({"terminal.kitty.fontSize": 13.0, "terminal.kitty.copyOnSelect": True,
+                                "appearance.fonts.mono": "Iosevka"}, self.schema)
+        self.assertIn("font_size 13", out)
+        self.assertIn("copy_on_select clipboard", out)
+        self.assertIn("font_family Iosevka", out)
+        self.assertIn("font_family Fira Code", self.s.gen_kitty({"terminal.kitty.fontFamily": "Fira Code", "appearance.fonts.mono": "X"}, self.schema))
+
+    def test_fish(self):
+        out = self.s.gen_fish({"terminal.fish.starship": False, "terminal.fish.greeting": "none",
+                               "terminal.fish.abbrs": {"gs": "git status", "q": "it's"}}, self.schema)
+        self.assertIn("set -g hyprazur_starship 0", out)
+        self.assertIn("set -g fish_greeting", out)
+        self.assertIn("abbr -a 'gs' 'git status'", out)
+        self.assertIn("abbr -a 'q' 'it\\'s'", out)
+
+    def test_terminal_env_and_list(self):
+        env, _ = self.s.gen_env({"apps.terminal": "foot", "apps.editor": "nvim"}, self.schema)
+        self.assertIn("export TERMINAL='foot'", env)
+        self.assertIn("export EDITOR='nvim'", env)
+        self.assertFalse(self.s.patch({"apps.terminal": "not-a-terminal"})["ok"])
+
+    def test_mangohud_tokens(self):
+        self.s.patch({"gaming.mangohud.fpsLimit": 141, "gaming.mangohud.metrics": ["fps", "bad metric!"]})
+        tokens = self.s.theme_tokens()
+        self.assertEqual(tokens["mangohud_fps_limit"], "fps_limit=141")
+        self.assertEqual(tokens["mangohud_metrics"], "fps")
+
+    def test_immediate_list_in_vars(self):
+        out = self.s.gen_vars({"gaming.immediate": ["cs2"]}, self.schema)
+        self.assertIn('immediate = { "cs2" }', out)
+
+
 if __name__ == "__main__":
     unittest.main()

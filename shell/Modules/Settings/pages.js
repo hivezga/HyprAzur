@@ -72,7 +72,7 @@ var pages = {
       ["desktop.rounding.radius", "Corner radius", "rounded corners rounding"],
       ["desktop.opacity.active", "Focused window opacity", "transparency"],
       ["desktop.opacity.inactive", "Unfocused window opacity", "transparency"],
-      ["desktop.opacity.terminalActive", "Terminal opacity", "transparency kitty"],
+      ["desktop.opacity.terminalActive", "Terminal opacity", "transparency kitty terminal"],
       ["desktop.dim.inactive", "Dim unfocused windows"],
       ["desktop.shadow.enabled", "Shadows", "drop shadow"],
       ["desktop.blur.enabled", "Blur", "frosted glass translucency"],
@@ -179,6 +179,36 @@ var pages = {
     title: "Keyboard Shortcuts", icon: "󰌌", chip: "magenta", source: "pages/ShortcutsPage.qml",
     keywords: "keybindings keybinds hotkeys bind rebind keys shortcut custom",
     rows: [["shortcuts.search", "Search shortcuts", "find keybinding"], ["shortcuts.add", "Add a shortcut", "custom new"]]
+  },
+  apps: {
+    title: "Default Apps", icon: "󰀻", chip: "green", source: "pages/DefaultAppsPage.qml",
+    keywords: "default applications open with browser file manager terminal editor viewer player mime",
+    rows: [
+      ["apps.browser", "Web browser", "firefox brave chrome"], ["apps.files", "Folders", "file manager nautilus"],
+      ["apps.text", "Text files"], ["apps.image", "Pictures", "image viewer"], ["apps.video", "Videos", "player mpv"],
+      ["apps.pdf", "PDF documents"], ["apps.mail", "Email links", "mailto"],
+      ["apps.terminal", "Terminal", "kitty foot alacritty"], ["apps.editor", "Editor", "code nvim zed"]
+    ]
+  },
+  terminal: {
+    title: "Terminal & Shell", icon: "󰆍", chip: "muted", source: "pages/TerminalPage.qml",
+    keywords: "kitty fish starship prompt font cursor tabs scrollback abbreviations aliases eza bat zoxide chsh",
+    rows: [
+      ["terminal.kitty.fontFamily", "Terminal font"], ["terminal.kitty.fontSize", "Terminal font size"],
+      ["terminal.kitty.padding", "Terminal padding"], ["terminal.kitty.cursorShape", "Terminal cursor"],
+      ["terminal.kitty.tabBarStyle", "Terminal tabs"], ["terminal.kitty.scrollback", "Scrollback"],
+      ["terminal.fish.starship", "Starship prompt"], ["terminal.fish.modernTools", "Modern tools", "eza bat zoxide"],
+      ["terminal.fish.greeting", "Fish greeting"], ["terminal.fish.abbrs", "Abbreviations", "abbr alias"]
+    ]
+  },
+  gaming: {
+    title: "Gaming", icon: "󰊗", chip: "red", source: "pages/GamingPage.qml",
+    keywords: "games steam proton tearing latency vrr mangohud overlay fps scanout performance",
+    rows: [
+      ["gaming.tearing", "Allow tearing", "immediate latency"], ["gaming.directScanout", "Direct scanout"],
+      ["gaming.immediate", "Games that may tear"], ["gaming.mangohud.position", "MangoHud overlay", "fps counter"],
+      ["gaming.mangohud.metrics", "Overlay contents"], ["gaming.mangohud.fpsLimit", "FPS limit", "cap"]
+    ]
   },
   advanced: {
     title: "Advanced", icon: "󰒓", chip: "muted", source: "pages/AdvancedPage.qml",

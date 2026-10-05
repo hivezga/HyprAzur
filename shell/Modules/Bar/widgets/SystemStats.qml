@@ -9,7 +9,7 @@ HoverButton {
   id: root
   implicitWidth: row.implicitWidth + 16
   implicitHeight: 28
-  onClicked: Cli.launch(["kitty", "--class", "hyprazur.btop", "-e", "btop"])
+  onClicked: Cli.term(["btop"], { cls: "hyprazur.btop" })
 
   Component.onCompleted: Stats.users++
   Component.onDestruction: Stats.users--

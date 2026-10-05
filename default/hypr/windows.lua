@@ -8,7 +8,7 @@ az.window(".*", { suppress_event = "maximize" })
 az.window({ class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false }, { no_focus = true })
 
 -- Tag terminals once; other rules (scroll speed, transparency, clipboard) key off the tag.
-az.window("(kitty|Alacritty|foot|com.mitchellh.ghostty)", { tag = "+terminal" })
+az.window("(kitty|Alacritty|foot|com.mitchellh.ghostty|org.wezfurlong.wezterm|org.kde.konsole|org.gnome.Terminal|XTerm)", { tag = "+terminal" })
 
 -- Gentle translucency for terminals so the blur shows through (System Settings > Desktop & Windows).
 local opacity = (az.settings.desktop or {}).opacity or {}

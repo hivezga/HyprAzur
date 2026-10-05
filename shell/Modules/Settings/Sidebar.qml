@@ -186,7 +186,7 @@ Rectangle {
         readonly property bool active: root.searching ? index === root.highlighted : pageId === root.current
 
         width: ListView.view.width
-        height: isSep ? 13 : root.searching ? 44 : 34
+        height: isSep ? 11 : root.searching ? 44 : 32
 
         Rectangle {
           visible: entry.isSep

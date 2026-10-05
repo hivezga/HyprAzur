@@ -10,8 +10,12 @@ az.window({ class = "^(steam_app_.*|gamescope|.*\\.exe)$" }, { tag = "+game" })
 az.window({ tag = "game" }, { idle_inhibit = "fullscreen", content = "game" })
 
 -- Competitive shooters: allow tearing for the lowest input latency.
--- Add your own: az.window("^(steam_app_12345)$", { immediate = true }) in ~/.config/hypr/autostart.lua or bindings.lua.
-az.window({ class = "^(cs2|steam_app_730|steam_app_1172470|steam_app_2357570|overwatch|r5apex.*|VALORANT.*)$" }, { immediate = true })
+-- The list is in System Settings > Gaming (window classes or regexes).
+local immediate = (az.settings.gaming or {}).immediate
+  or { "cs2", "steam_app_730", "steam_app_1172470", "steam_app_2357570", "overwatch", "r5apex.*", "VALORANT.*" }
+if #immediate > 0 then
+  az.window({ class = "^(" .. table.concat(immediate, "|") .. ")$" }, { immediate = true })
+end
 
 -- Let games that are tagged "immediate" tear (lowest latency) when fullscreen,
 -- and scan out fullscreen games directly (skips compositing: less latency, more FPS).

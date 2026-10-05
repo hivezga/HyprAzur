@@ -33,7 +33,7 @@ ColumnLayout {
       title: "Advanced network settings"
       subtitle: "IP addresses, DNS, VPN and hidden networks"
       buttonText: "Open"
-      onPressed: Cli.sh(`command -v nm-connection-editor >/dev/null && exec app2unit -- nm-connection-editor || exec app2unit -- ${Config.launcher.terminal} -e nmtui`)
+      onPressed: Cli.sh(`command -v nm-connection-editor >/dev/null && exec app2unit -- nm-connection-editor || exec "${Paths.cli}" term -- nmtui`)
     }
   }
 }

@@ -15,6 +15,13 @@ Singleton {
     Quickshell.execDetached(["app2unit", "--"].concat(args))
   }
 
+  // Open the user's terminal (System Settings > Default Apps), optionally running a command.
+  function term(args, opts) {
+    const o = opts || {}
+    const flags = (o.hold ? ["--hold"] : []).concat(o.cls ? ["--class", o.cls] : [])
+    Quickshell.execDetached([Paths.cli, "term"].concat(flags, args && args.length ? ["--"].concat(args) : []))
+  }
+
   function sh(command) {
     Quickshell.execDetached(["sh", "-c", command])
   }

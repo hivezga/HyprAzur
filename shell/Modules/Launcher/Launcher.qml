@@ -108,7 +108,7 @@ Scope {
     if (mode === "apps") {
       if (q.startsWith(">")) {
         const cmd = query.trim().slice(1).trim()
-        return cmd ? [{ title: "Run " + cmd, subtitle: "Run in a terminal", icon: "󰆍", run: () => Cli.launch([Config.launcher.terminal, "--hold", "sh", "-c", cmd]) }] : []
+        return cmd ? [{ title: "Run " + cmd, subtitle: "Run in a terminal", icon: "󰆍", run: () => Cli.term(["sh", "-c", cmd], { hold: true }) }] : []
       }
       return Apps.search(query).slice(0, 60).map(e => ({
         title: e.name,
@@ -129,7 +129,7 @@ Scope {
         { title: "Capture", subtitle: "Screenshots, recording, color picker, OCR", icon: "󰄀", to: "capture" },
         { title: "Toggles", subtitle: "Nightlight, idle lock, do not disturb, gaps", icon: "󰔡", to: "toggles" },
         { title: "Keybindings", subtitle: "SUPER + K", icon: "󰌌", run: () => ShellState.toggleCheatsheet(), keepOpen: true },
-        { title: "Update system", subtitle: "Packages, AUR and HyprAzur migrations", icon: "󰚰", run: () => Cli.launch([Config.launcher.terminal, "--hold", Paths.cli, "update"]) },
+        { title: "Update system", subtitle: "Packages, AUR and HyprAzur migrations", icon: "󰚰", run: () => Cli.term([Paths.cli, "update"], { hold: true }) },
         { title: "Edit Hyprland config", subtitle: "~/.config/hypr", icon: "󰒓", run: () => Cli.launch(["nautilus", "--new-window", Paths.home + "/.config/hypr"]) },
         { title: "Power", subtitle: "Lock, suspend, log out, restart, shut down", icon: "󰐥", to: "power" }
       ]

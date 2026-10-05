@@ -18,6 +18,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py revert | confirm          undo / keep the last risky change (displays)
   settings.py displays-import           manage the current monitor layout from Settings
   settings.py xkb | hypr-options        keyboard layouts/options; every Hyprland option
+  settings.py default-apps | set-default <role> <app.desktop> | terminals
   settings.py about                     versions and hardware (About page)
   settings.py import-legacy             merge an old shell.json into settings.json
 
@@ -397,6 +398,14 @@ def theme_tokens() -> dict:
     }
     if (eff.get("appearance.iconTheme") or "auto") != "auto":
         tokens["icon_theme_override"] = eff["appearance.iconTheme"]
+    tokens.update({
+        "mangohud_position": eff["gaming.mangohud.position"],
+        "mangohud_font_size": str(eff["gaming.mangohud.fontSize"]),
+        "mangohud_alpha": f"{eff['gaming.mangohud.alpha']:g}",
+        "mangohud_toggle": eff["gaming.mangohud.toggleKey"],
+        "mangohud_metrics": "\n".join(m for m in eff["gaming.mangohud.metrics"] if re.fullmatch(r"[a-z_]+", m)),
+        "mangohud_fps_limit": f"fps_limit={eff['gaming.mangohud.fpsLimit']}" if eff["gaming.mangohud.fpsLimit"] else "",
+    })
     return tokens
 
 
@@ -547,10 +556,44 @@ def gen_vars(flat: dict, schema: dict) -> str:
     return f"-- {HEADER}\nreturn " + lua(unflatten(values)) + "\n"
 
 
+KITTY_KEYS = {
+    "terminal.kitty.fontSize": "font_size", "terminal.kitty.padding": "window_padding_width",
+    "terminal.kitty.cursorShape": "cursor_shape", "terminal.kitty.cursorTrail": "cursor_trail",
+    "terminal.kitty.scrollback": "scrollback_lines",
+}
+
+
 def gen_kitty(flat: dict, schema: dict) -> str:
     lines = [f"# {HEADER}"]
-    if "appearance.fonts.mono" in flat:
-        lines.append(f"font_family {flat['appearance.fonts.mono']}")
+    family = flat.get("terminal.kitty.fontFamily") or flat.get("appearance.fonts.mono")
+    if family:
+        lines.append(f"font_family {family}")
+    for key, option in KITTY_KEYS.items():
+        if key in flat:
+            lines.append(f"{option} {flat[key]:g}" if isinstance(flat[key], float) else f"{option} {flat[key]}")
+    if "terminal.kitty.tabBarStyle" in flat:
+        lines.append(f"tab_bar_style {flat['terminal.kitty.tabBarStyle']}")
+    if "terminal.kitty.copyOnSelect" in flat:
+        lines.append("copy_on_select " + ("clipboard" if flat["terminal.kitty.copyOnSelect"] else "no"))
+    if "terminal.kitty.confirmClose" in flat:
+        lines.append("confirm_os_window_close " + ("-1" if flat["terminal.kitty.confirmClose"] else "0"))
+    return "\n".join(lines) + "\n"
+
+
+def fish_quote(value: str) -> str:
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def gen_fish(flat: dict, schema: dict) -> str:
+    """Sourced first by default/fish/hyprazur.fish: switches it reads, plus your abbreviations."""
+    eff = effective_flat(flat, schema)
+    lines = [f"# {HEADER}",
+             f"set -g hyprazur_starship {1 if eff['terminal.fish.starship'] else 0}",
+             f"set -g hyprazur_modern_tools {1 if eff['terminal.fish.modernTools'] else 0}"]
+    if eff["terminal.fish.greeting"] == "none":
+        lines.append("set -g fish_greeting")
+    for name, expansion in sorted(eff["terminal.fish.abbrs"].items()):
+        lines.append(f"abbr -a {fish_quote(name)} {fish_quote(expansion)}")
     return "\n".join(lines) + "\n"
 
 
@@ -572,6 +615,11 @@ def gen_env(flat: dict, schema: dict) -> tuple[str, str]:
     if "appearance.cursor.size" in flat:
         env.append(f"export XCURSOR_SIZE={int(flat['appearance.cursor.size'])}")
         hypr.append(f"export HYPRCURSOR_SIZE={int(flat['appearance.cursor.size'])}")
+    if "apps.terminal" in flat:
+        env.append(f"export TERMINAL={sh_quote(flat['apps.terminal'])}")
+    if flat.get("apps.editor"):
+        env.append(f"export VISUAL={sh_quote(flat['apps.editor'])}")
+        env.append(f"export EDITOR={sh_quote(flat['apps.editor'])}")
     for name, value in (flat.get("env.extra") or {}).items():
         env.append(f"export {name}={sh_quote(value)}")
     return "\n".join(env) + "\n", "\n".join(hypr) + "\n"
@@ -701,6 +749,15 @@ class Applier:
         else:
             flag.unlink(missing_ok=True)
 
+    def d_fish(self):
+        if write_if_changed(OUT / "fish.fish", gen_fish(self.flat, self.schema)):
+            self.result["warnings"].append("New terminal windows pick this up.")
+
+    def d_apps(self):
+        term = self.eff["apps.terminal"]
+        write_if_changed(HOME / ".config/xdg-terminals.list", f"{term}.desktop\n")
+        run(["systemctl", "--user", "set-environment", f"TERMINAL={term}"])
+
     def d_displays(self):
         self.write_lua("late.lua", gen_late(self.flat, self.schema))
         ensure_late_hook()
@@ -722,7 +779,7 @@ class Applier:
 
 
 DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
-                "idle", "nightlight", "lock"]
+                "idle", "nightlight", "lock", "fish", "apps"]
 
 
 def ensure_late_hook() -> None:
@@ -1026,6 +1083,63 @@ def displays_import() -> dict:
                  arm_revert=False)
 
 
+ROLES = {
+    "browser": ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"],
+    "files": ["inode/directory"],
+    "text": ["text/plain"],
+    "image": ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff", "image/avif", "image/jxl", "image/svg+xml"],
+    "video": ["video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo"],
+    "audio": ["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav"],
+    "pdf": ["application/pdf"],
+    "mail": ["x-scheme-handler/mailto"],
+}
+
+
+def desktop_name(desktop_id: str) -> str:
+    dirs = [HOME / ".local/share/applications", Path("/usr/share/applications"), Path("/var/lib/flatpak/exports/share/applications"),
+            HOME / ".local/share/flatpak/exports/share/applications"]
+    for d in dirs:
+        path = d / desktop_id
+        if path.is_file():
+            for line in path.read_text(errors="replace").splitlines():
+                if line.startswith("Name="):
+                    return line[5:].strip()
+    return desktop_id.removesuffix(".desktop")
+
+
+def default_apps() -> dict:
+    """For each role: the current default and the apps that can open it (Default Apps page)."""
+    out = {}
+    for role, types in ROLES.items():
+        mime = types[0] if role != "browser" else "x-scheme-handler/https"
+        current = first_line(["xdg-settings", "get", "default-web-browser"]) if role == "browser" else \
+            first_line(["xdg-mime", "query", "default", mime])
+        proc = run(["gio", "mime", mime])
+        apps = []
+        for line in (proc.stdout.splitlines() if proc else []):
+            m = re.fullmatch(r"\s+([\w.+-]+\.desktop)", line)
+            if m and m.group(1) not in apps:
+                apps.append(m.group(1))
+        if current and current not in apps:
+            apps.insert(0, current)
+        out[role] = {"default": current, "apps": [{"id": a, "name": desktop_name(a)} for a in apps]}
+    return out
+
+
+def set_default_app(role: str, desktop_id: str) -> dict:
+    if role not in ROLES or not re.fullmatch(r"[\w.+-]+\.desktop", desktop_id):
+        return {"ok": False, "errors": ["unknown role or app"]}
+    if role == "browser":
+        run(["xdg-settings", "set", "default-web-browser", desktop_id])
+    run(["xdg-mime", "default", desktop_id] + ROLES[role])
+    return {"ok": True}
+
+
+def terminals() -> list:
+    """Supported terminals that are installed (Default Apps page)."""
+    return [t for t in load_schema()["apps.terminal"]["options"] if shutil.which(t)]
+
+
 def first_line(cmd: list[str]) -> str:
     proc = run(cmd, timeout=5)
     return proc.stdout.strip().splitlines()[0].strip() if proc and proc.returncode == 0 and proc.stdout.strip() else ""
@@ -1097,7 +1211,10 @@ def import_legacy() -> dict:
     except json.JSONDecodeError:
         return {"ok": False, "errors": ["shell.json is not valid JSON; left it alone"]}
     schema = load_schema()
-    changes = {k: v for k, v in flatten(legacy, schema).items() if k in schema}
+    old = flatten(legacy, schema)
+    if "launcher.terminal" in old:
+        old["apps.terminal"] = old.pop("launcher.terminal")
+    changes = {k: v for k, v in old.items() if k in schema}
     result = patch(changes)
     if result.get("ok"):
         LEGACY.rename(LEGACY.with_name("shell.json.migrated"))
@@ -1153,6 +1270,12 @@ def main(argv: list[str]) -> int:
             print(json.dumps(hypr_option_list()))
         elif cmd == "displays-import":
             print(json.dumps(displays_import()))
+        elif cmd == "default-apps":
+            print(json.dumps(default_apps()))
+        elif cmd == "set-default" and len(args) == 2:
+            print(json.dumps(set_default_app(args[0], args[1])))
+        elif cmd == "terminals":
+            print(json.dumps(terminals()))
         elif cmd == "about":
             print(json.dumps(about()))
         elif cmd == "import-legacy":

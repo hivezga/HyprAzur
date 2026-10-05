@@ -170,23 +170,73 @@ launch_browser() {
   exec app2unit "$desktop"
 }
 
+terminal_name() {
+  # System Settings > Default Apps > Terminal (kitty if unset).
+  local t
+  t=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("apps",{}).get("terminal",""))' "$CONFIG/settings.json" 2>/dev/null || true)
+  echo "${t:-kitty}"
+}
+
+term() {
+  # hyprazur term [--hold] [--class NAME] [--] [command...]
+  # Open your terminal (System Settings > Default Apps), optionally running a command.
+  local hold=0 class="" t
+  while (($#)); do
+    case $1 in
+      --hold) hold=1; shift ;;
+      --class) class=$2; shift 2 ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+  done
+  t=$(terminal_name)
+  have "$t" || t=kitty
+  local args=()
+  case $t in
+    kitty|alacritty)
+      [[ -n $class ]] && args+=(--class "$class")
+      ((hold)) && args+=(--hold)
+      (($#)) && args+=(-e "$@") ;;
+    foot)
+      [[ -n $class ]] && args+=(--app-id "$class")
+      ((hold)) && args+=(--hold)
+      args+=("$@") ;;
+    ghostty)
+      [[ -n $class ]] && args+=("--class=$class")
+      ((hold)) && args+=(--wait-after-command)
+      (($#)) && args+=(-e "$@") ;;
+    *)
+      # No common --class/--hold flags: keep the window open by hand if asked.
+      if (($#)) && ((hold)); then
+        set -- sh -c '"$@"; echo; printf "Press Enter to close… "; read -r _' sh "$@"
+      fi
+      case $t in
+        wezterm) args+=(start); [[ -n $class ]] && args+=(--class "$class"); (($#)) && args+=(-- "$@") ;;
+        *) (($#)) && args+=(-e "$@") ;;
+      esac ;;
+  esac
+  exec app2unit -- "$t" "${args[@]}"
+}
+
 launch_editor() {
-  local editor=${VISUAL:-${EDITOR:-}}
+  local editor
+  editor=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("apps",{}).get("editor",""))' "$CONFIG/settings.json" 2>/dev/null || true)
+  editor=${editor:-${VISUAL:-${EDITOR:-}}}
   if [[ -z $editor ]]; then
     for candidate in code zeditor nvim micro nano; do
       have "$candidate" && { editor=$candidate; break; }
     done
   fi
   case $editor in
-    code|zeditor|gnome-text-editor) launch "$editor" ;;
-    *) launch kitty -e "$editor" ;;
+    code|zeditor|zed|gnome-text-editor|kate|subl) launch "$editor" ;;
+    *) term -- "$editor" ;;
   esac
 }
 
 dropdown() {
-  # Summon/hide a drop-down kitty on its own special workspace.
+  # Summon/hide a drop-down terminal on its own special workspace.
   if ! hyprctl clients -j | grep -q '"class": "hyprazur.dropdown"'; then
-    app2unit -- kitty --class hyprazur.dropdown &
+    term --class hyprazur.dropdown &
     disown
     sleep 0.3
   fi
@@ -504,7 +554,7 @@ settings() {
       [[ ${1:-} == open ]] && shift
       shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
       ;;
-    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import) settings_py "$@" ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals) settings_py "$@" ;;
     -h|--help|help) settings_py help ;;
     *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
   esac
@@ -523,6 +573,7 @@ hyprazur — HyprAzur control
   bg next | set <file> | list          change wallpaper
   launch browser [--private] | editor  open apps
   dropdown                             toggle the drop-down terminal
+  term [--hold] [--class X] [-- cmd]   open your terminal (optionally running a command)
   lock                                 lock the screen
   power lock|suspend|logout|reboot|poweroff
   toggle idle|nightlight|gaps
@@ -568,6 +619,7 @@ case $cmd in
     esac
     ;;
   settings) settings "$@" ;;
+  term) term "$@" ;;
   dropdown) dropdown ;;
   lock) lock "$@" ;;
   toggle) toggle "$@" ;;

@@ -127,6 +127,31 @@
     "advanced.hyprland": { "type": "map", "default": {}, "domains": ["hyprland"] },
     "env.extra": { "type": "map", "default": {}, "domains": ["env"] },
 
-    "launcher.terminal": { "type": "string", "default": "kitty", "domains": ["shell"] }
+    "apps.terminal": { "type": "enum", "default": "kitty", "options": ["kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm"], "domains": ["apps", "env"] },
+    "apps.editor": { "type": "string", "default": "", "domains": ["env"] },
+
+    "terminal.kitty.fontFamily": { "type": "string", "default": "", "domains": ["kitty"] },
+    "terminal.kitty.fontSize": { "type": "float", "default": 11.5, "min": 7, "max": 28, "step": 0.5, "unit": "pt", "domains": ["kitty"] },
+    "terminal.kitty.padding": { "type": "int", "default": 14, "min": 0, "max": 48, "unit": "px", "domains": ["kitty"] },
+    "terminal.kitty.cursorShape": { "type": "enum", "default": "beam", "options": ["beam", "block", "underline"], "domains": ["kitty"] },
+    "terminal.kitty.cursorTrail": { "type": "int", "default": 3, "min": 0, "max": 100, "domains": ["kitty"] },
+    "terminal.kitty.tabBarStyle": { "type": "enum", "default": "powerline", "options": ["powerline", "slant", "separator", "fade", "hidden"], "domains": ["kitty"] },
+    "terminal.kitty.scrollback": { "type": "int", "default": 20000, "min": 1000, "max": 200000, "step": 1000, "domains": ["kitty"] },
+    "terminal.kitty.copyOnSelect": { "type": "bool", "default": false, "domains": ["kitty"] },
+    "terminal.kitty.confirmClose": { "type": "bool", "default": false, "domains": ["kitty"] },
+    "terminal.fish.starship": { "type": "bool", "default": true, "domains": ["fish"] },
+    "terminal.fish.modernTools": { "type": "bool", "default": true, "domains": ["fish"] },
+    "terminal.fish.greeting": { "type": "enum", "default": "system", "options": ["system", "none"], "domains": ["fish"] },
+    "terminal.fish.abbrs": { "type": "map", "default": {}, "domains": ["fish"] },
+
+    "gaming.tearing": { "type": "bool", "hypr": "general.allow_tearing", "domains": ["hyprland"], "live": true },
+    "gaming.directScanout": { "type": "enum", "options": [0, 1, 2], "hypr": "render.direct_scanout", "domains": ["hyprland"], "live": true },
+    "gaming.immediate": { "type": "list", "default": ["cs2", "steam_app_730", "steam_app_1172470", "steam_app_2357570", "overwatch", "r5apex.*", "VALORANT.*"], "domains": ["vars"] },
+    "gaming.mangohud.position": { "type": "enum", "default": "top-left", "options": ["top-left", "top-center", "top-right", "bottom-left", "bottom-right"], "domains": ["themed"] },
+    "gaming.mangohud.fontSize": { "type": "int", "default": 20, "min": 10, "max": 40, "domains": ["themed"] },
+    "gaming.mangohud.alpha": { "type": "float", "default": 0.6, "min": 0.0, "max": 1.0, "step": 0.05, "domains": ["themed"] },
+    "gaming.mangohud.toggleKey": { "type": "string", "default": "Shift_R+F12", "domains": ["themed"] },
+    "gaming.mangohud.metrics": { "type": "list", "default": ["gpu_stats", "gpu_temp", "cpu_stats", "cpu_temp", "vram", "ram", "fps", "frametime", "frame_timing"], "domains": ["themed"] },
+    "gaming.mangohud.fpsLimit": { "type": "int", "default": 0, "min": 0, "max": 500, "domains": ["themed"] }
   }
 }

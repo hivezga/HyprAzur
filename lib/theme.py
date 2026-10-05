@@ -106,7 +106,10 @@ def load_palette(theme_dir: Path, with_settings: bool = False) -> dict[str, str]
     c["icon_theme"] = "Papirus-Light" if c["mode"] == "light" else "Papirus-Dark"
     c["theme_dir"] = str(Path.home() / ".local/state/hyprazur/current/theme")
     # Defaults for the settings tokens, so templates render without settings.py too.
-    c.update({"font_ui": "Noto Sans", "font_ui_size": "11", "font_mono": "JetBrainsMono Nerd Font", "font_mono_size": "11"})
+    c.update({"font_ui": "Noto Sans", "font_ui_size": "11", "font_mono": "JetBrainsMono Nerd Font", "font_mono_size": "11",
+              "mangohud_position": "top-left", "mangohud_font_size": "20", "mangohud_alpha": "0.6",
+              "mangohud_toggle": "Shift_R+F12", "mangohud_fps_limit": "",
+              "mangohud_metrics": "gpu_stats\ngpu_temp\ncpu_stats\ncpu_temp\nvram\nram\nfps\nframetime\nframe_timing"})
     if with_settings:
         tokens = settings_tokens()
         accent = tokens.pop("accent_override", "")
