@@ -12,7 +12,8 @@ Singleton {
     || devices.find(d => d.type === DeviceType.Wired) || null
   readonly property var wifi: devices.find(d => d.type === DeviceType.Wifi) || null
 
-  readonly property var wifiNetworks: wifi ? wifi.networks.values.slice().sort((a, b) => (b.connected - a.connected) || (b.signalStrength - a.signalStrength)) : []
+  // Stable order (connected, saved, then by name) so rows don't jump on every signal update.
+  readonly property var wifiNetworks: wifi ? wifi.networks.values.filter(n => n.name).sort((a, b) => (b.connected - a.connected) || (b.known - a.known) || a.name.localeCompare(b.name)) : []
   readonly property var wifiActive: wifiNetworks.find(n => n.connected) || null
 
   readonly property bool wiredUp: wired !== null && wired.connected

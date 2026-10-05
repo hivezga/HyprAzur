@@ -126,10 +126,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: 28
             color: hovered ? Theme.alpha(Theme.accent, 0.25) : Theme.alpha(Theme.foreground, 0.07)
-            onClicked: {
-              modelData.invoke()
-              Notifs.dismiss(root.notification)
-            }
+            onClicked: Notifs.invoke(root.notification, modelData)
             StyledText {
               anchors.centerIn: parent
               width: Math.min(implicitWidth, parent.width - 12)

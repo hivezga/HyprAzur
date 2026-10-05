@@ -45,9 +45,10 @@ Singleton {
     const limit = Config.notifications.maxPopups
     root.popups = [n].concat(root.popups.filter(p => p !== n)).slice(0, limit)
     if (n.urgency !== NotificationUrgency.Critical) {
-      const seconds = n.expireTimeout > 0 ? n.expireTimeout : Config.notifications.timeout / 1000
+      // expireTimeout is passed through from D-Bus unchanged, i.e. in milliseconds.
+      const ms = n.expireTimeout > 0 ? n.expireTimeout : Config.notifications.timeout
       const expiry = Object.assign({}, root._expiry)
-      expiry[n.id] = Date.now() + seconds * 1000
+      expiry[n.id] = Date.now() + ms
       root._expiry = expiry
     }
   }
@@ -55,6 +56,10 @@ Singleton {
   function hidePopup(n) {
     root.popups = root.popups.filter(p => p !== n)
   }
+
+  // When the last popup goes, its window unmaps under the pointer and never
+  // gets a hover-leave, so release the expiry hold here.
+  onPopupsChanged: if (root.popups.length === 0) root.hoverHold = false
 
   // Close the popup and remove it from history.
   function dismiss(n) {
@@ -80,12 +85,20 @@ Singleton {
     return out
   }
 
-  // Run the notification's default action (what clicking it does).
+  // Run an action. The server closes non-resident notifications itself after
+  // an action; resident ones are meant to stay. Hide the popup first, since n
+  // may be destroyed by invoke().
+  function invoke(n, action) {
+    hidePopup(n)
+    action.invoke()
+  }
+
+  // What clicking a notification does: its default action, else just dismiss.
   function activate(n) {
     const actions = actionsOf(n)
-    const action = actions.find(a => a.identifier === "default") || actions[0]
-    if (action) action.invoke()
-    dismiss(n)
+    const action = actions.find(a => a.identifier === "default")
+    if (action) invoke(n, action)
+    else dismiss(n)
   }
 
   function toggleDnd() {
@@ -96,7 +109,8 @@ Singleton {
   // image/appIcon may be a file path, a URL, or a freedesktop icon name.
   function resolveIcon(value) {
     if (!value) return ""
-    if (/^(\/|file:|image:|data:|qrc:|https?:)/.test(value)) return value
+    if (value.startsWith("/")) return "file://" + value
+    if (/^(file:|image:|data:|qrc:|https?:)/.test(value)) return value
     return Quickshell.iconPath(value, true)
   }
 

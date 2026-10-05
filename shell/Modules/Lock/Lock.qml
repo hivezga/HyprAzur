@@ -22,7 +22,7 @@ Scope {
 
   function submit() {
     if (root.busy || root.password === "") return
-    if (root.previewing) {
+    if (root.previewing && !root.locked) {
       // Preview never authenticates; just demonstrate the failure state.
       root.password = ""
       root.error = true
@@ -91,7 +91,7 @@ Scope {
 
   IpcHandler {
     target: "lock"
-    function lock(): void { root.error = false; root.password = ""; root.locked = true }
+    function lock(): void { root.previewing = false; root.error = false; root.password = ""; root.locked = true }
     function preview(): void { root.error = false; root.password = ""; root.previewing = true }
     function closePreview(): void { root.previewing = false }
     function isLocked(): bool { return root.locked }

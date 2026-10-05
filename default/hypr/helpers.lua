@@ -48,8 +48,16 @@ local function dispatcher_for(action)
   return action
 end
 
+local function copy(t)
+  local out = {}
+  for k, v in pairs(t or {}) do
+    out[k] = v
+  end
+  return out
+end
+
 function az.bind(keys, description, action, options)
-  local opts = options or {}
+  local opts = copy(options)
   opts.description = description
   return hl.bind(keys, dispatcher_for(action), opts)
 end
@@ -62,15 +70,16 @@ end
 
 -- Window rule shorthand: a string matches the window class.
 function az.window(match, rules)
-  rules.match = rules.match or {}
+  local rule = copy(rules)
+  rule.match = copy(rules.match)
   if type(match) == "string" then
-    rules.match.class = match
+    rule.match.class = match
   else
     for key, value in pairs(match) do
-      rules.match[key] = value
+      rule.match[key] = value
     end
   end
-  return hl.window_rule(rules)
+  return hl.window_rule(rule)
 end
 
 -- Require a module only if it exists (theme files, optional user modules).

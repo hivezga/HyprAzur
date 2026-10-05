@@ -35,3 +35,7 @@ package.path = home .. "/.local/state/?.lua;"
   .. HYPRAZUR_BASE_PACKAGE_PATH
 
 HYPRAZUR_PATH = hyprazur
+
+-- Opt-out flags the user's hyprland.lua may set; reset every load because the
+-- Lua state outlives a reload.
+hyprazur_default_bindings = nil

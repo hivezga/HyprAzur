@@ -33,43 +33,42 @@ ColumnLayout {
     StyledSwitch { checked: Net.wifiEnabled; onToggled: c => Net.setWifiEnabled(c) }
   }
 
+  // Rows only; the password field lives outside the Repeater, because scan
+  // updates rebuild delegates and would wipe a half-typed password.
   Repeater {
     model: Net.wifiEnabled ? Net.wifiNetworks.slice(0, 12) : []
 
-    ColumnLayout {
+    DeviceRow {
       id: entry
       required property var modelData
-      Layout.fillWidth: true
-      spacing: 4
-
       readonly property bool secured: modelData.security !== WifiSecurityType.Open && modelData.security !== WifiSecurityType.Owe
 
-      DeviceRow {
-        icon: entry.modelData.signalStrength > 0.66 ? "󰤨" : entry.modelData.signalStrength > 0.33 ? "󰤥" : "󰤟"
-        label: entry.modelData.name
-        sublabel: entry.modelData.connected ? "Connected" : entry.modelData.known ? "Saved" : (entry.secured ? "Secured" : "Open")
-        trailing: entry.secured ? "󰌾" : ""
-        current: entry.modelData.connected
-        onClicked: {
-          if (entry.modelData.connected) entry.modelData.disconnect()
-          else if (entry.modelData.known || !entry.secured) entry.modelData.connect()
-          else root.pending = entry.modelData
-        }
+      icon: modelData.signalStrength > 0.66 ? "󰤨" : modelData.signalStrength > 0.33 ? "󰤥" : "󰤟"
+      label: modelData.name
+      sublabel: modelData.connected ? "Connected" : modelData.known ? "Saved" : (secured ? "Secured" : "Open")
+      trailing: secured ? "󰌾" : ""
+      current: modelData.connected || root.pending === modelData
+      onClicked: {
+        if (modelData.connected) modelData.disconnect()
+        else if (modelData.known || !secured) modelData.connect()
+        else root.pending = modelData
       }
+    }
+  }
 
-      SearchField {
-        Layout.fillWidth: true
-        visible: root.pending === entry.modelData
-        icon: "󰌾"
-        placeholder: "Password for " + entry.modelData.name
-        input.echoMode: TextInput.Password
-        onVisibleChanged: if (visible) input.forceActiveFocus()
-        input.onAccepted: {
-          entry.modelData.connectWithPsk(input.text)
-          input.text = ""
-          root.pending = null
-        }
-      }
+  SearchField {
+    id: psk
+    Layout.fillWidth: true
+    visible: root.pending !== null
+    icon: "󰌾"
+    placeholder: root.pending ? "Password for " + root.pending.name : ""
+    input.echoMode: TextInput.Password
+    onVisibleChanged: if (visible) input.forceActiveFocus()
+    input.Keys.onEscapePressed: { input.text = ""; root.pending = null }
+    input.onAccepted: {
+      if (root.pending) root.pending.connectWithPsk(input.text)
+      input.text = ""
+      root.pending = null
     }
   }
 

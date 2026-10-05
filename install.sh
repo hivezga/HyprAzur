@@ -29,8 +29,13 @@ backup() {
   echo "    backed up ~/$rel"
 }
 
+MANIFEST="$STATE/installed-stubs"
+
 place() {
   # place <src> <dest>: symlink (dev) or copy-once (copy) a user-facing file.
+  # Copy mode records every stub it places in $MANIFEST; a file listed there is
+  # the user's from then on and is never overwritten. Anything else at that path
+  # (e.g. CachyOS's stock hyprland.lua) is backed up and replaced once.
   local src=$1 dest=$2
   mkdir -p "$(dirname "$dest")"
   if [[ $MODE == dev ]]; then
@@ -38,12 +43,12 @@ place() {
     backup "$dest"
     ln -s "$src" "$dest"
   else
-    # Never overwrite a stub the user already has; replace anything that isn't ours.
-    if [[ -f $dest ]] && grep -q 'hyprazur' "$dest" 2>/dev/null; then
+    if [[ -e $dest ]] && grep -qxF "$dest" "$MANIFEST" 2>/dev/null && [[ ! -L $dest ]]; then
       return 0
     fi
     backup "$dest"
     cp "$src" "$dest"
+    grep -qxF "$dest" "$MANIFEST" 2>/dev/null || echo "$dest" >>"$MANIFEST"
   fi
 }
 
