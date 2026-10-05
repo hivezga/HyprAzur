@@ -24,6 +24,9 @@ az.bind("SUPER + SHIFT + comma", "Dismiss all notifications", { shell = "notific
 az.bind("SUPER + CTRL + comma", "Toggle do-not-disturb", { shell = "dnd" })
 
 az.bind("SUPER + CTRL + L", "Lock screen", "hyprazur lock")
+-- NVIDIA can leave the screen black after a VT switch or wake. This works even
+-- on the lock screen (locked = true) and only forces a redraw.
+az.bind("SUPER + CTRL + ALT + R", "Redraw screens (black screen fix)", hl.dsp.force_renderer_reload(), { locked = true })
 az.bind("SUPER + CTRL + I", "Toggle idle lock", "hyprazur toggle idle")
 az.bind("SUPER + CTRL + U", "Toggle nightlight", "hyprazur toggle nightlight")
 -- Per-window opacity toggle (forces the focused window fully opaque and back).

@@ -71,6 +71,10 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
 
 ## If something breaks
 
+- Black screen after switching TTYs or waking (NVIDIA): press `SUPER + CTRL + ALT + R` — it works on the
+  lock screen too and only forces a redraw. From another TTY: `hyprctl --instance 0 dispatch 'hl.dsp.force_renderer_reload()'`.
+- Lock screen stuck: from another TTY, `pkill -x hyprlock; hyprctl --instance 0 dispatch 'hl.dsp.exec_cmd("hyprlock")'`
+  replaces it with a fresh one (the session stays locked).
 - Bad Hyprland config: it shows an error bar and adds emergency keys (`SUPER+Q` terminal, `SUPER+M` exit).
   Check with `Hyprland --verify-config`.
 - Shell misbehaving: `systemctl --user restart hyprazur-shell` · logs: `journalctl --user -u hyprazur-shell`.
