@@ -1,0 +1,4 @@
+# Hyprland-only variables (sourced by uwsm for the Hyprland compositor only).
+# Bibata ships as an XCursor theme, which Hyprland uses when no hyprcursor
+# theme is set, so only the size is pinned here.
+export HYPRCURSOR_SIZE=24

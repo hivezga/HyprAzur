@@ -1,0 +1,5 @@
+# Session environment for uwsm. HyprAzur's defaults first, your overrides after.
+# Plain `export KEY=value` lines only (the fallback session parses this file too).
+. "$HOME/.local/share/hyprazur/default/uwsm/env"
+
+# export XCURSOR_SIZE=32

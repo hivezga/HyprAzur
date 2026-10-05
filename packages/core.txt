@@ -1,0 +1,18 @@
+# Session & Hyprland ecosystem (official repos)
+hyprland
+uwsm
+hyprpolkitagent
+gnome-keyring
+seahorse
+hyprlock
+hypridle
+hyprpaper
+hyprsunset
+hyprpicker
+hyprshutdown
+hyprland-qt-support
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+qt5-wayland
+qt6-wayland
+xdg-terminal-exec

@@ -1,0 +1,55 @@
+# HyprAzur Shell runtime
+quickshell
+qt6-imageformats
+qt6-positioning
+qt6-svg
+qt6-multimedia
+qt6-5compat
+
+# Files
+nautilus
+sushi
+file-roller
+gvfs
+gvfs-mtp
+udiskie
+
+# Clipboard, capture, OCR
+wl-clipboard
+cliphist
+grim
+slurp
+satty
+gpu-screen-recorder
+tesseract
+tesseract-data-eng
+
+# Media & hardware control
+playerctl
+ddcutil
+imv
+mpv
+
+# Terminal & shell tools
+kitty
+starship
+zoxide
+eza
+fzf
+bat
+ripgrep
+fd
+btop
+fastfetch
+jq
+
+# Look
+ttf-jetbrains-mono-nerd
+noto-fonts
+noto-fonts-emoji
+adw-gtk-theme
+papirus-icon-theme
+
+# Development tooling for the rice itself
+lua-language-server
+shellcheck

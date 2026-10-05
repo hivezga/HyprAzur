@@ -1,0 +1,15 @@
+[Unit]
+Description=HyprAzur Shell (Quickshell desktop: bar, launcher, notifications, …)
+Documentation=file:///home/%u/HyprAzur/PLAN.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/qs --no-duplicate -p %h/.local/share/hyprazur/shell
+Restart=on-failure
+RestartSec=1
+Slice=session-graphical.slice
+
+[Install]
+WantedBy=graphical-session.target

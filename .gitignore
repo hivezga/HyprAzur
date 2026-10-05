@@ -1,0 +1,10 @@
+# Reference mirrors are separate clones; only the index and refresh script are tracked.
+docs/*/
+!docs/README.md
+!docs/update-docs.sh
+
+# Local Claude Code session settings
+.claude/settings.local.json
+
+__pycache__/
+*.pyc

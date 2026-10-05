@@ -1,0 +1,465 @@
+#!/usr/bin/env bash
+# hyprazur — the HyprAzur control command.
+# Run `hyprazur help` for the list of subcommands.
+
+set -euo pipefail
+
+HYPRAZUR_PATH="${HYPRAZUR_PATH:-$HOME/.local/share/hyprazur}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/hyprazur"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/hyprazur"
+CURRENT="$STATE/current"
+SHELL_PATH="$HYPRAZUR_PATH/shell"
+
+die() { echo "hyprazur: $*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+in_hyprland() { [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; }
+
+notify() {
+  # notify <summary> [body] [extra notify-send args...]
+  have notify-send || return 0
+  local summary=$1 body=${2:-}
+  shift 2 2>/dev/null || shift $#
+  notify-send -a HyprAzur "$@" "$summary" "$body" 2>/dev/null || true
+}
+
+# Launch through app2unit so each app gets its own systemd scope.
+launch() { exec app2unit -- "$@"; }
+
+shell_ipc() { qs -p "$SHELL_PATH" ipc call "$@" >/dev/null 2>&1; }
+shell_running() { qs -p "$SHELL_PATH" ipc show >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------- themes ---
+
+theme_dir() {
+  local name=$1
+  if [[ -d $CONFIG/themes/$name ]]; then
+    echo "$CONFIG/themes/$name"
+  elif [[ -d $HYPRAZUR_PATH/themes/$name ]]; then
+    echo "$HYPRAZUR_PATH/themes/$name"
+  else
+    return 1
+  fi
+}
+
+theme_list() {
+  { ls -1 "$HYPRAZUR_PATH/themes" 2>/dev/null; ls -1 "$CONFIG/themes" 2>/dev/null; } | sort -u
+}
+
+theme_current() { cat "$CURRENT/theme.name" 2>/dev/null || echo everforest; }
+
+theme_apply_apps() {
+  local mode
+  mode=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode","dark"))' "$CURRENT/theme/colors.json")
+
+  # GTK / libadwaita / icons / cursor.
+  if have gsettings; then
+    if [[ $mode == light ]]; then
+      gsettings set org.gnome.desktop.interface color-scheme prefer-light
+      gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3
+      gsettings set org.gnome.desktop.interface icon-theme Papirus-Light
+    else
+      gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+      gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
+      gsettings set org.gnome.desktop.interface icon-theme Papirus-Dark
+    fi
+    gsettings set org.gnome.desktop.interface cursor-theme "${XCURSOR_THEME:-Bibata-Modern-Classic}"
+    gsettings set org.gnome.desktop.interface cursor-size "${XCURSOR_SIZE:-24}"
+    gsettings set org.gnome.desktop.interface font-name "Noto Sans 11"
+    gsettings set org.gnome.desktop.interface monospace-font-name "JetBrainsMono Nerd Font 11"
+  fi
+
+  # btop reads themes from its own dir.
+  if [[ -f $CURRENT/theme/btop.theme ]]; then
+    mkdir -p "$HOME/.config/btop/themes"
+    ln -sfn "$CURRENT/theme/btop.theme" "$HOME/.config/btop/themes/hyprazur.theme"
+    pkill -USR2 -x btop 2>/dev/null || true
+  fi
+
+  # Running apps pick up the new colors.
+  pkill -USR1 -x kitty 2>/dev/null || true
+  if in_hyprland; then hyprctl reload >/dev/null 2>&1 || true; fi
+  # The shell watches $CURRENT/theme/colors.json itself.
+
+  if [[ -x $CONFIG/hooks/theme-set ]]; then "$CONFIG/hooks/theme-set" "$(theme_current)" || true; fi
+}
+
+theme_set() {
+  local name=${1:-} dir next
+  [[ -n $name ]] || die "usage: hyprazur theme set <name>   (see: hyprazur theme list)"
+  dir=$(theme_dir "$name") || die "no theme named '$name'"
+
+  mkdir -p "$CURRENT"
+  next="$CURRENT/theme.next"
+  rm -rf "$next"
+  python3 "$HYPRAZUR_PATH/lib/theme.py" render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"
+  ln -sfn "$dir" "$next/source"
+  rm -rf "$CURRENT/theme"
+  mv "$next" "$CURRENT/theme"
+  echo "$name" >"$CURRENT/theme.name"
+
+  # Keep the current wallpaper if it belongs to this theme, otherwise use the theme's first.
+  local bg
+  bg=$(readlink -f "$CURRENT/background" 2>/dev/null || true)
+  if [[ -z $bg || $bg != "$dir"/backgrounds/* ]]; then
+    bg=$(find "$dir/backgrounds" -maxdepth 1 -type f 2>/dev/null | sort | head -n1 || true)
+    [[ -n $bg ]] && bg_set "$bg"
+  fi
+
+  theme_apply_apps
+  echo "Theme: $name"
+}
+
+# ------------------------------------------------------------ wallpaper ---
+
+bg_dirs() {
+  local src
+  src=$(readlink -f "$CURRENT/theme/source" 2>/dev/null || true)
+  [[ -n $src && -d $src/backgrounds ]] && echo "$src/backgrounds"
+  [[ -d $CONFIG/backgrounds ]] && echo "$CONFIG/backgrounds"
+  return 0
+}
+
+bg_list() {
+  local d
+  while read -r d; do
+    find "$d" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.jxl' \)
+  done < <(bg_dirs) | sort
+}
+
+bg_set() {
+  local file
+  file=$(readlink -f "$1") || die "no such file: $1"
+  [[ -f $file ]] || die "no such file: $1"
+  mkdir -p "$CURRENT"
+  ln -sfn "$file" "$CURRENT/background"
+  if in_hyprland && pgrep -x hyprpaper >/dev/null; then
+    hyprctl hyprpaper wallpaper ",$file,cover" >/dev/null 2>&1 || true
+  fi
+  # The shell's Background layer watches $CURRENT/background itself.
+}
+
+bg_next() {
+  local current list next
+  current=$(readlink -f "$CURRENT/background" 2>/dev/null || true)
+  mapfile -t list < <(bg_list)
+  (( ${#list[@]} )) || die "no wallpapers found for this theme (add some to $CONFIG/backgrounds)"
+  next=${list[0]}
+  for i in "${!list[@]}"; do
+    if [[ ${list[$i]} == "$current" ]]; then
+      next=${list[$(( (i + 1) % ${#list[@]} ))]}
+      break
+    fi
+  done
+  bg_set "$next"
+}
+
+# --------------------------------------------------------------- launch ---
+
+launch_browser() {
+  local desktop exec_line
+  desktop=$(xdg-settings get default-web-browser 2>/dev/null || echo brave-origin.desktop)
+  if [[ ${1:-} == --private ]]; then
+    exec_line=$(grep -m1 '^Exec=' "/usr/share/applications/$desktop" 2>/dev/null | sed 's/^Exec=//; s/ %[uUfF]//g' || true)
+    [[ -n $exec_line ]] || die "can't find $desktop"
+    case $desktop in
+      *firefox*|*zen*|*librewolf*) launch $exec_line --private-window ;;
+      *) launch $exec_line --incognito ;;
+    esac
+  fi
+  exec app2unit "$desktop"
+}
+
+launch_editor() {
+  local editor=${VISUAL:-${EDITOR:-}}
+  if [[ -z $editor ]]; then
+    for candidate in code zeditor nvim micro nano; do
+      have "$candidate" && { editor=$candidate; break; }
+    done
+  fi
+  case $editor in
+    code|zeditor|gnome-text-editor) launch "$editor" ;;
+    *) launch kitty -e "$editor" ;;
+  esac
+}
+
+dropdown() {
+  # Summon/hide a drop-down kitty on its own special workspace.
+  if ! hyprctl clients -j | grep -q '"class": "hyprazur.dropdown"'; then
+    app2unit -- kitty --class hyprazur.dropdown &
+    disown
+    sleep 0.3
+  fi
+  hyprctl dispatch 'hl.dsp.workspace.toggle_special("dropdown")' >/dev/null
+}
+
+# ------------------------------------------------------------- lock/idle ---
+
+lock() {
+  if [[ ${1:-} == --now ]]; then
+    # Called by hypridle's lock_cmd / logind: actually show the lock screen.
+    if shell_running && [[ -f $STATE/shell-lock ]]; then
+      shell_ipc lock lock
+    else
+      pidof hyprlock >/dev/null || exec hyprlock
+    fi
+  else
+    # Route through logind so before-sleep and idle locking share one path.
+    loginctl lock-session
+  fi
+}
+
+toggle() {
+  local what=${1:-}
+  case $what in
+    idle)
+      if systemctl --user is-active --quiet hypridle.service || pgrep -x hypridle >/dev/null; then
+        systemctl --user stop hypridle.service 2>/dev/null || pkill -x hypridle || true
+        notify "Idle locking off" "The screen won't lock or turn off on its own." -i system-lock-screen
+      else
+        systemctl --user start hypridle.service 2>/dev/null || (app2unit -- hypridle &)
+        notify "Idle locking on" "" -i system-lock-screen
+      fi
+      ;;
+    nightlight)
+      if pgrep -x hyprsunset >/dev/null; then
+        systemctl --user stop hyprsunset.service 2>/dev/null || pkill -x hyprsunset || true
+        notify "Nightlight off" "" -i weather-clear
+      else
+        systemctl --user start hyprsunset.service 2>/dev/null || (app2unit -- hyprsunset &)
+        notify "Nightlight on" "" -i weather-clear-night
+      fi
+      ;;
+    gaps)
+      # Persistent: ~/.local/state/hyprazur/toggles.lua is loaded last by hyprland.lua.
+      mkdir -p "$STATE/toggles"
+      if [[ -f $STATE/toggles/no-gaps ]]; then
+        rm -f "$STATE/toggles/no-gaps"
+      else
+        touch "$STATE/toggles/no-gaps"
+      fi
+      write_toggles
+      in_hyprland && hyprctl reload >/dev/null
+      ;;
+    *) die "usage: hyprazur toggle idle|nightlight|gaps" ;;
+  esac
+}
+
+write_toggles() {
+  {
+    echo "-- Generated by hyprazur toggle — edits are overwritten."
+    if [[ -f $STATE/toggles/no-gaps ]]; then
+      echo 'hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 1 }, decoration = { rounding = 0 } })'
+    fi
+  } >"$STATE/toggles.lua"
+}
+
+# --------------------------------------------------------------- capture ---
+
+capture() {
+  local dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+  local vdir="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
+  local stamp file
+  stamp=$(date +%Y-%m-%d_%H-%M-%S)
+  mkdir -p "$dir"
+  file="$dir/screenshot_$stamp.png"
+
+  case ${1:-region} in
+    region)
+      local geo
+      geo=$(slurp -d -b '#00000066' -c '#ffffffcc' -w 2) || exit 0
+      grim -g "$geo" - | satty --filename - --output-filename "$file" --early-exit --copy-command wl-copy --actions-on-enter save-to-clipboard --save-after-copy
+      ;;
+    screen)
+      local output
+      output=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
+      grim -o "$output" "$file"
+      wl-copy <"$file"
+      notify "Screenshot saved" "$file" -i "$file"
+      ;;
+    window)
+      local geo
+      geo=$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); print(f"{w[\"at\"][0]},{w[\"at\"][1]} {w[\"size\"][0]}x{w[\"size\"][1]}")')
+      grim -g "$geo" "$file"
+      wl-copy <"$file"
+      notify "Window screenshot saved" "$file" -i "$file"
+      ;;
+    record)
+      if pgrep -f '^gpu-screen-recorder' >/dev/null; then
+        pkill -INT -f '^gpu-screen-recorder'
+        notify "Recording saved" "$vdir" -i media-record
+        exit 0
+      fi
+      mkdir -p "$vdir"
+      local target
+      target=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
+      notify "Recording $target" "ALT+PRINT again to stop" -i media-record
+      app2unit -- gpu-screen-recorder -w "$target" -f 60 -a default_output -o "$vdir/recording_$stamp.mp4" &
+      disown
+      ;;
+    color)
+      pkill -x hyprpicker && exit 0
+      local color
+      color=$(hyprpicker -a -f hex) || exit 0
+      [[ -n $color ]] && notify "Copied $color" "" -i color-select
+      ;;
+    ocr)
+      local geo text
+      geo=$(slurp -d) || exit 0
+      text=$(grim -g "$geo" - | tesseract stdin - -l eng 2>/dev/null) || die "OCR failed"
+      printf '%s' "$text" | wl-copy
+      notify "Text copied" "$(printf '%s' "$text" | head -c 120)" -i edit-copy
+      ;;
+    *) die "usage: hyprazur capture region|screen|window|record|color|ocr" ;;
+  esac
+}
+
+# ------------------------------------------------------------ brightness ---
+
+brightness() {
+  # External monitors over DDC/CI. ddcutil is slow, so set every display in parallel.
+  local delta=${1:?usage: hyprazur brightness +10|-10|<0-100>}
+  local op value
+  case $delta in
+    +*) op="+"; value=${delta#+} ;;
+    -*) op="-"; value=${delta#-} ;;
+    *) op=""; value=$delta ;;
+  esac
+  local bus
+  for bus in $(ddcutil detect --brief 2>/dev/null | awk '/I2C bus/ {sub("/dev/i2c-","",$3); print $3}'); do
+    if [[ -n $op ]]; then
+      ddcutil --bus "$bus" --noverify setvcp 10 "$op" "$value" >/dev/null 2>&1 &
+    else
+      ddcutil --bus "$bus" --noverify setvcp 10 "$value" >/dev/null 2>&1 &
+    fi
+  done
+  wait
+}
+
+# --------------------------------------------------------------- session ---
+
+session() {
+  case ${1:-} in
+    fallback)
+      # Plain (non-uwsm) Hyprland: share the environment with systemd/D-Bus and
+      # start the units uwsm would have started via graphical-session.target.
+      dbus-update-activation-environment --systemd --all
+      systemctl --user start hyprpolkitagent.service hypridle.service hyprpaper.service \
+        cliphist.service hyprazur-shell.service 2>/dev/null || true
+      ;;
+    *) die "usage: hyprazur session fallback" ;;
+  esac
+}
+
+# ---------------------------------------------------------------- update ---
+
+update() {
+  echo "==> Updating system packages (Snapper takes a snapshot automatically)"
+  sudo pacman -Syu
+  if have yay; then
+    echo "==> Updating AUR packages"
+    yay -Sua
+  fi
+  echo "==> Running HyprAzur migrations"
+  migrate
+  echo "==> Done."
+}
+
+migrate() {
+  local done_dir="$STATE/migrations" m name
+  mkdir -p "$done_dir"
+  for m in "$HYPRAZUR_PATH"/migrations/*.sh; do
+    [[ -e $m ]] || continue
+    name=$(basename "$m")
+    [[ -e $done_dir/$name ]] && continue
+    echo "  -> $name"
+    bash "$m" && touch "$done_dir/$name"
+  done
+}
+
+# ----------------------------------------------------------------- keys ---
+
+keys() {
+  # Every binding that has a description, as "KEYS<TAB>description".
+  hyprctl binds -j | python3 -c '
+import json, sys
+mods = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")]
+seen = set()
+for b in json.load(sys.stdin):
+    desc = b.get("description") or ""
+    if not desc:
+        continue
+    names = [n for bit, n in mods if b.get("modmask", 0) & bit]
+    key = b.get("key", "")
+    if key.startswith("code:"):
+        code = int(key[5:])
+        key = {20: "-", 21: "=", 49: "`"}.get(code, str((code - 9) % 10) if 10 <= code <= 19 else key)
+    combo = " + ".join(names + [key])
+    if (combo, desc) in seen:
+        continue
+    seen.add((combo, desc))
+    print(f"{combo}\t{desc}")
+'
+}
+
+# ----------------------------------------------------------------- main ---
+
+usage() {
+  cat <<'EOF'
+hyprazur — HyprAzur control
+
+  theme list | current | set <name>    switch color theme (live)
+  bg next | set <file> | list          change wallpaper
+  launch browser [--private] | editor  open apps
+  dropdown                             toggle the drop-down terminal
+  lock                                 lock the screen
+  toggle idle|nightlight|gaps
+  capture region|screen|window|record|color|ocr
+  brightness +N | -N | N               external monitor brightness (DDC/CI)
+  keys                                 list keybindings
+  update                               update system + AUR + run migrations
+  reload                               reload Hyprland and restart the shell
+EOF
+}
+
+cmd=${1:-help}
+shift || true
+case $cmd in
+  theme)
+    case ${1:-current} in
+      list) theme_list ;;
+      current) theme_current ;;
+      set) shift; theme_set "${1:-}" ;;
+      *) die "usage: hyprazur theme list|current|set <name>" ;;
+    esac
+    ;;
+  bg)
+    case ${1:-next} in
+      next) bg_next ;;
+      set) shift; bg_set "${1:?usage: hyprazur bg set <file>}" ;;
+      list) bg_list ;;
+      *) die "usage: hyprazur bg next|set <file>|list" ;;
+    esac
+    ;;
+  launch)
+    case ${1:-} in
+      browser) shift; launch_browser "$@" ;;
+      editor) launch_editor ;;
+      *) die "usage: hyprazur launch browser|editor" ;;
+    esac
+    ;;
+  dropdown) dropdown ;;
+  lock) lock "$@" ;;
+  toggle) toggle "$@" ;;
+  capture) capture "$@" ;;
+  brightness) brightness "$@" ;;
+  session) session "$@" ;;
+  update) update ;;
+  migrate) migrate ;;
+  keys) keys ;;
+  reload)
+    hyprctl reload >/dev/null
+    systemctl --user restart hyprazur-shell.service 2>/dev/null || true
+    ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

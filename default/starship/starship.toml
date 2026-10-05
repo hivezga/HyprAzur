@@ -1,0 +1,46 @@
+# Fallback prompt config used before a theme has been rendered.
+"$schema" = 'https://starship.rs/config-schema.json'
+add_newline = true
+format = """
+$directory$git_branch$git_status$python$nodejs$rust$golang$cmd_duration
+$character"""
+
+[directory]
+style = "bold blue"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = " "
+style = "purple"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "yellow"
+format = "([$all_status$ahead_behind]($style) )"
+
+[character]
+success_symbol = "[❯](green)"
+error_symbol = "[❯](red)"
+vimcmd_symbol = "[❮](blue)"
+
+[cmd_duration]
+min_time = 2000
+style = "bright-black"
+format = "[took $duration]($style) "
+
+[python]
+style = "yellow"
+format = "[${symbol}${version}]($style) "
+
+[nodejs]
+style = "green"
+format = "[${symbol}${version}]($style) "
+
+[rust]
+style = "208"
+format = "[${symbol}${version}]($style) "
+
+[golang]
+style = "cyan"
+format = "[${symbol}${version}]($style) "

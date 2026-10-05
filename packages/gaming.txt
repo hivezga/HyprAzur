@@ -1,0 +1,3 @@
+# Optional (Phase 7). CachyOS gaming meta: Steam, Proton-CachyOS, Lutris, Heroic, gamescope, MangoHud, GOverlay
+cachyos-gaming-meta
+cachyos-gaming-applications

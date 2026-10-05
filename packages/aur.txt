@@ -1,0 +1,4 @@
+# Not in the official/CachyOS repos — built from the AUR with yay
+app2unit
+hyprqt6engine
+bibata-cursor-theme

@@ -1,0 +1,2 @@
+# Hyprland-specific environment (HYPR*, AQ_*). HyprAzur's defaults first.
+. "$HOME/.local/share/hyprazur/default/uwsm/env-hyprland"
