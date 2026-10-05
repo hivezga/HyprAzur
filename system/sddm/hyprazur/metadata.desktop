@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=HyprAzur
+Description=HyprAzur login screen (Everforest)
+Author=HyprAzur
+License=MIT
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=hyprazur
+Theme-API=2.0
+QtVersion=6

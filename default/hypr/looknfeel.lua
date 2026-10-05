@@ -13,7 +13,6 @@ hl.config({
     },
     resize_on_border = true,
     extend_border_grab_area = 12,
-    allow_tearing = false,
     layout = "dwindle",
   },
 

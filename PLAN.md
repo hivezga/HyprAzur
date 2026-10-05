@@ -1,7 +1,7 @@
 # HyprAzur — Project Plan
 
 > CachyOS's speed + Hyprland's looks + Omarchy's ease of use.
-> Status: **planning complete, reviewed 2026-10-05; dependencies installed** (see `install-deps.sh`). Next: answer D8/D9, then Phase 0.
+> Status: **all phases built 2026-10-05** — see "Build status" at the end. Remaining steps need you: `system/apply.sh` (sudo) and logging into the uwsm session.
 > References: `docs/` (local mirrors of the Hyprland, CachyOS, Omarchy and Quickshell docs; see `docs/README.md`).
 
 ## 1. Starting point (surveyed 2026-10-05)
@@ -96,7 +96,7 @@ Each phase ends with a checkpoint: Snapper snapshot (`/`) + D8 checkpoint (`~`) 
 **Phase 0: Foundations**
 - Repo skeleton, `packages/*.txt` (absorbing `install-deps.sh`), D8 safety net, and a backup of the current dotfiles.
 - **Theme format first:** define the `colors.toml` schema and ship **Everforest**, so everything after this is themed from day one.
-- `install.sh` in dev mode: symlink `default/`, `shell/` and `themes/` from the repo for live editing.
+- `install.sh --dev`: symlink HyprAzur and the user config stubs to the repo for live editing (D8).
 
 **Phase 1: System baseline (CachyOS layer)**
 - Monitors: DP-1 → 3440×1440@180, DP-3 → 2560×1440@165, layout per D9.
@@ -142,7 +142,7 @@ The shell is built in milestones, and each one must be usable on its own. All th
 | S1 | Bar + notification server | waybar, mako | Per-monitor bar: Hyprland workspaces, active window, clock/calendar, tray, audio, network, bluetooth, media, CPU/GPU/temp, power profile. Layer blur via `hl.layer_rule`. **A minimal notification server with popups comes in this milestone, because apps can hang when no notification daemon is running** |
 | S2 | Launcher + menu | wofi, walker | App search (desktop entries), the HyprAzur menu tree (system, theme, background, power, toggles), run commands |
 | S3 | Notification center + OSD | swaync, swayosd | History center, do-not-disturb; volume/brightness (ddcutil)/caps OSD |
-| S4 | Lock + idle | hyprlock, hypridle | `WlSessionLock` + PAM auth; `IdleMonitor` timeouts; idle-inhibit toggle. **Until S4 is solid we run hyprlock + hypridle, so the screen is never left unlocked by a buggy shell lock** |
+| S4 | Lock + idle | hyprlock, hypridle | `WlSessionLock` + PAM auth; `IdleMonitor` timeouts; idle-inhibit toggle. **Until S4 is solid we run hyprlock + hypridle, so the screen is never left unlocked by a buggy shell lock.** Opt in: `touch ~/.local/state/hyprazur/shell-lock` (preview first: `hyprazur lock --preview`) |
 | S5 | Panels | pavucontrol, blueman, nm-applet | Audio (devices, per-app volume), Bluetooth, Wi-Fi/network, power, display |
 | S6 | Extras | cliphist UI, emoji picker, wallpaper | Clipboard history, emoji picker, wallpaper picker + `Background` layer (retires hyprpaper), polkit agent (or keep hyprpolkitagent), SUPER+K cheatsheet |
 
@@ -189,8 +189,8 @@ Kept outside the shell (proven tools):
 | D5 | File manager | ✅ **Nautilus** |
 | D6 | Deploy method | ✅ Copy `default/` + one-time user stubs (Omarchy model); symlinks to the repo during development |
 | D7 | Default theme | ✅ **Everforest** (all Omarchy palettes switchable) |
-| D8 | Undo history for `~` (Snapper doesn't cover it) | ⏳ Options: **local-only git** (no GitHub, nothing leaves the machine), Snapper config for `/home`, or timestamped backups |
-| D9 | Monitor layout | ⏳ Which monitor is on the left, and which is primary (workspaces 1–5)? |
+| D8 | Undo history for `~` (Snapper doesn't cover it) | ✅ **Local-only git** in this repo (dev install symlinks configs here), no GitHub until the rice is ready |
+| D9 | Monitor layout | ✅ **DP-1 main** (3440×1440@180, workspaces 1–5), **DP-3 right** (2560×1440@165, workspaces 6–10) |
 
 ## 6. Risks & guardrails
 - **NVIDIA + Wayland:**
@@ -205,3 +205,19 @@ Kept outside the shell (proven tools):
   - Mitigations: build in milestones; keep proven fallbacks (hyprlock/hypridle, hyprpaper, wofi) until each module replaces them; never let the lock screen depend on unfinished code.
   - The docs are pinned to the installed version: `docs/quickshell-source` is checked out at `v0.3.1`, and `update-docs.sh` keeps it matched to the installed package. Re-check the API whenever the quickshell package updates.
 - **AUR packages** (app2unit, hyprqt6engine, bibata-cursor-theme): review PKGBUILD diffs on update; prefer repo packages when they exist.
+
+## 7. Build status (2026-10-05)
+
+| Phase | State | Verified how |
+|---|---|---|
+| 0 Foundations | ✅ | repo, packages, local git, backups in `~/.local/state/hyprazur/backups/` |
+| 1 System baseline | ✅ monitors (180/165 Hz, VRR mode 3) live · ⏳ sched-ext needs `system/apply.sh` · ⏳ suspend test | `hyprctl monitors` |
+| 2 Session & Hyprland | ✅ live in the current session · ⏳ uwsm session needs a re-login | `Hyprland --verify-config`, `hyprctl configerrors` |
+| 3 Shell S0–S6 | ✅ bar, notifications, launcher/menu/pickers, panels, OSD, cheatsheet, wallpaper · ✅ lock preview · ⏳ lock authentication (opt-in) | screenshots of every surface, `journalctl --user -u hyprazur-shell` |
+| 4 Theme engine | ✅ 22 themes; Hyprland, kitty, GTK/libadwaita, Qt, btop, fish, starship, hyprlock, MangoHud, shell | live switch to Tokyo Night and back (0.15 s) |
+| 5 Ease of use | ✅ menu, cheatsheet, `hyprazur update`/`migrate`, first-run welcome, fish integration | |
+| 6 Polish | ✅ SDDM theme (previewed in test mode) · ⏳ Plymouth + Limine themes applied by `system/apply.sh` (asks) | |
+| 7 Gaming | ✅ tearing for competitive titles, direct scanout, MangoHud theme · ⏳ packages via `system/apply.sh` (asks) | |
+
+Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
+Plymouth splash at boot, Limine menu at boot, suspend/resume, scx_lavd vs BORE in a real game.

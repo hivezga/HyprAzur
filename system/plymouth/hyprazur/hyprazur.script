@@ -1,0 +1,72 @@
+# HyprAzur Plymouth theme: logo, pulsing dots, password prompt (encrypted disks).
+
+Window.SetBackgroundTopColor(0.176, 0.208, 0.231);     # #2d353b
+Window.SetBackgroundBottomColor(0.129, 0.153, 0.173);  # #21272c
+
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() / 2;
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(cx - logo.image.GetWidth() / 2);
+logo.sprite.SetY(cy - logo.image.GetHeight() / 2 - 40);
+logo.sprite.SetOpacity(0);
+
+dot = Image("dot.png");
+for (i = 0; i < 3; i++) {
+  dots[i] = Sprite(dot);
+  dots[i].SetX(cx - 30 + i * 24 - dot.GetWidth() / 2);
+  dots[i].SetY(cy + logo.image.GetHeight() / 2 + 20);
+}
+
+t = 0;
+# Plymouth script: assignments inside functions are local unless prefixed
+# with "global.", so state that must persist (counters, sprites) uses it.
+fun refresh_callback() {
+  global.t = t + 1;
+  # Fade the logo in over the first half second.
+  if (t < 30) logo.sprite.SetOpacity(t / 30);
+  else logo.sprite.SetOpacity(1);
+  for (i = 0; i < 3; i++) {
+    o = (Math.Sin(t / 8 - i * 0.9) + 1) / 2;
+    dots[i].SetOpacity(0.2 + 0.8 * o);
+  }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# ---- Password prompt (LUKS) ----------------------------------------------
+fun show_prompt(text, count) {
+  global.prompt.image = Image.Text(text, 0.83, 0.78, 0.67, 1, "Sans 13");
+  global.prompt.sprite = Sprite(global.prompt.image);
+  global.prompt.sprite.SetX(cx - global.prompt.image.GetWidth() / 2);
+  global.prompt.sprite.SetY(cy + logo.image.GetHeight() / 2 + 60);
+  bullet_text = "";
+  for (i = 0; i < count; i++) bullet_text += "●";
+  if (bullet_text == "") bullet_text = " ";
+  global.bullet.image = Image.Text(bullet_text, 0.5, 0.73, 0.70, 1, "Sans 16");
+  global.bullet.sprite = Sprite(global.bullet.image);
+  global.bullet.sprite.SetX(cx - global.bullet.image.GetWidth() / 2);
+  global.bullet.sprite.SetY(cy + logo.image.GetHeight() / 2 + 92);
+  for (i = 0; i < 3; i++) dots[i].SetOpacity(0);
+}
+
+fun display_password_callback(prompt_text, bullet_count) {
+  show_prompt(prompt_text, bullet_count);
+}
+
+fun display_normal_callback() {
+  global.prompt.sprite = NULL;
+  global.bullet.sprite = NULL;
+}
+
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+# ---- Messages (e.g. fsck) -------------------------------------------------
+fun message_callback(text) {
+  global.msg.image = Image.Text(text, 0.62, 0.66, 0.63, 1, "Sans 11");
+  global.msg.sprite = Sprite(global.msg.image);
+  global.msg.sprite.SetX(cx - global.msg.image.GetWidth() / 2);
+  global.msg.sprite.SetY(Window.GetY() + Window.GetHeight() - 60);
+}
+Plymouth.SetMessageFunction(message_callback);

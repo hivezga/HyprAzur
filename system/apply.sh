@@ -23,6 +23,10 @@ run() {
 install_file() {
   # install_file <repo-relative src> <dest> [mode]
   local src="$HERE/$1" dest=$2 mode=${3:-644}
+  if (( DRY )); then
+    cmp -s "$src" "$dest" 2>/dev/null && echo "    unchanged $dest" || echo "    would install $dest"
+    return
+  fi
   if sudo test -f "$dest" && sudo cmp -s "$src" "$dest"; then
     echo "    unchanged $dest"
     return
@@ -33,6 +37,8 @@ install_file() {
 (( DRY )) || sudo -v
 
 step "Snapshot of / before changes"
+# (sched-ext, SDDM, Plymouth and package steps below are all reversible by this snapshot;
+#  /boot is FAT and not snapshotted, so the Limine step keeps its own backup.)
 run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorithm number
 
 # ---------------------------------------------------------------- Phase 1 --
@@ -53,6 +59,68 @@ if (( ${#missing[@]} )); then
   run sudo pacman -S --needed "${missing[@]}"
 else
   echo "    all installed"
+fi
+
+# ---------------------------------------------------------------- Phase 6 --
+ask() {
+  # ask "question" -> 0 for yes. Dry runs answer no.
+  (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
+  local reply
+  read -r -p "    $1 [y/N] " reply
+  [[ $reply == [yY]* ]]
+}
+
+step "Login screen: HyprAzur SDDM theme"
+if (( DRY )); then
+  echo "    would install $HERE/sddm/hyprazur -> /usr/share/sddm/themes/hyprazur"
+else
+  sudo rm -rf /usr/share/sddm/themes/hyprazur
+  sudo cp -r "$HERE/sddm/hyprazur" /usr/share/sddm/themes/hyprazur
+fi
+install_file etc/sddm.conf.d/10-hyprazur.conf /etc/sddm.conf.d/10-hyprazur.conf
+
+step "Boot splash: HyprAzur Plymouth theme"
+if (( DRY )); then
+  echo "    would install $HERE/plymouth/hyprazur -> /usr/share/plymouth/themes/hyprazur"
+else
+  sudo rm -rf /usr/share/plymouth/themes/hyprazur
+  sudo cp -r "$HERE/plymouth/hyprazur" /usr/share/plymouth/themes/hyprazur
+fi
+if [[ $(plymouth-set-default-theme 2>/dev/null) == hyprazur ]]; then
+  echo "    already the default splash"
+elif ask "Make it the boot splash? (rebuilds the initramfs with limine-mkinitcpio, ~1 min)"; then
+  run sudo plymouth-set-default-theme hyprazur
+  run sudo limine-mkinitcpio
+else
+  echo "    skipped (CachyOS's splash stays). Later: sudo plymouth-set-default-theme hyprazur && sudo limine-mkinitcpio"
+fi
+
+step "Boot menu: Limine colors + wallpaper"
+limine_themed() { (( ! DRY )) && sudo grep -q '>>> HyprAzur theme >>>' /boot/limine.conf 2>/dev/null; }
+if limine_themed && ! ask "Limine is already themed. Refresh it?"; then
+  echo "    unchanged"
+elif limine_themed || ask "Theme the Limine boot menu? (edits /boot/limine.conf, backup kept, config re-enrolled)"; then
+  backup="/boot/limine.conf.hyprazur-backup"
+  run sudo cp /boot/limine.conf "$backup"
+  run sudo python3 "$HERE/limine-theme.py" "$HERE/assets/limine.png"
+  if ! run sudo limine-enroll-config; then
+    echo "    !! enrolling failed — restoring the previous limine.conf"
+    run sudo cp "$backup" /boot/limine.conf
+    run sudo limine-enroll-config
+  fi
+else
+  echo "    skipped"
+fi
+
+# ---------------------------------------------------------------- Phase 7 --
+step "Gaming (optional): Steam, Proton-CachyOS, Lutris, Heroic, gamescope, MangoHud"
+mapfile -t gaming < <(grep -hvE '^\s*(#|$)' "$REPO/packages/gaming.txt")
+if pacman -Q "${gaming[@]}" >/dev/null 2>&1; then
+  echo "    already installed"
+elif ask "Install the CachyOS gaming packages?"; then
+  run sudo pacman -S --needed "${gaming[@]}"
+else
+  echo "    skipped"
 fi
 
 step "Done"

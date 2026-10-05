@@ -1,0 +1,61 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell.Bluetooth
+import qs.Commons
+import qs.Components
+import qs.Services
+
+// Bluetooth power, paired/nearby devices; click connects or pairs.
+ColumnLayout {
+  spacing: Theme.pad
+
+  Component.onCompleted: Bt.scan(true)
+  Component.onDestruction: Bt.scan(false)
+
+  PanelHeader {
+    icon: Bt.icon
+    title: "Bluetooth"
+    showSwitch: Bt.available
+    checked: Bt.enabled
+    onToggled: c => Bt.setEnabled(c)
+  }
+
+  StyledText {
+    visible: !Bt.available
+    text: "No Bluetooth adapter found"
+    color: Theme.foregroundDim
+  }
+
+  SectionLabel { text: Bt.adapter && Bt.adapter.discovering ? "Devices · scanning…" : "Devices"; visible: Bt.enabled }
+
+  Repeater {
+    model: Bt.enabled ? Bt.devices.filter(d => d.paired || d.name).slice(0, 14) : []
+
+    DeviceRow {
+      required property BluetoothDevice modelData
+      icon: {
+        const i = modelData.icon || ""
+        return i.includes("headset") || i.includes("headphone") ? "󰋋" : i.includes("mouse") ? "󰍽" : i.includes("keyboard") ? "󰌌" : i.includes("phone") ? "󰏲" : i.includes("audio") ? "󰓃" : "󰂯"
+      }
+      label: modelData.name || modelData.address
+      sublabel: modelData.pairing ? "Pairing…" : modelData.connected ? "Connected" : modelData.paired ? "Paired" : "Available"
+      trailing: modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : ""
+      current: modelData.connected
+      onClicked: {
+        if (modelData.connected) modelData.disconnect()
+        else if (modelData.paired) modelData.connect()
+        else modelData.pair()
+      }
+      onRightClicked: if (modelData.paired) modelData.forget()
+    }
+  }
+
+  StyledText {
+    visible: Bt.enabled
+    Layout.fillWidth: true
+    text: "Click to connect or pair · right click to forget"
+    font.pixelSize: Theme.fontXs
+    color: Theme.foregroundDim
+    horizontalAlignment: Text.AlignHCenter
+  }
+}

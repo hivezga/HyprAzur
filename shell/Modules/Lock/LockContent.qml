@@ -1,0 +1,125 @@
+import QtQuick
+import QtQuick.Effects
+import QtQuick.Layouts
+import Quickshell
+import qs.Commons
+import qs.Components
+
+// What a locked screen shows: blurred wallpaper, clock, password field.
+// Shared by the real lock surfaces and the preview window.
+Item {
+  id: root
+
+  required property var lock          // the Lock scope (state + submit())
+  property bool showInput: true
+
+  SystemClock { id: clock; precision: SystemClock.Seconds }
+
+  Rectangle { anchors.fill: parent; color: Theme.backgroundDarker }
+
+  Image {
+    id: wallpaper
+    anchors.fill: parent
+    source: "file://" + Paths.background
+    fillMode: Image.PreserveAspectCrop
+    asynchronous: true
+    visible: false
+  }
+  MultiEffect {
+    anchors.fill: wallpaper
+    source: wallpaper
+    blurEnabled: true
+    blur: 1.0
+    blurMax: 64
+    brightness: -0.18
+    saturation: 0.1
+  }
+  Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.backgroundDarker, 0.35) }
+
+  ColumnLayout {
+    anchors.centerIn: parent
+    anchors.verticalCenterOffset: -40
+    spacing: 6
+
+    StyledText {
+      Layout.alignment: Qt.AlignHCenter
+      text: Qt.formatTime(clock.date, "HH:mm")
+      font.pixelSize: 120
+      font.weight: Font.Bold
+      color: Theme.foreground
+    }
+    StyledText {
+      Layout.alignment: Qt.AlignHCenter
+      text: Qt.formatDate(clock.date, "dddd, d MMMM")
+      font.pixelSize: Theme.fontXl
+      color: Theme.foregroundDim
+    }
+
+    Rectangle {
+      id: field
+      visible: root.showInput
+      Layout.alignment: Qt.AlignHCenter
+      Layout.topMargin: 48
+      implicitWidth: 360
+      implicitHeight: 54
+      radius: height / 2
+      color: Theme.alpha(Theme.background, 0.75)
+      border.width: 2
+      border.color: root.lock.error ? Theme.red : root.lock.busy ? Theme.yellow : input.activeFocus ? Theme.accent : Theme.border
+      Behavior on border.color { ColorAnimation { duration: Theme.anim } }
+
+      // Shake on a wrong password.
+      transform: Translate { id: shake }
+      SequentialAnimation {
+        id: shakeAnim
+        loops: 2
+        NumberAnimation { target: shake; property: "x"; to: 10; duration: 45 }
+        NumberAnimation { target: shake; property: "x"; to: -10; duration: 90 }
+        NumberAnimation { target: shake; property: "x"; to: 0; duration: 45 }
+      }
+      Connections {
+        target: root.lock
+        function onFailed() { shakeAnim.restart() }
+      }
+
+      Glyph {
+        anchors.left: parent.left
+        anchors.leftMargin: 20
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.lock.busy ? "󰔟" : "󰌾"
+        color: Theme.accent
+      }
+
+      // Dots instead of the typed text.
+      Row {
+        anchors.centerIn: parent
+        spacing: 8
+        Repeater {
+          model: Math.min(root.lock.password.length, 18)
+          Rectangle { width: 10; height: 10; radius: 5; color: Theme.foreground }
+        }
+      }
+
+      StyledText {
+        anchors.centerIn: parent
+        visible: root.lock.password.length === 0
+        text: root.lock.error ? root.lock.message || "Wrong password" : root.lock.busy ? "Checking…" : "Enter password"
+        color: root.lock.error ? Theme.red : Theme.foregroundDim
+      }
+
+      TextInput {
+        id: input
+        anchors.fill: parent
+        opacity: 0
+        echoMode: TextInput.Password
+        focus: root.showInput
+        enabled: !root.lock.busy
+        text: root.lock.password
+        onTextChanged: root.lock.password = text
+        onAccepted: root.lock.submit()
+        Keys.onEscapePressed: root.lock.password = ""
+        Component.onCompleted: forceActiveFocus()
+      }
+    }
+  }
+}

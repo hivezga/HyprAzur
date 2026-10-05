@@ -80,6 +80,22 @@ while IFS= read -r -d '' file; do
 done < <(find "$REPO/config" -type f -print0 | sort -z)
 place "$REPO/config/hypr/hyprland.lua" "$HOME/.config/hypr/hyprland.lua"
 
+# GTK 3/4 (libadwaita) read colors from the active theme. CSS needs an absolute path.
+for gtk in gtk-3.0 gtk-4.0; do
+  css="$HOME/.config/$gtk/gtk.css"
+  if [[ ! -f $css ]] || ! grep -q hyprazur "$css"; then
+    mkdir -p "$(dirname "$css")"
+    backup "$css"
+    printf '/* HyprAzur: theme colors (hyprazur theme set). Your rules below. */\n@import url("file://%s/.local/state/hyprazur/current/theme/gtk.css");\n' "$HOME" >"$css"
+  fi
+done
+
+# MangoHud reads only ~/.config/MangoHud/MangoHud.conf: point it at the themed one.
+mkdir -p "$HOME/.config/MangoHud"
+if [[ ! -e $HOME/.config/MangoHud/MangoHud.conf || -L $HOME/.config/MangoHud/MangoHud.conf ]]; then
+  ln -sfn "$STATE/current/theme/MangoHud.conf" "$HOME/.config/MangoHud/MangoHud.conf"
+fi
+
 # 4. systemd user units
 say "Session services"
 mkdir -p "$HOME/.config/systemd/user"
@@ -89,7 +105,9 @@ done
 systemctl --user daemon-reload
 # Started by graphical-session.target in the uwsm session.
 systemctl --user enable hyprazur-shell.service hyprpolkitagent.service hypridle.service \
-  hyprpaper.service cliphist.service 2>&1 | sed 's/^/    /' || true
+  cliphist.service 2>&1 | sed 's/^/    /' || true
+# The shell draws the wallpaper now; hyprpaper stays installed as a fallback only.
+systemctl --user disable hyprpaper.service 2>/dev/null || true
 
 # 5. Default applications
 say "Default applications"

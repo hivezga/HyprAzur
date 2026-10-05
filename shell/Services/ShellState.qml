@@ -32,7 +32,19 @@ Singleton {
     else openLauncher(mode)
   }
 
+  // When a click outside a panel closes it, that same click may land on the
+  // bar button that opened it; don't let it reopen the panel right away.
+  property string _closedPanel: ""
+  property real _closedAt: 0
+
+  function panelDismissed() {
+    root._closedPanel = root.panel
+    root._closedAt = Date.now()
+    root.panel = ""
+  }
+
   function togglePanel(name) {
+    if (root.panel === "" && root._closedPanel === name && Date.now() - root._closedAt < 300) return
     const next = root.panel === name ? "" : name
     closeAll()
     root.panel = next

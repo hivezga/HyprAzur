@@ -1,0 +1,79 @@
+# HyprAzur
+
+An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks, Omarchy's ease of use.
+
+- **Hyprland 0.56** with a modular Lua config, spring animations, blur and per-app rules
+- **HyprAzur Shell** — a Quickshell (QML) desktop: bar, launcher & menu, notifications, OSD,
+  panels (sound, network, Bluetooth, power, calendar), cheatsheet, wallpaper, lock screen
+- **22 themes** (Omarchy palettes) applied live everywhere with `hyprazur theme set <name>`
+- **uwsm**-managed session, CachyOS kernel/scheduler/snapshots left in charge
+
+See [PLAN.md](PLAN.md) for the design and decisions.
+
+## Install
+
+```sh
+./install.sh --dev        # symlink to this repo (edit live); ./install.sh copies instead
+./system/apply.sh         # once, with sudo: sched-ext, login theme, boot splash/menu, gaming (asks)
+```
+
+Then log out and pick **Hyprland (uwsm-managed)** in the login screen.
+
+Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
+
+## Everyday keys
+
+| Keys | Action |
+|---|---|
+| `SUPER + SPACE` | App launcher (`>cmd` runs a command) |
+| `SUPER + ALT + SPACE` | HyprAzur menu: themes, wallpapers, clipboard, emoji, capture, toggles, update, power |
+| `SUPER + K` | Every keybinding, searchable |
+| `SUPER + RETURN` / `SUPER + SHIFT + B` / `SUPER + SHIFT + F` | Terminal / browser / files |
+| `SUPER + W` | Close window |
+| `SUPER + 1…0`, `SUPER + SHIFT + 1…0` | Go to / move window to workspace (1–5 main monitor, 6–10 right) |
+| `SUPER + T` / `F` / `G` | Float / fullscreen / group (tabs) |
+| `SUPER + S`, `` SUPER + ` `` | Scratchpad, drop-down terminal |
+| `SUPER + C / V / X / A` | Copy / paste / cut / select all — also in terminals |
+| `SUPER + CTRL + V` / `E` | Clipboard history / emoji |
+| `PRINT` (+`SHIFT`/`CTRL`/`ALT`) | Screenshot region (screen / window / record) |
+| `SUPER + ESCAPE` | Power menu |
+| `SUPER + CTRL + L` | Lock |
+
+## The `hyprazur` command
+
+```
+hyprazur theme list | set <name>        hyprazur bg next | set <file>
+hyprazur toggle idle|nightlight|gaps    hyprazur capture region|screen|window|record|color|ocr
+hyprazur power lock|suspend|logout|reboot|poweroff
+hyprazur update                         hyprazur keys
+```
+
+## Customizing
+
+Your files load **after** HyprAzur's defaults, so they win and updates never overwrite them:
+
+| File | For |
+|---|---|
+| `~/.config/hypr/{monitors,input,looknfeel,bindings,autostart}.lua` | Hyprland (use `az.bind(keys, "description", action)`) |
+| `~/.config/uwsm/env` | Session environment variables |
+| `~/.config/hyprazur/shell.json` | Shell settings (bar height, clock format, popups, …) |
+| `~/.config/hyprazur/themes/<name>/colors.toml` | Your own theme (Omarchy `colors.toml` format) |
+| `~/.config/hyprazur/themed/*.tpl` | Override a theme template |
+| `~/.config/kitty/kitty.conf`, `~/.config/fish/` | Terminal and shell |
+
+## Layout
+
+```
+bin/hyprazur     CLI            default/   HyprAzur-owned configs (Hyprland Lua, uwsm env, templates)
+lib/theme.py     theme renderer config/    one-time user stubs     shell/     Quickshell desktop
+themes/          22 palettes    system/    sudo-level setup        packages/  package lists
+```
+
+## If something breaks
+
+- Bad Hyprland config: it shows an error bar and adds emergency keys (`SUPER+Q` terminal, `SUPER+M` exit).
+  Check with `Hyprland --verify-config`.
+- Shell misbehaving: `systemctl --user restart hyprazur-shell` · logs: `journalctl --user -u hyprazur-shell`.
+- The login screen still offers the plain **Hyprland** session as a fallback; a TTY login always works.
+- System changes: boot a Snapper snapshot from the Limine menu. Dotfiles: `git log` in this repo;
+  files replaced at install are in `~/.local/state/hyprazur/backups/`.

@@ -78,7 +78,8 @@ theme_apply_apps() {
   # Running apps pick up the new colors.
   pkill -USR1 -x kitty 2>/dev/null || true
   if in_hyprland; then hyprctl reload >/dev/null 2>&1 || true; fi
-  # The shell watches $CURRENT/theme/colors.json itself.
+  # The shell watches colors.json, but the directory was just replaced, so poke it too.
+  shell_ipc theme reload || true
 
   if [[ -x $CONFIG/hooks/theme-set ]]; then "$CONFIG/hooks/theme-set" "$(theme_current)" || true; fi
 }
@@ -135,7 +136,7 @@ bg_set() {
   if in_hyprland && pgrep -x hyprpaper >/dev/null; then
     hyprctl hyprpaper wallpaper ",$file,cover" >/dev/null 2>&1 || true
   fi
-  # The shell's Background layer watches $CURRENT/background itself.
+  shell_ipc wallpaper set "$file" || true
 }
 
 bg_next() {
@@ -195,10 +196,12 @@ dropdown() {
 # ------------------------------------------------------------- lock/idle ---
 
 lock() {
-  if [[ ${1:-} == --now ]]; then
+  if [[ ${1:-} == --preview ]]; then
+    shell_ipc lock preview || die "the HyprAzur shell isn't running"
+  elif [[ ${1:-} == --now ]]; then
     # Called by hypridle's lock_cmd / logind: actually show the lock screen.
     if shell_running && [[ -f $STATE/shell-lock ]]; then
-      shell_ipc lock lock
+      shell_ipc lock lock || exec hyprlock
     else
       pidof hyprlock >/dev/null || exec hyprlock
     fi
@@ -278,7 +281,7 @@ capture() {
       ;;
     window)
       local geo
-      geo=$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); print(f"{w[\"at\"][0]},{w[\"at\"][1]} {w[\"size\"][0]}x{w[\"size\"][1]}")')
+      geo=$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); x,y=w["at"]; W,H=w["size"]; print(f"{x},{y} {W}x{H}")')
       grim -g "$geo" "$file"
       wl-copy <"$file"
       notify "Window screenshot saved" "$file" -i "$file"
@@ -335,6 +338,32 @@ brightness() {
   wait
 }
 
+# --------------------------------------------------------------- welcome ---
+
+welcome() {
+  # Once per user: a short "where is everything" notification on first login.
+  [[ -e $STATE/welcomed ]] && return 0
+  mkdir -p "$STATE"
+  sleep 3   # let the shell's notification server come up
+  notify "Welcome to HyprAzur" "SUPER + SPACE  apps\nSUPER + ALT + SPACE  menu\nSUPER + K  all keybindings\nSUPER + RETURN  terminal" -i preferences-desktop -t 15000
+  touch "$STATE/welcomed"
+}
+
+# ----------------------------------------------------------------- power ---
+
+power() {
+  # hyprshutdown closes apps gracefully, then exits Hyprland (which ends the
+  # uwsm session too) and optionally runs a command afterwards.
+  case ${1:-} in
+    lock) lock ;;
+    suspend) systemctl suspend ;;
+    logout) exec hyprshutdown -t "Logging out…" ;;
+    reboot) exec hyprshutdown -t "Restarting…" -p "systemctl reboot" ;;
+    poweroff) exec hyprshutdown -t "Shutting down…" -p "systemctl poweroff" ;;
+    *) die "usage: hyprazur power lock|suspend|logout|reboot|poweroff" ;;
+  esac
+}
+
 # --------------------------------------------------------------- session ---
 
 session() {
@@ -343,7 +372,7 @@ session() {
       # Plain (non-uwsm) Hyprland: share the environment with systemd/D-Bus and
       # start the units uwsm would have started via graphical-session.target.
       dbus-update-activation-environment --systemd --all
-      systemctl --user start hyprpolkitagent.service hypridle.service hyprpaper.service \
+      systemctl --user start hyprpolkitagent.service hypridle.service \
         cliphist.service hyprazur-shell.service 2>/dev/null || true
       ;;
     *) die "usage: hyprazur session fallback" ;;
@@ -380,23 +409,35 @@ migrate() {
 
 keys() {
   # Every binding that has a description, as "KEYS<TAB>description".
+  # Hyprland reports keycode binds (code:N) with an empty key, so those keys are
+  # inferred from their descriptions, and per-workspace binds are collapsed.
   hyprctl binds -j | python3 -c '
-import json, sys
+import json, re, sys
 mods = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")]
-seen = set()
+names = {"mouse:272": "LMB", "mouse:273": "RMB", "mouse_down": "Scroll", "mouse_up": "Scroll",
+         "grave": "`", "comma": ",", "BACKSPACE": "Backspace", "RETURN": "Return", "SPACE": "Space",
+         "ESCAPE": "Esc", "TAB": "Tab", "PRINT": "Print"}
+seen, workspaces, rows = set(), {}, []
 for b in json.load(sys.stdin):
     desc = b.get("description") or ""
     if not desc:
         continue
-    names = [n for bit, n in mods if b.get("modmask", 0) & bit]
+    mod = [n for bit, n in mods if b.get("modmask", 0) & bit]
     key = b.get("key", "")
-    if key.startswith("code:"):
-        code = int(key[5:])
-        key = {20: "-", 21: "=", 49: "`"}.get(code, str((code - 9) % 10) if 10 <= code <= 19 else key)
-    combo = " + ".join(names + [key])
-    if (combo, desc) in seen:
-        continue
-    seen.add((combo, desc))
+    if not key:
+        m = re.match(r"^(.*workspace) (\d+)$", desc)
+        if m:
+            workspaces.setdefault((tuple(mod), m.group(1)), []).append(int(m.group(2)))
+            continue
+        key = "-" if desc.startswith("Shrink") else "=" if desc.startswith("Grow") else "?"
+    key = names.get(key, key)
+    combo = " + ".join(mod + [key])
+    if (combo, desc) not in seen:
+        seen.add((combo, desc))
+        rows.append((combo, desc))
+for (mod, prefix), nums in workspaces.items():
+    rows.append((" + ".join(list(mod) + ["1…0"]), f"{prefix} 1–{max(nums)}"))
+for combo, desc in rows:
     print(f"{combo}\t{desc}")
 '
 }
@@ -412,6 +453,7 @@ hyprazur — HyprAzur control
   launch browser [--private] | editor  open apps
   dropdown                             toggle the drop-down terminal
   lock                                 lock the screen
+  power lock|suspend|logout|reboot|poweroff
   toggle idle|nightlight|gaps
   capture region|screen|window|record|color|ocr
   brightness +N | -N | N               external monitor brightness (DDC/CI)
@@ -426,7 +468,13 @@ shift || true
 case $cmd in
   theme)
     case ${1:-current} in
-      list) theme_list ;;
+      list)
+        if [[ ${2:-} == --json ]]; then
+          python3 "$HYPRAZUR_PATH/lib/theme.py" list "$CONFIG/themes" "$HYPRAZUR_PATH/themes"
+        else
+          theme_list
+        fi
+        ;;
       current) theme_current ;;
       set) shift; theme_set "${1:-}" ;;
       *) die "usage: hyprazur theme list|current|set <name>" ;;
@@ -453,6 +501,8 @@ case $cmd in
   capture) capture "$@" ;;
   brightness) brightness "$@" ;;
   session) session "$@" ;;
+  power) power "$@" ;;
+  welcome) welcome ;;
   update) update ;;
   migrate) migrate ;;
   keys) keys ;;

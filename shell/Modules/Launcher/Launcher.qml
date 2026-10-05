@@ -1,0 +1,406 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
+import qs.Components
+import qs.Services
+
+// The launcher: one search-driven overlay for apps, the HyprAzur menu and every picker.
+Scope {
+  id: root
+
+  readonly property bool open: ShellState.launcherOpen
+  readonly property string mode: ShellState.launcherMode
+  property string query: ""
+  property int selected: 0
+  property var backStack: []
+
+  property var themes: []
+  property var wallpapers: []
+  property var clips: []
+  property var emojis: []
+  property string currentTheme: ""
+  property string currentWallpaper: ""
+
+  readonly property bool gridMode: mode === "theme" || mode === "wallpaper"
+  readonly property int columns: mode === "wallpaper" ? 3 : 4
+  readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper)
+
+  readonly property var titles: ({
+    apps: "Apps", menu: "HyprAzur", power: "Power", theme: "Themes", wallpaper: "Wallpapers",
+    emoji: "Emoji", clipboard: "Clipboard", capture: "Capture", toggles: "Toggles"
+  })
+
+  onOpenChanged: {
+    if (open) {
+      backStack = []
+      reset()
+    }
+  }
+  onModeChanged: if (open) reset()
+  onItemsChanged: if (selected >= items.length) selected = Math.max(0, items.length - 1)
+
+  function reset() {
+    query = ""
+    selected = 0
+    if (mode === "theme") themeProc.running = true
+    else if (mode === "wallpaper") { wallProc.running = true; currentBgProc.running = true }
+    else if (mode === "clipboard") clipProc.running = true
+  }
+
+  // ---------------------------------------------------------------- data --
+
+  Process {
+    id: themeProc
+    command: [Paths.cli, "theme", "list", "--json"]
+    stdout: StdioCollector {
+      onStreamFinished: { try { root.themes = JSON.parse(text) } catch (e) { root.themes = [] } }
+    }
+  }
+  FileView {
+    path: Paths.state + "/current/theme.name"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.currentTheme = text().trim()
+  }
+  Process {
+    id: wallProc
+    command: [Paths.cli, "bg", "list"]
+    stdout: StdioCollector { onStreamFinished: root.wallpapers = text.split("\n").filter(l => l) }
+  }
+  Process {
+    id: currentBgProc
+    command: ["readlink", "-f", Paths.background]
+    stdout: StdioCollector { onStreamFinished: root.currentWallpaper = text.trim() }
+  }
+  Process {
+    id: clipProc
+    command: ["cliphist", "list"]
+    stdout: StdioCollector { onStreamFinished: root.clips = text.split("\n").filter(l => l).slice(0, 200) }
+  }
+  FileView {
+    path: Quickshell.shellDir + "/assets/emoji.json"
+    onLoaded: { try { root.emojis = JSON.parse(text()) } catch (e) { root.emojis = [] } }
+  }
+
+  // --------------------------------------------------------------- items --
+
+  function matches(text, q) {
+    return !q || text.toLowerCase().includes(q)
+  }
+
+  function pretty(name) {
+    return name.split(/[-_]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
+  }
+
+  function capture(what) {
+    // Give the launcher time to fade out so it isn't in the shot.
+    return () => Cli.sh(`sleep 0.3; "${Paths.cli}" capture ${what}`)
+  }
+
+  function buildItems(mode, query, themes, wallpapers, clips, emojis, apps, currentTheme, currentWallpaper) {
+    const q = query.trim().toLowerCase()
+    let list = []
+
+    if (mode === "apps") {
+      if (q.startsWith(">")) {
+        const cmd = query.trim().slice(1).trim()
+        return cmd ? [{ title: "Run " + cmd, subtitle: "Run in a terminal", icon: "󰆍", run: () => Cli.launch([Config.launcher.terminal, "--hold", "sh", "-c", cmd]) }] : []
+      }
+      return Apps.search(query).slice(0, 60).map(e => ({
+        title: e.name,
+        subtitle: e.genericName || e.comment || "",
+        image: Apps.icon(e),
+        run: () => Apps.launch(e)
+      }))
+    }
+
+    if (mode === "menu") {
+      list = [
+        { title: "Apps", subtitle: "Search and launch applications", icon: "󰀻", to: "apps" },
+        { title: "Themes", subtitle: currentTheme ? "Current: " + pretty(currentTheme) : "Change the color theme", icon: "󰏘", to: "theme" },
+        { title: "Wallpapers", subtitle: "Pick a background for this theme", icon: "󰸉", to: "wallpaper" },
+        { title: "Clipboard history", subtitle: "Paste something you copied earlier", icon: "󰅌", to: "clipboard" },
+        { title: "Emoji", subtitle: "Copy an emoji", icon: "󰞅", to: "emoji" },
+        { title: "Capture", subtitle: "Screenshots, recording, color picker, OCR", icon: "󰄀", to: "capture" },
+        { title: "Toggles", subtitle: "Nightlight, idle lock, do not disturb, gaps", icon: "󰔡", to: "toggles" },
+        { title: "Keybindings", subtitle: "SUPER + K", icon: "󰌌", run: () => ShellState.toggleCheatsheet(), keepOpen: true },
+        { title: "Update system", subtitle: "Packages, AUR and HyprAzur migrations", icon: "󰚰", run: () => Cli.launch([Config.launcher.terminal, "--hold", Paths.cli, "update"]) },
+        { title: "Edit Hyprland config", subtitle: "~/.config/hypr", icon: "󰒓", run: () => Cli.launch(["nautilus", "--new-window", Paths.home + "/.config/hypr"]) },
+        { title: "Power", subtitle: "Lock, suspend, log out, restart, shut down", icon: "󰐥", to: "power" }
+      ]
+    } else if (mode === "capture") {
+      list = [
+        { title: "Screenshot region", subtitle: "PRINT", icon: "󰩭", run: capture("region") },
+        { title: "Screenshot screen", subtitle: "SHIFT + PRINT", icon: "󰍹", run: capture("screen") },
+        { title: "Screenshot window", subtitle: "CTRL + PRINT", icon: "󰖯", run: capture("window") },
+        { title: "Record screen", subtitle: "ALT + PRINT (again to stop)", icon: "󰑋", run: capture("record") },
+        { title: "Color picker", subtitle: "SUPER + PRINT", icon: "󰈊", run: capture("color") },
+        { title: "Copy text from screen", subtitle: "SUPER + CTRL + PRINT", icon: "󰊄", run: capture("ocr") }
+      ]
+    } else if (mode === "toggles") {
+      list = [
+        { title: "Nightlight", subtitle: "Warmer colors in the evening", icon: "󰖔", run: () => Cli.hyprazur(["toggle", "nightlight"]) },
+        { title: "Idle lock", subtitle: "Lock and turn screens off when idle", icon: "󰒲", run: () => Cli.hyprazur(["toggle", "idle"]) },
+        { title: Notifs.dnd ? "Turn off do not disturb" : "Do not disturb", subtitle: "Silence notification popups", icon: "󰂛", run: () => Notifs.toggleDnd() },
+        { title: "Gaps", subtitle: "Toggle window gaps and rounding", icon: "󰕰", run: () => Cli.hyprazur(["toggle", "gaps"]) },
+        { title: "Bar", subtitle: "Show or hide the top bar", icon: "󰍜", run: () => ShellState.barVisible = !ShellState.barVisible }
+      ]
+    } else if (mode === "power") {
+      list = [
+        { title: "Lock", icon: "󰌾", run: () => Cli.hyprazur(["power", "lock"]) },
+        { title: "Suspend", icon: "󰤄", run: () => Cli.hyprazur(["power", "suspend"]) },
+        { title: "Log out", icon: "󰍃", run: () => Cli.hyprazur(["power", "logout"]) },
+        { title: "Restart", icon: "󰜉", run: () => Cli.hyprazur(["power", "reboot"]) },
+        { title: "Shut down", icon: "󰐥", danger: true, run: () => Cli.hyprazur(["power", "poweroff"]) }
+      ]
+    } else if (mode === "theme") {
+      return themes.filter(t => matches(t.name, q)).map(t => ({
+        title: pretty(t.name),
+        subtitle: t.mode,
+        image: t.preview,
+        swatches: [t.colors.background, t.colors.foreground, t.colors.accent, t.colors.red, t.colors.green, t.colors.yellow, t.colors.blue, t.colors.magenta],
+        current: t.name === currentTheme,
+        keepOpen: true,
+        run: () => Cli.hyprazur(["theme", "set", t.name])
+      }))
+    } else if (mode === "wallpaper") {
+      return wallpapers.filter(p => matches(p.split("/").pop(), q)).map(p => ({
+        title: p.split("/").pop().replace(/\.[^.]+$/, "").replace(/^\d+-/, "").replace(/[-_]/g, " "),
+        image: p,
+        current: p === currentWallpaper,
+        keepOpen: true,
+        run: () => { Cli.hyprazur(["bg", "set", p]); root.currentWallpaper = p }
+      }))
+    } else if (mode === "emoji") {
+      return emojis.filter(e => !q || e[1].includes(q)).slice(0, 150).map(e => ({
+        title: e[1].charAt(0).toUpperCase() + e[1].slice(1),
+        emoji: e[0],
+        run: () => Quickshell.execDetached(["wl-copy", e[0]])
+      }))
+    } else if (mode === "clipboard") {
+      return clips.filter(c => matches(c, q)).map(c => {
+        const tab = c.indexOf("\t")
+        const id = c.slice(0, tab)
+        const preview = c.slice(tab + 1)
+        const isImage = preview.startsWith("[[ binary data")
+        return {
+          title: isImage ? "Image " + preview.replace(/^\[\[ binary data /, "").replace(/ \]\]$/, "") : preview,
+          icon: isImage ? "󰋩" : "󰅍",
+          run: () => Cli.sh(`cliphist decode ${id} | wl-copy`)
+        }
+      })
+    }
+    return list.filter(i => matches(i.title + " " + (i.subtitle || ""), q))
+  }
+
+  function activate(index) {
+    const item = root.items[index]
+    if (!item) return
+    if (item.to) {
+      root.backStack = root.backStack.concat([root.mode])
+      ShellState.launcherMode = item.to
+      return
+    }
+    if (!item.keepOpen) ShellState.launcherOpen = false
+    item.run()
+  }
+
+  function back() {
+    if (root.query) { root.query = ""; return }
+    if (root.backStack.length) {
+      const prev = root.backStack[root.backStack.length - 1]
+      root.backStack = root.backStack.slice(0, -1)
+      ShellState.launcherMode = prev
+    } else {
+      ShellState.launcherOpen = false
+    }
+  }
+
+  function move(delta) {
+    if (!root.items.length) return
+    root.selected = Math.max(0, Math.min(root.items.length - 1, root.selected + delta))
+  }
+
+  // -------------------------------------------------------------- window --
+
+  LazyLoader {
+    active: root.open
+
+    PanelWindow {
+      id: window
+      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      anchors { top: true; bottom: true; left: true; right: true }
+      exclusiveZone: -1
+      color: "transparent"
+
+      WlrLayershell.namespace: "hyprazur-launcher"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+      // Dimmed backdrop; clicking it closes the launcher.
+      Rectangle {
+        anchors.fill: parent
+        color: Theme.alpha(Theme.backgroundDarker, 0.4)
+        opacity: 0
+        Component.onCompleted: opacity = 1
+        Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+        MouseArea {
+          anchors.fill: parent
+          onClicked: ShellState.launcherOpen = false
+        }
+      }
+
+      Card {
+        id: card
+        anchors.centerIn: parent
+        width: root.gridMode ? Math.min(parent.width - 80, 980) : 660
+        height: Math.min(parent.height - 120, root.gridMode ? 640 : 560)
+        color: Theme.surfaceStrong
+        border.color: Theme.alpha(Theme.accent, 0.25)
+
+        // Swallow clicks so they don't reach the close area.
+        MouseArea { anchors.fill: parent }
+
+        scale: 0.96
+        opacity: 0
+        Component.onCompleted: { scale = 1; opacity = 1 }
+        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized } }
+        Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+        ColumnLayout {
+          anchors.fill: parent
+          anchors.margins: Theme.padLg
+          spacing: Theme.pad
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.gap
+
+            StyledText {
+              text: (root.backStack.length ? "󰁍  " : "") + (root.titles[root.mode] || "")
+              font.pixelSize: Theme.fontLg
+              font.weight: Font.Bold
+              color: Theme.accent
+              MouseArea {
+                anchors.fill: parent
+                enabled: root.backStack.length > 0
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.back()
+              }
+            }
+            Item { Layout.fillWidth: true }
+            StyledText {
+              text: root.items.length + (root.items.length === 1 ? " item" : " items")
+              font.pixelSize: Theme.fontSm
+              color: Theme.foregroundDim
+            }
+          }
+
+          SearchField {
+            id: search
+            Layout.fillWidth: true
+            icon: root.mode === "apps" ? "󰍉" : root.mode === "emoji" ? "󰞅" : "󰈲"
+            placeholder: root.mode === "apps" ? "Search apps…   (>command runs it)" : "Type to filter…"
+            text: root.query
+            input.onTextChanged: { root.query = input.text; root.selected = 0 }
+            Component.onCompleted: input.forceActiveFocus()
+
+            input.Keys.onPressed: event => {
+              const k = event.key
+              if (k === Qt.Key_Escape) root.back()
+              else if (k === Qt.Key_Return || k === Qt.Key_Enter) root.activate(root.selected)
+              else if (k === Qt.Key_Down || (k === Qt.Key_Tab && !(event.modifiers & Qt.ShiftModifier))) root.move(root.gridMode ? root.columns : 1)
+              else if (k === Qt.Key_Up || k === Qt.Key_Backtab) root.move(root.gridMode ? -root.columns : -1)
+              else if (root.gridMode && k === Qt.Key_Right && search.input.cursorPosition === search.input.text.length) root.move(1)
+              else if (root.gridMode && k === Qt.Key_Left && search.input.cursorPosition === 0) root.move(-1)
+              else if (k === Qt.Key_PageDown) root.move(8)
+              else if (k === Qt.Key_PageUp) root.move(-8)
+              else return
+              event.accepted = true
+            }
+          }
+
+          // List modes.
+          ListView {
+            id: list
+            visible: !root.gridMode
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 2
+            model: root.gridMode ? [] : root.items
+            currentIndex: root.selected
+            highlightMoveDuration: Theme.animFast
+            boundsBehavior: Flickable.StopAtBounds
+            delegate: LauncherRow {
+              width: list.width
+              selected: index === root.selected
+              onHoveredChanged: if (hovered) root.selected = index
+              onClicked: root.activate(index)
+            }
+          }
+
+          // Grid modes (themes, wallpapers).
+          GridView {
+            id: grid
+            visible: root.gridMode
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            cellWidth: Math.floor(width / root.columns)
+            cellHeight: Math.floor(cellWidth * 0.62) + 44
+            model: root.gridMode ? root.items : []
+            currentIndex: root.selected
+            highlightMoveDuration: Theme.animFast
+            boundsBehavior: Flickable.StopAtBounds
+            delegate: LauncherTile {
+              width: grid.cellWidth
+              height: grid.cellHeight
+              selected: index === root.selected
+              onHoveredChanged: if (hovered) root.selected = index
+              onClicked: root.activate(index)
+            }
+          }
+
+          StyledText {
+            visible: root.items.length === 0
+            Layout.alignment: Qt.AlignHCenter
+            text: root.mode === "clipboard" ? "Clipboard history is empty" : "Nothing matches"
+            color: Theme.foregroundDim
+          }
+
+          // Footer hints.
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.padLg
+            Repeater {
+              model: [["↵", root.gridMode && root.mode === "theme" ? "apply" : "open"], ["↑↓", "move"], ["esc", root.backStack.length ? "back" : "close"]]
+              RowLayout {
+                required property var modelData
+                spacing: 6
+                Rectangle {
+                  implicitWidth: keyText.implicitWidth + 10
+                  implicitHeight: 18
+                  radius: 4
+                  color: Theme.alpha(Theme.foreground, 0.08)
+                  StyledText { id: keyText; anchors.centerIn: parent; text: parent.parent.modelData[0]; font.pixelSize: Theme.fontXs }
+                }
+                StyledText { text: parent.modelData[1]; font.pixelSize: Theme.fontXs; color: Theme.foregroundDim }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  IpcHandler {
+    target: "launcher"
+    function open(mode: string): void { ShellState.openLauncher(mode || "apps") }
+    function close(): void { ShellState.launcherOpen = false }
+  }
+}

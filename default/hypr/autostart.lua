@@ -8,4 +8,5 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("hyprazur session fallback")
   end
   hl.exec_cmd(az.launch("udiskie --automount --no-tray"))
+  hl.exec_cmd("hyprazur welcome")
 end)

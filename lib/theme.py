@@ -13,6 +13,7 @@ Template tokens:
 
 Usage: theme.py render <theme_dir> <out_dir> <template_dir>...
        theme.py colors <theme_dir>          (print resolved palette as JSON)
+       theme.py list <themes_dir>...        (JSON summary of every theme)
 """
 
 import json
@@ -34,6 +35,8 @@ def norm(color: str) -> str:
 
 def to_rgb(color: str) -> tuple[int, int, int]:
     h = color.lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", h):
+        raise ValueError(f"not a hex color: {color}")
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
@@ -86,6 +89,9 @@ def load_palette(theme_dir: Path) -> dict[str, str]:
         default("bright_" + name, mix(c[name], "#ffffff", 0.2))
     c["cursor"] = c["bright_foreground"]
     c["theme_type"] = c["mode"]
+    # Non-color helpers for templates.
+    c["icon_theme"] = "Papirus-Light" if c["mode"] == "light" else "Papirus-Dark"
+    c["theme_dir"] = str(Path.home() / ".local/state/hyprazur/current/theme")
     return c
 
 
@@ -152,9 +158,36 @@ def render(theme_dir: Path, out_dir: Path, template_dirs: list[Path]) -> None:
     (out_dir / "colors.json").write_text(json.dumps(c, indent=2) + "\n")
 
 
+def list_json(dirs: list[Path]) -> str:
+    """Name, mode, key colors and preview image of every theme (user dirs first)."""
+    seen, out = set(), []
+    for base in dirs:
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir()):
+            if d.name in seen or not (d / "colors.toml").is_file():
+                continue
+            seen.add(d.name)
+            try:
+                c = load_palette(d)
+            except Exception:
+                continue
+            keys = ("background", "foreground", "accent", "red", "green", "yellow", "blue", "magenta")
+            # colors.json-style summary for the theme picker
+            preview = next((str(d / n) for n in ("preview.png", "preview.jpg") if (d / n).is_file()), "")
+            if not preview:
+                bgs = sorted(p for p in (d / "backgrounds").glob("*") if p.is_file()) if (d / "backgrounds").is_dir() else []
+                preview = str(bgs[0]) if bgs else ""
+            out.append({"name": d.name, "mode": c.get("mode", "dark"), "colors": {k: c[k] for k in keys}, "preview": preview})
+    return json.dumps(out)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) >= 4 and argv[1] == "render":
         render(Path(argv[2]), Path(argv[3]), [Path(p) for p in argv[4:]])
+        return 0
+    if len(argv) >= 2 and argv[1] == "list":
+        print(list_json([Path(p) for p in argv[2:]]))
         return 0
     if len(argv) == 3 and argv[1] == "colors":
         print(json.dumps(load_palette(Path(argv[2])), indent=2))

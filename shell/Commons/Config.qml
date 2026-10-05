@@ -31,10 +31,6 @@ Singleton {
       lockAfter: 300,
       screenOffAfter: 330
     },
-    lock: {
-      // When true, `hyprazur lock` uses the shell's lock screen instead of hyprlock.
-      useShellLock: false
-    },
     launcher: {
       terminal: "kitty"
     }
@@ -46,7 +42,6 @@ Singleton {
   readonly property var notifications: merge(defaults.notifications, user.notifications)
   readonly property var osd: merge(defaults.osd, user.osd)
   readonly property var idle: merge(defaults.idle, user.idle)
-  readonly property var lock: merge(defaults.lock, user.lock)
   readonly property var launcher: merge(defaults.launcher, user.launcher)
 
   function merge(base, over) {

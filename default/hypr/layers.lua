@@ -1,6 +1,8 @@
 -- Layer rules: blur behind the HyprAzur Shell surfaces (namespaces set in QML).
+-- ignore_alpha: pixels at or below this opacity aren't blurred, so a fullscreen
+-- overlay's translucent backdrop (alpha 0.4) stays sharp while its card (0.94) blurs.
 
-hl.layer_rule({ match = { namespace = "^hyprazur-(bar|launcher|menu|panel|notifications|osd|cheatsheet)$" }, blur = true, ignore_alpha = 0.3 })
-hl.layer_rule({ match = { namespace = "^hyprazur-(launcher|menu|cheatsheet|power)$" }, dim_around = true })
+hl.layer_rule({ match = { namespace = "^hyprazur-(bar|panel|notifications|osd)$" }, blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ match = { namespace = "^hyprazur-(launcher|cheatsheet)$" }, blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ match = { namespace = "^hyprazur-wallpaper$" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "^selection$" }, no_anim = true })

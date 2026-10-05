@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=HyprAzur
+Description=HyprAzur boot splash (Everforest)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hyprazur
+ScriptFile=/usr/share/plymouth/themes/hyprazur/hyprazur.script
