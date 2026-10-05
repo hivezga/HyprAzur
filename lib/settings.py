@@ -121,6 +121,14 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
             errors.append(f"advanced.hyprland: not an option name: {name}")
         if not isinstance(value, (bool, int, float, str)):
             errors.append(f"advanced.hyprland: {name} needs a plain value")
+    combo = re.compile(r"^((SUPER|CTRL|ALT|SHIFT|MOD[2-5]) \+ )*[A-Za-z0-9_:.+-]+$")
+    for kid, o in eff["keybinds.overrides"].items():
+        if not isinstance(o, dict) or not (o.get("disabled") is True or combo.match(str(o.get("keys", "")))):
+            errors.append(f"keybinds: invalid shortcut for {kid}")
+    for c in eff["keybinds.custom"]:
+        if not isinstance(c, dict) or not combo.match(str(c.get("keys", ""))) or not str(c.get("id", "")).startswith("custom.") \
+                or (c.get("action") or {}).get("type") not in ("launch", "exec", "shell", "workspace"):
+            errors.append(f"keybinds: invalid custom shortcut {c!r}")
     for name, value in eff["env.extra"].items():
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or not isinstance(value, str) or "\n" in value:
             errors.append(f"env.extra: invalid variable {name}")
@@ -411,12 +419,22 @@ def gen_hyprland(flat: dict, schema: dict) -> str:
     lines = [f"-- {HEADER}", "-- Your own ~/.config/hypr/*.lua files load after this one and win."]
     if cfg:
         lines.append("hl.config(" + lua(cfg) + ")")
+    overrides = {k: dict(v) for k, v in eff["keybinds.overrides"].items()}
+    raw_actions = {}
     if "power.powerButton" in flat:
-        action = {
+        raw_actions["sys.power-button"] = {
             "menu": '{ shell = "power" }', "lock": '"hyprazur power lock"', "suspend": '"systemctl suspend"',
             "poweroff": '"hyprazur power poweroff"', "ignore": "hl.dsp.no_op()",
         }[eff["power.powerButton"]]
-        lines += ['hl.unbind("XF86PowerOff")', f'az.bind("XF86PowerOff", "Power button", {action}, {{ locked = true }})']
+    custom = eff["keybinds.custom"]
+    if overrides or raw_actions or custom:
+        items = []
+        for kid in sorted(set(overrides) | set(raw_actions)):
+            fields = [f"{k} = {lua(v)}" for k, v in overrides.get(kid, {}).items() if k in ("keys", "disabled")]
+            if kid in raw_actions:
+                fields.append(f"action = {raw_actions[kid]}")
+            items.append(f"  [{lua(kid)}] = {{ {', '.join(fields)} }},")
+        lines.append("az.keybinds_apply({\n" + "\n".join(items) + "\n}, " + lua(custom) + ")")
     if "desktop.animations.style" in flat or "desktop.animations.speed" in flat:
         lines += animation_lines(flat.get("desktop.animations.style", "springy"), flat.get("desktop.animations.speed", 1.0))
     return "\n".join(lines) + "\n"
@@ -496,9 +514,11 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
 def gen_late(flat: dict, schema: dict) -> str:
     """Display layout (loaded after your own monitors.lua, via toggles.lua) when Settings manages displays."""
     eff = effective_flat(flat, schema)
-    lines = [f"-- {HEADER}", "-- Loaded last (from toggles.lua): only present when System Settings manages displays."]
+    lines = [f"-- {HEADER}", "-- Loaded last (from toggles.lua): the display layout when Settings manages displays,",
+             "-- and the keybinding list for System Settings > Shortcuts."]
+    dump = "if az.dump_keybinds then az.dump_keybinds() end"
     if not eff["displays.managed"]:
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines + [dump]) + "\n"
     for m in eff["displays.monitors"]:
         if not m.get("enabled", True):
             lines.append(f'hl.monitor({{ output = {lua(m["name"])}, disabled = true }})')
@@ -518,7 +538,7 @@ def gen_late(flat: dict, schema: dict) -> str:
         if w.get("persistent"):
             rule["persistent"] = True
         lines.append(f"hl.workspace_rule({lua_inline(rule)})")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + [dump]) + "\n"
 
 
 def gen_vars(flat: dict, schema: dict) -> str:

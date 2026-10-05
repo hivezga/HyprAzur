@@ -121,6 +121,9 @@
     "displays.workspaces": { "type": "list", "default": [], "domains": ["displays"] },
     "displays.vrr": { "type": "enum", "options": [0, 1, 2, 3], "hypr": "misc.vrr", "domains": ["hyprland"], "live": true },
 
+    "keybinds.overrides": { "type": "map", "default": {}, "domains": ["hyprland"] },
+    "keybinds.custom": { "type": "list", "default": [], "domains": ["hyprland"] },
+
     "advanced.hyprland": { "type": "map", "default": {}, "domains": ["hyprland"] },
     "env.extra": { "type": "map", "default": {}, "domains": ["env"] },
 

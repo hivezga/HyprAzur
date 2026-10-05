@@ -198,8 +198,22 @@ class TestSystemDomains(SettingsTestCase):
 
     def test_power_button(self):
         out = self.s.gen_hyprland({"power.powerButton": "suspend"}, self.schema)
-        self.assertIn('hl.unbind("XF86PowerOff")', out)
-        self.assertIn('"systemctl suspend"', out)
+        self.assertIn('["sys.power-button"] = { action = "systemctl suspend" }', out)
+
+    def test_keybind_overrides(self):
+        flat = {"keybinds.overrides": {"app.terminal": {"keys": "SUPER + T"}, "win.pin": {"disabled": True}},
+                "keybinds.custom": [{"id": "custom.music", "keys": "SUPER + M", "desc": "Music",
+                                     "action": {"type": "launch", "value": "spotify"}}]}
+        out = self.s.gen_hyprland(flat, self.schema)
+        self.assertIn('["app.terminal"] = { keys = "SUPER + T" }', out)
+        self.assertIn('["win.pin"] = { disabled = true }', out)
+        self.assertIn('id = "custom.music"', out)
+        self.assertTrue(self.s.patch(flat)["ok"])
+        self.assertFalse(self.s.patch({"keybinds.overrides": {"x": {"keys": "SUPER + ; rm -rf"}}})["ok"])
+        self.assertFalse(self.s.patch({"keybinds.custom": [{"id": "custom.x", "keys": "SUPER + X", "action": {"type": "lua", "value": "x"}}]})["ok"])
+
+    def test_late_always_dumps_keybinds(self):
+        self.assertIn("az.dump_keybinds()", self.s.gen_late({}, self.schema))
 
 
 if __name__ == "__main__":

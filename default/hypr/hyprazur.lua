@@ -25,3 +25,6 @@ az.require_optional("hyprazur.current.theme.hyprland")
 -- System Settings (generated from ~/.config/hyprazur/settings.json). Your own
 -- ~/.config/hypr/*.lua files load after this, so hand edits always win.
 az.require_optional("hyprazur.settings.hyprland")
+
+-- Everything bound from here on comes from your own files (shown read-only in Settings).
+az._phase = "user"

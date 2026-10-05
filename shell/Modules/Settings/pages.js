@@ -175,6 +175,11 @@ var pages = {
       ["touchpad.tapToClick", "Tap to click", "touchpad"]
     ]
   },
+  shortcuts: {
+    title: "Keyboard Shortcuts", icon: "󰌌", chip: "magenta", source: "pages/ShortcutsPage.qml",
+    keywords: "keybindings keybinds hotkeys bind rebind keys shortcut custom",
+    rows: [["shortcuts.search", "Search shortcuts", "find keybinding"], ["shortcuts.add", "Add a shortcut", "custom new"]]
+  },
   advanced: {
     title: "Advanced", icon: "󰒓", chip: "muted", source: "pages/AdvancedPage.qml",
     keywords: "hyprland options variables environment env reset backup config files expert",

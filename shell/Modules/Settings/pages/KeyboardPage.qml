@@ -140,6 +140,16 @@ ColumnLayout {
   }
 
   SettingsGroup {
+    NavRow {
+      icon: "󰌌"
+      iconTint: Theme.magenta
+      title: "Keyboard shortcuts"
+      subtitle: "Change, turn off or add shortcuts"
+      onClicked: page.nav.open("shortcuts", "")
+    }
+  }
+
+  SettingsGroup {
     title: "Key repeat"
 
     SliderRow { key: "keyboard.repeatDelay"; title: "Delay until repeat"; format: v => v + " ms" }

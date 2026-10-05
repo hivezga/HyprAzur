@@ -20,6 +20,8 @@ Singleton {
   property string error: ""
   property bool busy: patchProc.running
   property var lastResult: ({})
+  // Bumps after every write, for pages that read generated files (e.g. keybinds.json).
+  property int revision: 0
   // A risky change (display layout) is applied but not confirmed: it reverts itself
   // at this time (ms since epoch) unless confirmChange() runs. 0 = nothing pending.
   property real confirmUntil: 0
@@ -140,6 +142,7 @@ Singleton {
         let result = {}
         try { result = JSON.parse(text) } catch (e) { result = { ok: false, errors: ["Couldn't save settings"] } }
         root.lastResult = result
+        root.revision++
         root.error = (result.errors || []).join("\n")
         if (result.confirm) root.confirmUntil = Date.now() + result.confirm * 1000
         if (result.relogin) root.relogin = true

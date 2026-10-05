@@ -456,6 +456,11 @@ migrate() {
 # ----------------------------------------------------------------- keys ---
 
 keys() {
+  # --json: the full list System Settings uses (ids, defaults, overrides), written by Hyprland.
+  if [[ ${1:-} == --json ]]; then
+    cat "$STATE/keybinds.json" 2>/dev/null || die "no keybinds.json yet (reload Hyprland)"
+    return
+  fi
   # Every binding that has a description, as "KEYS<TAB>description".
   # Hyprland reports keycode binds (code:N) with an empty key, so those keys are
   # inferred from their descriptions, and per-workspace binds are collapsed.
@@ -523,7 +528,7 @@ hyprazur — HyprAzur control
   toggle idle|nightlight|gaps
   capture region|screen|window|record|color|ocr
   brightness +N | -N | N               external monitor brightness (DDC/CI)
-  keys                                 list keybindings
+  keys [--json]                        list keybindings
   update                               update system + AUR + run migrations
   reload                               reload Hyprland and restart the shell
 EOF
@@ -574,7 +579,7 @@ case $cmd in
   lockout-status) lockout_status ;;
   update) update ;;
   migrate) migrate ;;
-  keys) keys ;;
+  keys) keys "$@" ;;
   reload)
     hyprctl reload >/dev/null
     systemctl --user restart hyprazur-shell.service 2>/dev/null || true
