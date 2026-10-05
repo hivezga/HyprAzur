@@ -256,6 +256,8 @@ write_toggles() {
     if [[ -f $STATE/toggles/no-gaps ]]; then
       echo 'hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 1 }, decoration = { rounding = 0 } })'
     fi
+    # Display layout from System Settings (only when it manages displays). Loads last.
+    echo 'az.require_optional("hyprazur.settings.late")'
   } >"$STATE/toggles.lua"
 }
 
@@ -497,7 +499,7 @@ settings() {
       [[ ${1:-} == open ]] && shift
       shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
       ;;
-    get|effective|patch|set|reset|apply|check|list|about|import-legacy) settings_py "$@" ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import) settings_py "$@" ;;
     -h|--help|help) settings_py help ;;
     *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
   esac

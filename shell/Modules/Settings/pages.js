@@ -105,6 +105,85 @@ var pages = {
       ["bar.widgets.windowTitle", "Window title"]
     ]
   },
+  displays: {
+    title: "Displays", icon: "󰍹", chip: "blue", source: "pages/DisplaysPage.qml",
+    keywords: "monitor screen resolution refresh rate hz scale rotation arrangement vrr freesync gsync brightness",
+    rows: [
+      ["displays.arrangement", "Arrangement", "position layout drag"],
+      ["displays.resolution", "Resolution"],
+      ["displays.refresh", "Refresh rate", "hz 144 165 180"],
+      ["displays.scale", "Scale", "hidpi zoom size"],
+      ["displays.rotation", "Rotation", "portrait transform"],
+      ["displays.bitdepth", "10-bit color", "hdr depth"],
+      ["displays.vrr", "Variable refresh rate", "vrr adaptive sync freesync gsync"],
+      ["displays.brightness", "Brightness", "ddc"],
+      ["displays.workspaces", "Workspaces per display"],
+      ["displays.nightlight", "Night Light", "blue light warm"]
+    ]
+  },
+  nightlight: {
+    parent: "displays", title: "Night Light", icon: "󰖔", chip: "orange", source: "pages/NightLightPage.qml",
+    keywords: "blue light warm color temperature hyprsunset evening schedule",
+    rows: [["nightlight.mode", "Night Light"], ["nightlight.temperature", "Warmth", "temperature kelvin"], ["nightlight.start", "Schedule", "turn on off time"]]
+  },
+  lock: {
+    title: "Lock Screen & Idle", icon: "󰌾", chip: "muted", source: "pages/LockPage.qml",
+    keywords: "lock idle timeout sleep suspend screensaver password hyprlock hypridle away",
+    rows: [
+      ["idle.lockAfter", "Lock the screen after", "timeout"],
+      ["idle.screenOffAfter", "Turn screens off after", "dpms blank"],
+      ["idle.suspendAfter", "Sleep after", "suspend"],
+      ["idle.pause", "Pause idle locking", "caffeine inhibit awake"],
+      ["lock.clockFormat", "Lock screen clock", "24-hour time"],
+      ["lock.background", "Lock screen background", "blur wallpaper"],
+      ["lock.monitor", "Lock screen display"],
+      ["lock.engine", "Lock screen program", "hyprlock shell"]
+    ]
+  },
+  power: {
+    title: "Power", icon: "󰐥", chip: "red", source: "pages/PowerPage.qml",
+    keywords: "battery performance power saver balanced profile button scheduler sched-ext scx lavd",
+    rows: [
+      ["power.profile", "Power mode", "performance balanced saver"],
+      ["power.powerButton", "Power button"],
+      ["power.scheduler", "CPU scheduler", "sched-ext scx lavd bore"]
+    ]
+  },
+  keyboard: {
+    title: "Keyboard", icon: "󰌌", chip: "blue", source: "pages/KeyboardPage.qml",
+    keywords: "layout language input source xkb caps lock compose repeat typing",
+    rows: [
+      ["keyboard.layouts", "Keyboard layouts", "language input sources"],
+      ["keyboard.switchCombo", "Switch layouts with"],
+      ["keyboard.capsLock", "Caps Lock key", "compose escape control"],
+      ["keyboard.extraOptions", "XKB options"],
+      ["keyboard.repeatDelay", "Key repeat delay"],
+      ["keyboard.repeatRate", "Key repeat rate"],
+      ["keyboard.numlock", "Num Lock"]
+    ]
+  },
+  mouse: {
+    title: "Mouse & Touchpad", icon: "󰍽", chip: "cyan", source: "pages/MousePage.qml",
+    keywords: "pointer cursor speed sensitivity acceleration scroll natural trackpad tap click",
+    rows: [
+      ["mouse.sensitivity", "Pointer speed", "sensitivity dpi"],
+      ["mouse.accel", "Mouse acceleration", "flat adaptive"],
+      ["mouse.naturalScroll", "Natural scrolling", "reverse"],
+      ["mouse.scrollFactor", "Scroll speed"],
+      ["mouse.leftHanded", "Left-handed mouse"],
+      ["mouse.followMouse", "Focus follows mouse", "click to focus"],
+      ["touchpad.tapToClick", "Tap to click", "touchpad"]
+    ]
+  },
+  advanced: {
+    title: "Advanced", icon: "󰒓", chip: "muted", source: "pages/AdvancedPage.qml",
+    keywords: "hyprland options variables environment env reset backup config files expert",
+    rows: [
+      ["advanced.search", "Hyprland options", "variables config"],
+      ["env.add", "Environment variables", "env export"],
+      ["advanced.reset", "Reset all settings", "defaults factory"]
+    ]
+  },
   about: {
     title: "About", icon: "󰋼", chip: "muted", source: "pages/AboutPage.qml",
     keywords: "version system information hardware cpu gpu memory kernel",

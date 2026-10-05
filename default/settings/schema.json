@@ -23,7 +23,7 @@
     "desktop.gaps.outer": { "type": "int", "min": 0, "max": 60, "unit": "px", "hypr": "general.gaps_out", "domains": ["hyprland"], "live": true },
     "desktop.border.size": { "type": "int", "min": 0, "max": 8, "unit": "px", "hypr": "general.border_size", "domains": ["hyprland"], "live": true },
     "desktop.rounding.radius": { "type": "int", "min": 0, "max": 30, "unit": "px", "hypr": "decoration.rounding", "domains": ["hyprland"], "live": true },
-    "desktop.rounding.power": { "type": "float", "min": 1.0, "max": 10.0, "step": 0.1, "hypr": "decoration.rounding_power", "domains": ["hyprland"], "live": true },
+    "desktop.rounding.power": { "type": "float", "min": 2.0, "max": 10.0, "step": 0.1, "hypr": "decoration.rounding_power", "domains": ["hyprland"], "live": true },
     "desktop.opacity.active": { "type": "float", "min": 0.3, "max": 1.0, "step": 0.01, "hypr": "decoration.active_opacity", "domains": ["hyprland"], "live": true },
     "desktop.opacity.inactive": { "type": "float", "min": 0.3, "max": 1.0, "step": 0.01, "hypr": "decoration.inactive_opacity", "domains": ["hyprland"], "live": true },
     "desktop.opacity.terminalActive": { "type": "float", "default": 0.96, "min": 0.3, "max": 1.0, "step": 0.01, "domains": ["vars"] },
@@ -73,9 +73,56 @@
     "notifications.position": { "type": "enum", "default": "top-right", "options": ["top-left", "top-right", "bottom-left", "bottom-right"], "domains": ["shell"] },
     "osd.timeout": { "type": "int", "default": 1400, "min": 500, "max": 5000, "step": 100, "unit": "ms", "domains": ["shell"] },
 
-    "idle.enabled": { "type": "bool", "default": false, "domains": ["shell"] },
-    "idle.lockAfter": { "type": "int", "default": 300, "min": 0, "max": 7200, "unit": "s", "domains": ["shell"] },
-    "idle.screenOffAfter": { "type": "int", "default": 330, "min": 0, "max": 7200, "unit": "s", "domains": ["shell"] },
+    "keyboard.layouts": { "type": "list", "default": [{ "layout": "us", "variant": "" }], "domains": ["hyprland"] },
+    "keyboard.capsLock": { "type": "enum", "default": "compose:caps", "options": ["", "compose:caps", "ctrl:nocaps", "caps:escape", "caps:swapescape", "caps:backspace", "caps:none"], "domains": ["hyprland"] },
+    "keyboard.switchCombo": { "type": "enum", "default": "", "options": ["", "grp:win_space_toggle", "grp:alt_shift_toggle", "grp:ctrl_shift_toggle", "grp:alts_toggle", "grp:ctrl_space_toggle", "grp:caps_toggle"], "domains": ["hyprland"] },
+    "keyboard.extraOptions": { "type": "string", "default": "", "domains": ["hyprland"] },
+    "keyboard.repeatRate": { "type": "int", "min": 10, "max": 80, "unit": "/s", "hypr": "input.repeat_rate", "domains": ["hyprland"], "live": true },
+    "keyboard.repeatDelay": { "type": "int", "min": 150, "max": 800, "step": 10, "unit": "ms", "hypr": "input.repeat_delay", "domains": ["hyprland"], "live": true },
+    "keyboard.numlock": { "type": "bool", "hypr": "input.numlock_by_default", "domains": ["hyprland"], "live": true },
+
+    "mouse.sensitivity": { "type": "float", "min": -1.0, "max": 1.0, "step": 0.05, "hypr": "input.sensitivity", "domains": ["hyprland"], "live": true },
+    "mouse.accel": { "type": "enum", "options": ["flat", "adaptive"], "hypr": "input.accel_profile", "domains": ["hyprland"], "live": true },
+    "mouse.naturalScroll": { "type": "bool", "hypr": "input.natural_scroll", "domains": ["hyprland"], "live": true },
+    "mouse.leftHanded": { "type": "bool", "hypr": "input.left_handed", "domains": ["hyprland"], "live": true },
+    "mouse.scrollFactor": { "type": "float", "min": 0.2, "max": 5.0, "step": 0.1, "unit": "×", "hypr": "input.scroll_factor", "domains": ["hyprland"], "live": true },
+    "mouse.followMouse": { "type": "enum", "options": [0, 1, 2, 3], "hypr": "input.follow_mouse", "domains": ["hyprland"], "live": true },
+    "touchpad.naturalScroll": { "type": "bool", "hypr": "input.touchpad.natural_scroll", "domains": ["hyprland"], "live": true },
+    "touchpad.tapToClick": { "type": "bool", "hypr": "input.touchpad.tap_to_click", "domains": ["hyprland"], "live": true },
+    "touchpad.clickfinger": { "type": "bool", "hypr": "input.touchpad.clickfinger_behavior", "domains": ["hyprland"], "live": true },
+    "touchpad.disableWhileTyping": { "type": "bool", "hypr": "input.touchpad.disable_while_typing", "domains": ["hyprland"], "live": true },
+    "touchpad.scrollFactor": { "type": "float", "min": 0.1, "max": 3.0, "step": 0.1, "unit": "×", "hypr": "input.touchpad.scroll_factor", "domains": ["hyprland"], "live": true },
+
+    "idle.engine": { "type": "enum", "default": "hypridle", "options": ["hypridle", "shell"], "domains": ["idle", "shell"] },
+    "idle.lockAfter": { "type": "int", "default": 300, "min": 0, "max": 7200, "unit": "s", "domains": ["idle", "shell"] },
+    "idle.screenOffAfter": { "type": "int", "default": 330, "min": 0, "max": 7200, "unit": "s", "domains": ["idle", "shell"] },
+    "idle.suspendAfter": { "type": "int", "default": 0, "min": 0, "max": 14400, "unit": "s", "domains": ["idle"] },
+    "idle.lockBeforeSleep": { "type": "bool", "default": true, "domains": ["idle"] },
+
+    "lock.engine": { "type": "enum", "default": "hyprlock", "options": ["hyprlock", "shell"], "domains": ["lock"] },
+    "lock.monitor": { "type": "string", "default": "", "domains": ["lock"] },
+    "lock.clockFormat": { "type": "enum", "default": "%H:%M", "options": ["%H:%M", "%-I:%M", "%-I:%M %p", "%H:%M:%S"], "domains": ["lock"] },
+    "lock.dateFormat": { "type": "enum", "default": "%A, %d %B", "options": ["%A, %d %B", "%A, %B %-d", "%a %d %b %Y", "%Y-%m-%d", ""], "domains": ["lock"] },
+    "lock.background": { "type": "enum", "default": "screenshot", "options": ["screenshot", "wallpaper"], "domains": ["lock"] },
+    "lock.blurPasses": { "type": "int", "default": 4, "min": 0, "max": 6, "domains": ["lock"] },
+    "lock.blurSize": { "type": "int", "default": 7, "min": 1, "max": 15, "domains": ["lock"] },
+    "lock.brightness": { "type": "float", "default": 0.6, "min": 0.2, "max": 1.0, "step": 0.05, "domains": ["lock"] },
+
+    "nightlight.mode": { "type": "enum", "default": "off", "options": ["off", "schedule", "always"], "domains": ["nightlight"] },
+    "nightlight.temperature": { "type": "int", "default": 4500, "min": 2500, "max": 6000, "step": 100, "unit": "K", "domains": ["nightlight"] },
+    "nightlight.start": { "type": "string", "default": "20:30", "domains": ["nightlight"] },
+    "nightlight.end": { "type": "string", "default": "07:00", "domains": ["nightlight"] },
+    "nightlight.maxGamma": { "type": "int", "default": 150, "min": 100, "max": 200, "step": 5, "unit": "%", "domains": ["nightlight"] },
+
+    "power.powerButton": { "type": "enum", "default": "menu", "options": ["menu", "lock", "suspend", "poweroff", "ignore"], "domains": ["hyprland"] },
+
+    "displays.managed": { "type": "bool", "default": false, "domains": ["displays"], "risk": true },
+    "displays.monitors": { "type": "list", "default": [], "domains": ["displays"], "risk": true },
+    "displays.workspaces": { "type": "list", "default": [], "domains": ["displays"] },
+    "displays.vrr": { "type": "enum", "options": [0, 1, 2, 3], "hypr": "misc.vrr", "domains": ["hyprland"], "live": true },
+
+    "advanced.hyprland": { "type": "map", "default": {}, "domains": ["hyprland"] },
+    "env.extra": { "type": "map", "default": {}, "domains": ["env"] },
 
     "launcher.terminal": { "type": "string", "default": "kitty", "domains": ["shell"] }
   }

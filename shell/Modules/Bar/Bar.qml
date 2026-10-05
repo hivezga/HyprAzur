@@ -45,13 +45,13 @@ Variants {
         spacing: 6
 
         Logo {}
-        Workspaces { monitorName: bar.modelData.name }
+        Workspaces { monitorName: bar.modelData ? bar.modelData.name : "" }
         // Optional widgets load only when enabled (System Settings > Top Bar).
         Loader {
           active: Config.bar.widgets.windowTitle
           visible: active
           sourceComponent: WindowTitle {
-            monitorName: bar.modelData.name
+            monitorName: bar.modelData ? bar.modelData.name : ""
             maxWidth: Math.max(0, island.width / 2 - 420)
           }
         }

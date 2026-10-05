@@ -60,5 +60,7 @@ ColumnLayout {
     font.pixelSize: Theme.fontXs + 1
     textFormat: Text.StyledText
     linkColor: Theme.accent
+    onLinkActivated: link => Qt.openUrlExternally(link)
+    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
   }
 }

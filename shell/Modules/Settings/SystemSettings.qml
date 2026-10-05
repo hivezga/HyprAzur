@@ -9,6 +9,9 @@ import qs.Services
 Scope {
   id: root
 
+  // Lives outside the window so it survives the window closing.
+  ConfirmRevert {}
+
   LazyLoader {
     id: loader
     active: ShellState.settingsOpen

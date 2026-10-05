@@ -19,6 +19,10 @@ Singleton {
   property bool restartShell: false
   property string error: ""
   property bool busy: patchProc.running
+  property var lastResult: ({})
+  // A risky change (display layout) is applied but not confirmed: it reverts itself
+  // at this time (ms since epoch) unless confirmChange() runs. 0 = nothing pending.
+  property real confirmUntil: 0
 
   function spec(key) {
     return schema[key] || {}
@@ -67,6 +71,21 @@ Singleton {
     _queue = {}
     patchProc.command = [Paths.cli, "settings", "patch", JSON.stringify(_sent)]
     patchProc.running = true
+  }
+
+  // Keep / undo the last risky change (see lib/settings.py revert/confirm).
+  function confirmChange() {
+    confirmUntil = 0
+    Quickshell.execDetached([Paths.cli, "settings", "confirm"])
+  }
+  function revertChange() {
+    confirmUntil = 0
+    revertProc.running = true
+  }
+
+  // Write now instead of after the pause (e.g. an Apply button).
+  function flushNow() {
+    flush()
   }
 
   function refresh() {
@@ -120,7 +139,9 @@ Singleton {
       onStreamFinished: {
         let result = {}
         try { result = JSON.parse(text) } catch (e) { result = { ok: false, errors: ["Couldn't save settings"] } }
+        root.lastResult = result
         root.error = (result.errors || []).join("\n")
+        if (result.confirm) root.confirmUntil = Date.now() + result.confirm * 1000
         if (result.relogin) root.relogin = true
         if (result.restartShell) root.restartShell = true
         Config.reloadUser()
@@ -134,6 +155,12 @@ Singleton {
         if (root._dirty || Object.keys(root._queue).length) { root._dirty = false; root.flush() }
       }
     }
+  }
+
+  Process {
+    id: revertProc
+    command: [Paths.cli, "settings", "revert"]
+    onExited: { Config.reloadUser(); root.refresh() }
   }
 
   Process {

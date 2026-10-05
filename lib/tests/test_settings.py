@@ -147,5 +147,60 @@ class TestGenerators(SettingsTestCase):
         self.assertEqual(tokens["accent_override"], "green")
 
 
+class TestSystemDomains(SettingsTestCase):
+    def test_hypridle_listeners(self):
+        out = self.s.gen_hypridle({"idle.lockAfter": 120, "idle.screenOffAfter": 180, "idle.suspendAfter": 900}, self.schema)
+        self.assertIn("timeout = 120", out)
+        self.assertIn("timeout = 900", out)
+        self.assertIn("systemctl suspend", out)
+        self.assertNotIn("listener", self.s.gen_hypridle({"idle.engine": "shell"}, self.schema))
+
+    def test_idle_constraints(self):
+        self.assertFalse(self.s.patch({"idle.lockAfter": 600, "idle.screenOffAfter": 300})["ok"])
+        self.assertTrue(self.s.patch({"idle.lockAfter": 0, "idle.screenOffAfter": 300})["ok"])
+        self.assertFalse(self.s.patch({"idle.suspendAfter": 30})["ok"])
+
+    def test_nightlight_profiles(self):
+        sched = self.s.gen_hyprsunset({"nightlight.mode": "schedule", "nightlight.start": "21:00"}, self.schema)
+        self.assertIn("time = 21:00", sched)
+        self.assertIn("identity = true", sched)
+        self.assertIn("time = 00:00", self.s.gen_hyprsunset({}, self.schema))  # off: warmth for the manual toggle
+        self.assertFalse(self.s.patch({"nightlight.start": "25:00"})["ok"])
+
+    def test_keyboard_layouts(self):
+        out = self.s.gen_hyprland({"keyboard.layouts": [{"layout": "us", "variant": ""}, {"layout": "de", "variant": "nodeadkeys"}],
+                                   "keyboard.switchCombo": "grp:win_space_toggle"}, self.schema)
+        self.assertIn('kb_layout = "us,de"', out)
+        self.assertIn('kb_variant = ",nodeadkeys"', out)
+        self.assertIn('kb_options = "compose:caps,grp:win_space_toggle"', out)
+        self.assertFalse(self.s.patch({"keyboard.layouts": []})["ok"])
+
+    def test_late_displays(self):
+        flat = {"displays.managed": True,
+                "displays.monitors": [{"name": "DP-1", "mode": "2560x1440@144", "position": "0x0", "scale": 1, "enabled": True},
+                                      {"name": "HDMI-A-1", "enabled": False}],
+                "displays.workspaces": [{"workspace": "1", "monitor": "DP-1", "default": True}]}
+        out = self.s.gen_late(flat, self.schema)
+        self.assertIn('mode = "2560x1440@144"', out)
+        self.assertIn('output = "HDMI-A-1", disabled = true', out)
+        self.assertIn('hl.workspace_rule({ workspace = "1", monitor = "DP-1", default = true })', out)
+        self.assertNotIn("hl.monitor", self.s.gen_late({}, self.schema))
+        off = dict(flat, **{"displays.monitors": [{"name": "DP-1", "enabled": False}]})
+        self.assertFalse(self.s.patch(off)["ok"])
+
+    def test_advanced_and_env(self):
+        out = self.s.gen_hyprland({"advanced.hyprland": {"misc.vrr": 1, "general.col.active_border": "rgb(ffffff)"}}, self.schema)
+        self.assertIn("vrr = 1", out)
+        self.assertIn('active_border = "rgb(ffffff)"', out)
+        self.assertFalse(self.s.patch({"advanced.hyprland": {"bad name": 1}})["ok"])
+        env, _ = self.s.gen_env({"env.extra": {"MANGOHUD": "1"}}, self.schema)
+        self.assertIn("export MANGOHUD='1'", env)
+
+    def test_power_button(self):
+        out = self.s.gen_hyprland({"power.powerButton": "suspend"}, self.schema)
+        self.assertIn('hl.unbind("XF86PowerOff")', out)
+        self.assertIn('"systemctl suspend"', out)
+
+
 if __name__ == "__main__":
     unittest.main()

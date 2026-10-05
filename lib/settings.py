@@ -15,6 +15,9 @@ Usage (normally through `hyprazur settings ...`):
   settings.py apply [domain ...|--all]  regenerate + reload (default --all)
   settings.py check                     keys your own ~/.config/hypr files override
   settings.py list cursors|icons        installed cursor / icon themes (JSON)
+  settings.py revert | confirm          undo / keep the last risky change (displays)
+  settings.py displays-import           manage the current monitor layout from Settings
+  settings.py xkb | hypr-options        keyboard layouts/options; every Hyprland option
   settings.py about                     versions and hardware (About page)
   settings.py import-legacy             merge an old shell.json into settings.json
 
@@ -84,6 +87,44 @@ def unflatten(flat: dict) -> dict:
             node = node.setdefault(part, {})
         node[parts[-1]] = flat[path]
     return nested
+
+
+TIME = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+
+
+def check_constraints(flat: dict, schema: dict) -> list[str]:
+    """Rules that span several keys (checked on the effective values after a change)."""
+    eff = effective_flat(flat, schema)
+    errors = []
+    lock, off, sleep = eff["idle.lockAfter"], eff["idle.screenOffAfter"], eff["idle.suspendAfter"]
+    if lock and off and off < lock:
+        errors.append("The screen can't turn off before it locks: set “Turn screens off” to at least the lock time.")
+    if sleep and sleep < 60:
+        errors.append("Suspend needs at least a minute of idle time.")
+    for key in ("nightlight.start", "nightlight.end"):
+        if not TIME.match(str(eff[key])):
+            errors.append(f"{key}: use a 24-hour time like 20:30")
+    for item in eff["keyboard.layouts"]:
+        if not isinstance(item, dict) or not re.fullmatch(r"[a-z]{2,3}(\([^)]*\))?", str(item.get("layout", ""))):
+            errors.append(f"keyboard.layouts: not a keyboard layout: {item!r}")
+    if not eff["keyboard.layouts"]:
+        errors.append("Keep at least one keyboard layout.")
+    if eff["displays.managed"]:
+        mons = eff["displays.monitors"]
+        if mons and not any(m.get("enabled", True) for m in mons):
+            errors.append("Keep at least one display turned on.")
+        for m in mons:
+            if not isinstance(m, dict) or not m.get("name"):
+                errors.append("displays.monitors: every display needs a name")
+    for name, value in eff["advanced.hyprland"].items():
+        if not re.fullmatch(r"[a-z0-9_]+(\.[a-z0-9_]+)+", name):
+            errors.append(f"advanced.hyprland: not an option name: {name}")
+        if not isinstance(value, (bool, int, float, str)):
+            errors.append(f"advanced.hyprland: {name} needs a plain value")
+    for name, value in eff["env.extra"].items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or not isinstance(value, str) or "\n" in value:
+            errors.append(f"env.extra: invalid variable {name}")
+    return errors
 
 
 def validate(key: str, value, spec: dict):
@@ -209,6 +250,11 @@ def lua(value, indent: int = 0) -> str:
     raise TypeError(f"can't express {type(value).__name__} in Lua")
 
 
+def lua_inline(table: dict) -> str:
+    """{ key = value, ... } on one line (flat tables only)."""
+    return "{ " + ", ".join(f"{k} = {lua(v)}" for k, v in table.items()) + " }"
+
+
 def set_nested(tree: dict, path: list[str], value) -> None:
     for part in path[:-1]:
         tree = tree.setdefault(part, {})
@@ -299,7 +345,7 @@ def animation_lines(style: str, speed: float) -> list[str]:
         spec = {"leaf": leaf, "enabled": True, "speed": round(max(0.1, base / speed), 2), kind: curve}
         if anim_style:
             spec["style"] = anim_style
-        lines.append("hl.animation(" + lua(spec).replace("\n", " ").replace("  ", " ") + ")")
+        lines.append(f"hl.animation({lua_inline(spec)})")
     return lines
 
 
@@ -353,11 +399,125 @@ def gen_hyprland(flat: dict, schema: dict) -> str:
             set_nested(cfg, spec["hypr"].split("."), flat[key])
     if "appearance.fonts.mono" in flat:
         set_nested(cfg, ["group", "groupbar", "font_family"], flat["appearance.fonts.mono"])
+    eff = effective_flat(flat, schema)
+    if "keyboard.layouts" in flat:
+        layouts = eff["keyboard.layouts"]
+        set_nested(cfg, ["input", "kb_layout"], ",".join(l["layout"] for l in layouts))
+        set_nested(cfg, ["input", "kb_variant"], ",".join(l.get("variant", "") for l in layouts))
+    if any(k in flat for k in ("keyboard.capsLock", "keyboard.switchCombo", "keyboard.extraOptions")):
+        set_nested(cfg, ["input", "kb_options"], kb_options(eff))
+    for name, value in eff["advanced.hyprland"].items():
+        set_nested(cfg, name.split("."), value)
     lines = [f"-- {HEADER}", "-- Your own ~/.config/hypr/*.lua files load after this one and win."]
     if cfg:
         lines.append("hl.config(" + lua(cfg) + ")")
+    if "power.powerButton" in flat:
+        action = {
+            "menu": '{ shell = "power" }', "lock": '"hyprazur power lock"', "suspend": '"systemctl suspend"',
+            "poweroff": '"hyprazur power poweroff"', "ignore": "hl.dsp.no_op()",
+        }[eff["power.powerButton"]]
+        lines += ['hl.unbind("XF86PowerOff")', f'az.bind("XF86PowerOff", "Power button", {action}, {{ locked = true }})']
     if "desktop.animations.style" in flat or "desktop.animations.speed" in flat:
         lines += animation_lines(flat.get("desktop.animations.style", "springy"), flat.get("desktop.animations.speed", 1.0))
+    return "\n".join(lines) + "\n"
+
+
+def kb_options(eff: dict) -> str:
+    parts = [eff["keyboard.capsLock"], eff["keyboard.switchCombo"]]
+    parts += [o.strip() for o in re.split(r"[,\s]+", eff["keyboard.extraOptions"]) if o.strip()]
+    return ",".join(p for p in parts if p)
+
+
+def gen_hypridle(flat: dict, schema: dict) -> str:
+    eff = effective_flat(flat, schema)
+    lines = [f"# {HEADER}", "# Sourced by default/hypr-tools/hypridle.conf (System Settings > Lock Screen)."]
+    if not eff["idle.lockBeforeSleep"]:
+        lines += ["general {", "    before_sleep_cmd =", "}"]
+    if eff["idle.engine"] != "hypridle":
+        lines.append("# The shell handles idle timeouts (idle.engine = shell).")
+        return "\n".join(lines) + "\n"
+    if eff["idle.lockAfter"]:
+        lines += ["", "listener {", f"    timeout = {eff['idle.lockAfter']}", "    on-timeout = loginctl lock-session", "}"]
+    if eff["idle.screenOffAfter"]:
+        lines += ["", "listener {", f"    timeout = {eff['idle.screenOffAfter']}",
+                  "    on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'",
+                  "    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })'", "}"]
+    if eff["idle.suspendAfter"]:
+        lines += ["", "listener {", f"    timeout = {eff['idle.suspendAfter']}", "    on-timeout = systemctl suspend", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def gen_hyprsunset(flat: dict, schema: dict) -> str:
+    """The whole hyprsunset.conf (it can't source files). "Off" still holds the warmth,
+    for when SUPER+CTRL+U turns night light on by hand."""
+    eff = effective_flat(flat, schema)
+    lines = [f"# {HEADER}", f"max-gamma = {eff['nightlight.maxGamma']}"]
+    mode, temp = eff["nightlight.mode"], eff["nightlight.temperature"]
+    if mode in ("always", "off"):
+        lines += ["", "profile {", "    time = 00:00", f"    temperature = {temp}", "}"]
+    elif mode == "schedule":
+        lines += ["", "profile {", f"    time = {eff['nightlight.end']}", "    identity = true", "}",
+                  "", "profile {", f"    time = {eff['nightlight.start']}", f"    temperature = {temp}", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def gen_hyprlock(flat: dict, schema: dict) -> str:
+    """The lock screen's widgets (colors come from the theme's hyprlock.conf)."""
+    eff = effective_flat(flat, schema)
+    mon = eff["lock.monitor"]
+    font = eff["appearance.fonts.mono"]
+    bg = "screenshot" if eff["lock.background"] == "screenshot" else str(STATE / "current/background")
+    blocks = [
+        f"# {HEADER}",
+        "# Sourced by default/hypr-tools/hyprlock.conf (System Settings > Lock Screen).",
+        "", "background {", "    monitor =", f"    path = {bg}", f"    blur_passes = {eff['lock.blurPasses']}",
+        f"    blur_size = {eff['lock.blurSize']}", f"    brightness = {eff['lock.brightness']}", "    vibrancy = 0.2", "}",
+        "", "label {", f"    monitor = {mon}", f'    text = cmd[update:1000] date +"{eff["lock.clockFormat"]}"',
+        "    color = $foreground", "    font_size = 110", f"    font_family = {font} ExtraBold",
+        "    position = 0, 160", "    halign = center", "    valign = center", "}",
+    ]
+    if eff["lock.dateFormat"]:
+        blocks += ["", "label {", f"    monitor = {mon}", f'    text = cmd[update:60000] date +"{eff["lock.dateFormat"]}"',
+                   "    color = $light_foreground", "    font_size = 20", f"    font_family = {font}",
+                   "    position = 0, 60", "    halign = center", "    valign = center", "}"]
+    blocks += [
+        "", "# Explains a pam_faillock lockout with a countdown, so it never looks like a wrong password.",
+        "label {", f"    monitor = {mon}", "    text = cmd[update:1000] hyprazur lockout-status", "    color = $red",
+        "    font_size = 14", f"    font_family = {font}", "    position = 0, -110", "    halign = center", "    valign = center", "}",
+        "", "input-field {", f"    monitor = {mon}", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
+        "    dots_size = 0.22", "    dots_spacing = 0.4", "    outer_color = $accent", "    inner_color = $background_alpha",
+        "    font_color = $foreground", "    check_color = $yellow", "    fail_color = $red", "    fade_on_empty = false",
+        "    placeholder_text = <i>Password…</i>", "    fail_text = <i>$FAIL</i>", "    fail_timeout = 6000",
+        "    position = 0, -40", "    halign = center", "    valign = center", "}",
+    ]
+    return "\n".join(blocks) + "\n"
+
+
+def gen_late(flat: dict, schema: dict) -> str:
+    """Display layout (loaded after your own monitors.lua, via toggles.lua) when Settings manages displays."""
+    eff = effective_flat(flat, schema)
+    lines = [f"-- {HEADER}", "-- Loaded last (from toggles.lua): only present when System Settings manages displays."]
+    if not eff["displays.managed"]:
+        return "\n".join(lines) + "\n"
+    for m in eff["displays.monitors"]:
+        if not m.get("enabled", True):
+            lines.append(f'hl.monitor({{ output = {lua(m["name"])}, disabled = true }})')
+            continue
+        spec = {"output": m["name"], "mode": m.get("mode", "preferred"), "position": m.get("position", "auto"),
+                "scale": m.get("scale", 1)}
+        if m.get("transform"):
+            spec["transform"] = int(m["transform"])
+        if m.get("bitdepth") == 10:
+            spec["bitdepth"] = 10
+        lines.append(f"hl.monitor({lua_inline(spec)})")
+    lines.append('hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })')
+    for w in eff["displays.workspaces"]:
+        rule = {"workspace": str(w["workspace"]), "monitor": w["monitor"]}
+        if w.get("default"):
+            rule["default"] = True
+        if w.get("persistent"):
+            rule["persistent"] = True
+        lines.append(f"hl.workspace_rule({lua_inline(rule)})")
     return "\n".join(lines) + "\n"
 
 
@@ -392,6 +552,8 @@ def gen_env(flat: dict, schema: dict) -> tuple[str, str]:
     if "appearance.cursor.size" in flat:
         env.append(f"export XCURSOR_SIZE={int(flat['appearance.cursor.size'])}")
         hypr.append(f"export HYPRCURSOR_SIZE={int(flat['appearance.cursor.size'])}")
+    for name, value in (flat.get("env.extra") or {}).items():
+        env.append(f"export {name}={sh_quote(value)}")
     return "\n".join(env) + "\n", "\n".join(hypr) + "\n"
 
 
@@ -493,6 +655,36 @@ class Applier:
     def d_shell(self):
         pass  # the shell watches settings.json itself
 
+    def d_idle(self):
+        if write_if_changed(OUT / "hypridle.conf", gen_hypridle(self.flat, self.schema)):
+            run(["systemctl", "--user", "try-restart", "hypridle.service"])
+            self.note("hypridle")
+
+    def d_nightlight(self):
+        changed = write_if_changed(OUT / "xdg/hypr/hyprsunset.conf", gen_hyprsunset(self.flat, self.schema))
+        on = self.eff["nightlight.mode"] != "off"
+        active = run(["systemctl", "--user", "is-active", "--quiet", "hyprsunset.service"])
+        running = bool(active and active.returncode == 0)
+        if on:
+            run(["systemctl", "--user", "enable", "hyprsunset.service"])
+            if changed or not running:
+                run(["systemctl", "--user", "restart", "hyprsunset.service"])
+        else:
+            run(["systemctl", "--user", "disable", "--now", "hyprsunset.service"])
+        self.note("nightlight")
+
+    def d_lock(self):
+        write_if_changed(OUT / "hyprlock.conf", gen_hyprlock(self.flat, self.schema))
+        flag = STATE / "shell-lock"
+        if self.eff["lock.engine"] == "shell":
+            flag.touch()
+        else:
+            flag.unlink(missing_ok=True)
+
+    def d_displays(self):
+        self.write_lua("late.lua", gen_late(self.flat, self.schema))
+        ensure_late_hook()
+
     # ------------------------------------------------------------------------
     def finish_hyprland(self) -> None:
         """Hyprland auto-reloads when a file it required changes; only nudge it when needed."""
@@ -509,7 +701,17 @@ class Applier:
             self.result["hyprRejected"] = True
 
 
-DOMAIN_ORDER = ["vars", "hyprland", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell"]
+DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
+                "idle", "nightlight", "lock"]
+
+
+def ensure_late_hook() -> None:
+    """toggles.lua (loaded last by hyprland.lua) pulls in late.lua; older installs need the line."""
+    toggles = STATE / "toggles.lua"
+    line = 'az.require_optional("hyprazur.settings.late")'
+    text = toggles.read_text() if toggles.exists() else "-- Generated by hyprazur toggle — edits are overwritten.\n"
+    if line not in text:
+        write_if_changed(toggles, text.rstrip("\n") + "\n" + line + "\n")
 
 
 def apply_domains(flat: dict, schema: dict, domains: list[str]) -> dict:
@@ -565,7 +767,28 @@ def save(flat: dict) -> None:
     tmp.replace(SETTINGS)
 
 
-def patch(changes: dict) -> dict:
+REVERT_UNIT = "hyprazur-settings-revert"
+REVERT_SECONDS = 20
+
+
+def revert() -> dict:
+    """Undo the last risky change (display layout) unless it was confirmed."""
+    path = OUT / "revert.json"
+    run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+    if not path.exists():
+        return {"ok": True, "changed": []}
+    previous = json.loads(path.read_text())
+    path.unlink()
+    return patch(previous, arm_revert=False)
+
+
+def confirm() -> dict:
+    run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+    (OUT / "revert.json").unlink(missing_ok=True)
+    return {"ok": True}
+
+
+def patch(changes: dict, arm_revert: bool = True) -> dict:
     schema = load_schema()
     result = {"ok": True, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": [],
               "relogin": False, "restartShell": False}
@@ -584,12 +807,24 @@ def patch(changes: dict) -> dict:
                     flat[key] = validate(key, value, spec)
             except ValueError as exc:
                 result["errors"].append(str(exc))
+        if not result["errors"]:
+            result["errors"] += check_constraints(flat, schema)
+        if result["errors"]:
+            result["ok"] = False
+            return result
         changed = sorted(k for k in set(before) | set(flat) if before.get(k) != flat.get(k) or (k in before) != (k in flat))
         result["changed"] = changed
         if not changed:
             result["ok"] = not result["errors"]
             return result
         backup_current()
+        risky = [k for k in changed if schema[k].get("risk")]
+        if risky and arm_revert:
+            write_if_changed(OUT / "revert.json", json.dumps({k: before.get(k) for k in risky}) + "\n")
+            run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+            run(["systemd-run", "--user", "--quiet", f"--unit={REVERT_UNIT}", f"--on-active={REVERT_SECONDS}",
+                 str(CLI), "settings", "revert"])
+            result["confirm"] = REVERT_SECONDS
         save(flat)
         domains = sorted({d for k in changed for d in schema[k].get("domains", [])}, key=DOMAIN_ORDER.index)
         result["domains"] = domains
@@ -676,6 +911,99 @@ def theme_dirs(kind: str) -> list[str]:
             elif kind == "icons" and has_index and not has_cursors and d.name not in ("default", "hicolor", "locolor"):
                 names.add(d.name)
     return sorted(names, key=str.lower)
+
+
+def xkb_lists() -> dict:
+    """Layouts (with variants) and options from the xkb rules, for the Keyboard page."""
+    rules = Path("/usr/share/X11/xkb/rules/evdev.lst")
+    out = {"layouts": [], "options": []}
+    if not rules.exists():
+        return out
+    section, layouts = None, {}
+    for line in rules.read_text(errors="replace").splitlines():
+        if line.startswith("! "):
+            section = line[2:].strip()
+            continue
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        name, desc = parts
+        if section == "layout":
+            layouts[name] = {"name": name, "desc": desc, "variants": []}
+        elif section == "variant":
+            parent, _, label = desc.partition(": ")
+            if parent in layouts:
+                layouts[parent]["variants"].append({"name": name, "desc": label or desc})
+        elif section == "option" and ":" in name:
+            out["options"].append({"name": name, "desc": desc})
+    out["layouts"] = sorted(layouts.values(), key=lambda l: l["desc"].lower())
+    return out
+
+
+STUBS = Path("/usr/share/hypr/stubs/hl.meta.lua")
+
+
+def norm_option(name: str) -> str:
+    return re.sub(r"[:.\-]", "_", name)
+
+
+def hypr_option_list() -> list:
+    """Every option the Lua config accepts (from Hyprland's stubs), with description, range,
+    choices and live value, for the Advanced page. Names use the Lua spelling (misc.vrr)."""
+    types = {}
+    try:
+        for m in re.finditer(r"^---@field \['([a-z0-9_.]+)'\] ([^\n]+)$", STUBS.read_text(), re.M):
+            types[m.group(1)] = m.group(2)
+    except OSError:
+        return []
+    try:
+        descs = {norm_option(o["name"]): o for o in json.loads(run(["hyprctl", "descriptions", "-j"]).stdout)}
+    except Exception:
+        descs = {}
+    live = hypr_options(list(types))
+    out = []
+    for name, lua_type in sorted(types.items()):
+        d = descs.get(norm_option(name), {})
+        if "boolean" in lua_type and "integer" not in lua_type:
+            kind = "bool"
+        elif lua_type.startswith("integer"):
+            kind = "int"
+        elif lua_type.startswith("number"):
+            kind = "float"
+        elif lua_type == "string":
+            kind = "string"
+        else:
+            continue  # gradients, gaps per side, vectors: leave those to config files
+        out.append({"name": name, "description": d.get("description", ""), "type": kind, "default": d.get("default"),
+                    "min": d.get("min"), "max": d.get("max"),
+                    "map": [{"label": list(m)[0], "value": list(m.values())[0]} for m in (d.get("map") or [])],
+                    "value": live.get(name)})
+    return out
+
+
+def displays_import() -> dict:
+    """Take over the current monitor layout and workspace rules ("Manage displays in Settings")."""
+    try:
+        mons = json.loads(run(["hyprctl", "monitors", "all", "-j"]).stdout)
+        rules = json.loads(run(["hyprctl", "workspacerules", "-j"]).stdout)
+    except Exception as exc:
+        return {"ok": False, "errors": [f"couldn't read the current layout: {exc}"]}
+    monitors = []
+    for m in mons:
+        monitors.append({
+            "name": m["name"], "description": m.get("description", ""),
+            "mode": f"{m['width']}x{m['height']}@{round(m['refreshRate'], 2):g}",
+            "position": f"{m['x']}x{m['y']}", "scale": round(m.get("scale", 1), 2),
+            "transform": m.get("transform", 0), "enabled": not m.get("disabled", False),
+            "bitdepth": 10 if "2101010" in str(m.get("currentFormat", "")) else 8,
+        })
+    workspaces = []
+    for r in rules:
+        if r.get("monitor") and str(r.get("workspaceString", "")).isdigit():
+            workspaces.append({"workspace": r["workspaceString"], "monitor": r["monitor"],
+                               "default": bool(r.get("default")), "persistent": bool(r.get("persistent"))})
+    return patch({"displays.managed": True, "displays.monitors": monitors, "displays.workspaces": workspaces},
+                 arm_revert=False)
 
 
 def first_line(cmd: list[str]) -> str:
@@ -795,6 +1123,16 @@ def main(argv: list[str]) -> int:
             print(json.dumps(check()))
         elif cmd == "list" and args and args[0] in ("cursors", "icons"):
             print(json.dumps(theme_dirs(args[0])))
+        elif cmd == "revert":
+            print(json.dumps(revert()))
+        elif cmd == "confirm":
+            print(json.dumps(confirm()))
+        elif cmd == "xkb":
+            print(json.dumps(xkb_lists()))
+        elif cmd == "hypr-options":
+            print(json.dumps(hypr_option_list()))
+        elif cmd == "displays-import":
+            print(json.dumps(displays_import()))
         elif cmd == "about":
             print(json.dumps(about()))
         elif cmd == "import-legacy":
