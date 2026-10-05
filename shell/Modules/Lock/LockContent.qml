@@ -121,5 +121,15 @@ Item {
         Component.onCompleted: forceActiveFocus()
       }
     }
+
+    // pam_faillock lockout: say so plainly, with the countdown.
+    StyledText {
+      Layout.alignment: Qt.AlignHCenter
+      Layout.topMargin: 12
+      visible: root.showInput && root.lock.lockout !== ""
+      text: root.lock.lockout
+      color: Theme.red
+      font.pixelSize: Theme.fontMd
+    }
   }
 }

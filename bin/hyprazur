@@ -352,6 +352,39 @@ brightness() {
   return 0
 }
 
+# ------------------------------------------------------------- lockout ---
+
+lockout_status() {
+  # Prints a human message while pam_faillock has the account locked, else nothing.
+  # Shown on the lock screens so a lockout never looks like a wrong password.
+  faillock --user "$USER" 2>/dev/null | python3 -c '
+import re, sys, time
+from datetime import datetime
+conf = {"deny": 3, "unlock_time": 600, "fail_interval": 900}
+try:
+    for line in open("/etc/security/faillock.conf"):
+        m = re.match(r"^\s*(deny|unlock_time|fail_interval)\s*=\s*(\d+)", line)
+        if m:
+            conf[m.group(1)] = int(m.group(2))
+except OSError:
+    pass
+now = time.time()
+fails = []
+for line in sys.stdin:
+    m = re.match(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s.*\sV\s*$", line)
+    if m:
+        t = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
+        if now - t <= conf["fail_interval"]:
+            fails.append(t)
+if conf["deny"] and len(fails) >= conf["deny"] and conf["unlock_time"]:
+    left = max(fails) + conf["unlock_time"] - now
+    if left > 0:
+        mins, secs = divmod(int(left) + 1, 60)
+        wait = f"{mins} min {secs:02d} s" if mins else f"{secs} s"
+        print(f"Too many failed attempts: locked for {wait}. Your password will work after that.")
+'
+}
+
 # --------------------------------------------------------------- welcome ---
 
 welcome() {
@@ -396,6 +429,8 @@ session() {
 # ---------------------------------------------------------------- update ---
 
 update() {
+  # sudo without a terminal counts as a failed login (pam_faillock) and can lock the account.
+  [[ -t 0 ]] || die "run 'hyprazur update' in a terminal (it needs your sudo password)"
   echo "==> Updating system packages (Snapper takes a snapshot automatically)"
   sudo pacman -Syu
   if have yay; then
@@ -517,6 +552,7 @@ case $cmd in
   session) session "$@" ;;
   power) power "$@" ;;
   welcome) welcome ;;
+  lockout-status) lockout_status ;;
   update) update ;;
   migrate) migrate ;;
   keys) keys ;;

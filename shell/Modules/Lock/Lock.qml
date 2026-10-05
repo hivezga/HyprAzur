@@ -18,7 +18,21 @@ Scope {
   property bool error: false
   property string message: ""
   property bool previewing: false
+  property string lockout: ""      // non-empty while pam_faillock has the account locked
   signal failed()
+
+  Process {
+    id: lockoutProc
+    command: [Paths.cli, "lockout-status"]
+    stdout: StdioCollector { onStreamFinished: root.lockout = text.trim() }
+  }
+  Timer {
+    interval: 1000
+    repeat: true
+    triggeredOnStart: true
+    running: root.locked || root.previewing
+    onTriggered: lockoutProc.running = true
+  }
 
   function submit() {
     if (root.busy || root.password === "") return
@@ -52,7 +66,8 @@ Scope {
       } else {
         root.password = ""
         root.error = true
-        root.message = result === PamResult.MaxTries ? "Too many attempts" : "Wrong password"
+        root.message = result === PamResult.MaxTries ? "Too many attempts" : (pam.messageIsError && pam.message ? pam.message : "Wrong password")
+        lockoutProc.running = true
         root.failed()
       }
     }

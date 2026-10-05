@@ -34,7 +34,12 @@ install_file() {
   run sudo install -Dm"$mode" "$src" "$dest"
 }
 
-(( DRY )) || sudo -v
+if (( ! DRY )); then
+  # sudo without a terminal counts as a failed login and 3 of those lock the
+  # account (pam_faillock), so refuse to run unattended.
+  [[ -t 0 ]] || { echo "Run this in a terminal: it needs your sudo password." >&2; exit 1; }
+  sudo -v
+fi
 
 step "Snapshot of / before changes"
 # (sched-ext, SDDM, Plymouth and package steps below are all reversible by this snapshot;
@@ -61,7 +66,6 @@ else
   echo "    all installed"
 fi
 
-# ---------------------------------------------------------------- Phase 6 --
 ask() {
   # ask "question" -> 0 for yes. Dry runs answer no.
   (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
@@ -70,6 +74,17 @@ ask() {
   [[ $reply == [yY]* ]]
 }
 
+step "Login lockout: 10 attempts, 2-minute lockout (CachyOS default: 3 attempts, 10 minutes)"
+# Same values Omarchy uses. Set in faillock.conf (pacman keeps local edits).
+if grep -qE '^\s*deny\s*=\s*10\b' /etc/security/faillock.conf && grep -qE '^\s*unlock_time\s*=\s*120\b' /etc/security/faillock.conf; then
+  echo "    already set"
+elif ask "Allow 10 password attempts before a 2-minute lockout?"; then
+  run sudo sed -i -E 's/^#?\s*deny\s*=.*/deny = 10/; s/^#?\s*unlock_time\s*=.*/unlock_time = 120/' /etc/security/faillock.conf
+else
+  echo "    skipped"
+fi
+
+# ---------------------------------------------------------------- Phase 6 --
 step "Login screen: HyprAzur SDDM theme"
 if (( DRY )); then
   echo "    would install $HERE/sddm/hyprazur -> /usr/share/sddm/themes/hyprazur"
