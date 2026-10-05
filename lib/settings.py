@@ -19,6 +19,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py displays-import           manage the current monitor layout from Settings
   settings.py xkb | hypr-options        keyboard layouts/options; every Hyprland option
   settings.py default-apps | set-default <role> <app.desktop> | terminals
+  settings.py software | updates | pkg-search <words>   Software page data
   settings.py about                     versions and hardware (About page)
   settings.py import-legacy             merge an old shell.json into settings.json
 
@@ -1140,6 +1141,63 @@ def terminals() -> list:
     return [t for t in load_schema()["apps.terminal"]["options"] if shutil.which(t)]
 
 
+def software() -> dict:
+    """Package sets and their install state, last upgrade, pending migrations (Software page)."""
+    proc = run(["pacman", "-Qq"])
+    installed = set(proc.stdout.split()) if proc else set()
+    sets = {}
+    for path in sorted((HYPRAZUR / "packages").glob("*.txt")):
+        names = [l.split("#")[0].strip() for l in path.read_text().splitlines()]
+        names = [n for n in names if n]
+        sets[path.stem] = {"total": len(names), "missing": [n for n in names if n not in installed]}
+    last = ""
+    try:
+        for line in Path("/var/log/pacman.log").read_text(errors="replace").splitlines()[-20000:]:
+            if "starting full system upgrade" in line:
+                last = line[1:17].replace("T", " ")
+    except OSError:
+        pass
+    pending = run([str(CLI), "migrate", "--list"])
+    return {"sets": sets, "lastUpgrade": last,
+            "migrations": [l for l in (pending.stdout.splitlines() if pending else []) if l.strip()]}
+
+
+def updates() -> dict:
+    """Available updates (checkupdates uses a private database copy; no root, no lock)."""
+    repo = run(["checkupdates"], timeout=90)
+    aur = run(["yay", "-Qua"], timeout=90) if shutil.which("yay") else None
+    # checkupdates: 0 = updates listed, 2 = none, anything else = it couldn't check (offline, mirror down).
+    error = ""
+    if repo is None or repo.returncode not in (0, 2):
+        error = ((repo.stderr or repo.stdout).strip().splitlines() or ["checkupdates failed"])[-1] if repo else "checkupdates is missing"
+    repo_list = [l.split()[0] for l in (repo.stdout.splitlines() if repo and repo.returncode == 0 else []) if l.strip()]
+    aur_list = [l.split()[0] for l in (aur.stdout.splitlines() if aur and aur.returncode == 0 else []) if l.strip()]
+    return {"repo": len(repo_list), "aur": len(aur_list), "packages": (repo_list + aur_list)[:200],
+            "error": error.replace("==> ERROR: ", "")}
+
+
+def pkg_search(words: list[str]) -> list:
+    """Repo and AUR packages matching all the words (Software page)."""
+    if not words or not all(re.fullmatch(r"[\w.+-]+", w) for w in words):
+        return []
+    out = []
+    for cmd, source in ((["pacman", "-Ss", *words], "repo"), (["yay", "-Ssa", *words], "aur")):
+        if source == "aur" and not shutil.which("yay"):
+            continue
+        proc = run(cmd, timeout=30)
+        lines = proc.stdout.splitlines() if proc else []
+        for i, line in enumerate(lines):
+            m = re.match(r"^(\S+)/(\S+) (\S+)(.*)$", line)
+            if not m:
+                continue
+            desc = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1].startswith(" ") else ""
+            out.append({"repo": m.group(1), "name": m.group(2), "version": m.group(3), "description": desc,
+                        "installed": "installed" in m.group(4).lower()})
+    exact = [p for p in out if p["name"] == words[0]]
+    rest = [p for p in out if p["name"] != words[0]]
+    return (exact + rest)[:60]
+
+
 def first_line(cmd: list[str]) -> str:
     proc = run(cmd, timeout=5)
     return proc.stdout.strip().splitlines()[0].strip() if proc and proc.returncode == 0 and proc.stdout.strip() else ""
@@ -1276,6 +1334,12 @@ def main(argv: list[str]) -> int:
             print(json.dumps(set_default_app(args[0], args[1])))
         elif cmd == "terminals":
             print(json.dumps(terminals()))
+        elif cmd == "software":
+            print(json.dumps(software()))
+        elif cmd == "updates":
+            print(json.dumps(updates()))
+        elif cmd == "pkg-search":
+            print(json.dumps(pkg_search(args)))
         elif cmd == "about":
             print(json.dumps(about()))
         elif cmd == "import-legacy":

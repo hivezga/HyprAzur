@@ -42,21 +42,39 @@ Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 ## The `hyprazur` command
 
 ```
+hyprazur settings [page]                hyprazur settings get|set|reset|apply ...
 hyprazur theme list | set <name>        hyprazur bg next | set <file>
 hyprazur toggle idle|nightlight|gaps    hyprazur capture region|screen|window|record|color|ocr
 hyprazur power lock|suspend|logout|reboot|poweroff
-hyprazur update                         hyprazur keys
+hyprazur update                         hyprazur pkg search|install|remove ...
+hyprazur term [-- cmd]                  hyprazur keys [--json]
 ```
 
-## Customizing
+## System Settings
 
-Your files load **after** HyprAzur's defaults, so they win and updates never overwrite them:
+**`SUPER + I`** (or the first entry in the HyprAzur menu, or `hyprazur settings [page]`) opens
+System Settings: appearance and themes, desktop and windows, the bar, displays and night light,
+keyboard, mouse, shortcuts, lock screen and idle, power, default apps, terminal and shell, gaming,
+software and updates, login and boot, and every Hyprland option under Advanced.
+
+- Your changes are saved in `~/.config/hyprazur/settings.json` (only what you changed; reset any row
+  with its ↺ button). `lib/settings.py` turns them into files under `~/.local/state/hyprazur/settings/`
+  and reloads only what changed. Scripts can do the same: `hyprazur settings set desktop.gaps.inner 8`.
+- Your own config files below still load **after** Settings and win; Settings marks rows that one of
+  them overrides.
+- Display changes ask "Keep these display settings?" and undo themselves after 20 s if you don't answer.
+- Anything that needs your password (updates, packages, login/boot themes) opens a terminal for you —
+  Settings never runs `sudo` in the background.
+
+## Customizing by hand
+
+Your files load **after** HyprAzur's defaults and System Settings, so they win and updates never overwrite them:
 
 | File | For |
 |---|---|
-| `~/.config/hypr/{monitors,input,looknfeel,bindings,autostart}.lua` | Hyprland (use `az.bind(keys, "description", action)`) |
+| `~/.config/hypr/{monitors,input,looknfeel,bindings,autostart}.lua` | Hyprland (use `az.bind(keys, "description", action)`; defaults are `az.def(id, …)` and can be rebound in Settings) |
 | `~/.config/uwsm/env` | Session environment variables |
-| `~/.config/hyprazur/shell.json` | Shell settings (bar height, clock format, popups, …) |
+| `~/.config/hyprazur/settings.json` | Everything System Settings changes (`hyprazur settings get/set/reset`) |
 | `~/.config/hyprazur/themes/<name>/colors.toml` | Your own theme (Omarchy `colors.toml` format) |
 | `~/.config/hyprazur/themed/*.tpl` | Override a theme template |
 | `~/.config/kitty/kitty.conf`, `~/.config/fish/` | Terminal and shell |
@@ -66,6 +84,7 @@ Your files load **after** HyprAzur's defaults, so they win and updates never ove
 ```
 bin/hyprazur     CLI            default/   HyprAzur-owned configs (Hyprland Lua, uwsm env, templates)
 lib/theme.py     theme renderer config/    one-time user stubs     shell/     Quickshell desktop
+lib/settings.py  settings engine default/settings/schema.json: every setting System Settings knows
 themes/          22 palettes    system/    sudo-level setup        packages/  package lists
 ```
 

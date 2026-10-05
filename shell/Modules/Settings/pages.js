@@ -149,6 +149,23 @@ var pages = {
       ["power.scheduler", "CPU scheduler", "sched-ext scx lavd bore"]
     ]
   },
+  loginboot: {
+    title: "Login & Boot", icon: "󰍂", chip: "blue", source: "pages/LoginBootPage.qml",
+    keywords: "sddm login screen greeter plymouth splash boot menu limine grub faillock password attempts lockout scheduler",
+    rows: [
+      ["login.sddm", "Login screen", "sddm greeter"], ["login.plymouth", "Boot splash", "plymouth"],
+      ["login.limine", "Boot menu", "limine bootloader"], ["login.apply", "Match the current theme", "colors"],
+      ["login.useWallpaper", "Login background", "wallpaper"], ["login.faillock", "Password attempts", "faillock lockout"]
+    ]
+  },
+  software: {
+    title: "Software & Updates", icon: "󰏓", chip: "green", source: "pages/SoftwarePage.qml",
+    keywords: "update upgrade packages install remove uninstall pacman yay aur apps migrations",
+    rows: [
+      ["software.updates", "Updates", "upgrade pacman yay"], ["software.migrations", "HyprAzur migrations"],
+      ["software.sets", "HyprAzur packages"], ["software.search", "Find software", "install remove aur package"]
+    ]
+  },
   keyboard: {
     title: "Keyboard", icon: "󰌌", chip: "blue", source: "pages/KeyboardPage.qml",
     keywords: "layout language input source xkb caps lock compose repeat typing",
@@ -251,15 +268,25 @@ function search(query) {
     text = text.toLowerCase()
     return words.every(function (w) { return text.indexOf(w) >= 0 })
   }
+  // Exact names first, then names that start with the query, pages, then other rows.
+  var rank = function (label, base) {
+    var l = label.toLowerCase()
+    return l === q ? 4 : l.indexOf(q) === 0 ? 3 : base
+  }
   var out = []
   for (var id in pages) {
     var p = pages[id]
-    if (hits(p.title + " " + p.keywords)) out.push({ page: id, anchor: "", label: p.title, score: 2 })
+    if (hits(p.title + " " + p.keywords)) out.push({ page: id, anchor: "", label: p.title, score: rank(p.title, 2), n: out.length })
     for (var r = 0; r < p.rows.length; r++) {
       var row = p.rows[r]
-      if (hits(row[1] + " " + (row[2] || ""))) out.push({ page: id, anchor: row[0], label: row[1], score: 1 })
+      if (hits(row[1] + " " + (row[2] || ""))) out.push({ page: id, anchor: row[0], label: row[1], score: rank(row[1], 1), n: out.length })
     }
   }
-  out.sort(function (a, b) { return b.score - a.score })
-  return out.slice(0, 40)
+  out.sort(function (a, b) { return b.score - a.score || a.n - b.n })
+  var seen = {}
+  return out.filter(function (r) {
+    if (seen[r.label]) return false
+    seen[r.label] = true
+    return true
+  }).slice(0, 40)
 }

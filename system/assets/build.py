@@ -2,7 +2,8 @@
 """Generate HyprAzur's boot/login assets (Plymouth logo, Limine + SDDM wallpapers).
 
 Run from anywhere: python3 system/assets/build.py
-Colors come from themes/everforest (the default theme).
+The shipped assets use themes/everforest (the default theme); system/render-system.py
+calls logo() and wallpaper() with another theme's colors and wallpaper.
 """
 import sys
 import tomllib
@@ -17,6 +18,7 @@ FONT = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-ExtraBold.ttf"
 DROPLET = ""  # Hyprland logo glyph in Nerd Fonts
 
 c = tomllib.loads((THEME / "colors.toml").read_text())
+DEFAULT_WALLPAPER = next((THEME / "backgrounds").iterdir())
 
 
 def rgb(hex_color):
@@ -24,23 +26,23 @@ def rgb(hex_color):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def logo(path, size=320):
+def logo(path, size=320, colors=None):
     """Droplet glyph above the HyprAzur wordmark, transparent background."""
+    colors = colors or c
     img = Image.new("RGBA", (size * 2, size + size // 2), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     glyph = ImageFont.truetype(FONT, size // 2)
     word = ImageFont.truetype(FONT, size // 6)
     gw = d.textbbox((0, 0), DROPLET, font=glyph)
-    d.text(((img.width - (gw[2] - gw[0])) / 2 - gw[0], 10), DROPLET, font=glyph, fill=rgb(c["accent"]))
+    d.text(((img.width - (gw[2] - gw[0])) / 2 - gw[0], 10), DROPLET, font=glyph, fill=rgb(colors["accent"]))
     ww = d.textbbox((0, 0), "HyprAzur", font=word)
-    d.text(((img.width - (ww[2] - ww[0])) / 2 - ww[0], size * 0.72), "HyprAzur", font=word, fill=rgb(c["foreground"]))
+    d.text(((img.width - (ww[2] - ww[0])) / 2 - ww[0], size * 0.72), "HyprAzur", font=word, fill=rgb(colors["foreground"]))
     img = img.crop(img.getbbox())
     img.save(path)
 
 
-def wallpaper(path, size, blur=0, dim=0.75):
-    src = next((THEME / "backgrounds").iterdir())
-    img = Image.open(src).convert("RGB")
+def wallpaper(path, size, blur=0, dim=0.75, src=None):
+    img = Image.open(src or DEFAULT_WALLPAPER).convert("RGB")
     # Cover-crop to the target aspect ratio.
     tw, th = size
     scale = max(tw / img.width, th / img.height)

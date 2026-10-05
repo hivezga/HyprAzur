@@ -124,6 +124,8 @@
     "keybinds.overrides": { "type": "map", "default": {}, "domains": ["hyprland"] },
     "keybinds.custom": { "type": "list", "default": [], "domains": ["hyprland"] },
 
+    "login.useWallpaper": { "type": "bool", "default": false, "domains": ["shell"] },
+
     "advanced.hyprland": { "type": "map", "default": {}, "domains": ["hyprland"] },
     "env.extra": { "type": "map", "default": {}, "domains": ["env"] },
 

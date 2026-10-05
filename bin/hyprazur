@@ -494,6 +494,13 @@ update() {
 migrate() {
   local done_dir="$STATE/migrations" m name
   mkdir -p "$done_dir"
+  if [[ ${1:-} == --list ]]; then
+    # Pending migrations, one per line (System Settings > Software).
+    for m in "$HYPRAZUR_PATH"/migrations/*.sh; do
+      [[ -e $m && ! -e $done_dir/$(basename "$m") ]] && basename "$m"
+    done
+    return 0
+  fi
   for m in "$HYPRAZUR_PATH"/migrations/*.sh; do
     [[ -e $m ]] || continue
     name=$(basename "$m")
@@ -501,6 +508,28 @@ migrate() {
     echo "  -> $name"
     bash "$m" && touch "$done_dir/$name"
   done
+}
+
+# ----------------------------------------------------------------- pkg ---
+
+pkg() {
+  # Install/remove go through yay (repos + AUR) and ask for your password, so
+  # they only run in a terminal (System Settings opens one for you).
+  local action=${1:-}
+  shift || true
+  case $action in
+    search) settings_py pkg-search "$@" ;;
+    install|remove)
+      (($#)) || die "usage: hyprazur pkg $action <package>..."
+      [[ -t 0 ]] || die "run 'hyprazur pkg $action' in a terminal (it needs your password)"
+      if [[ $action == install ]]; then
+        if have yay; then yay -S --needed "$@"; else sudo pacman -S --needed "$@"; fi
+      else
+        if have yay; then yay -Rns "$@"; else sudo pacman -Rns "$@"; fi
+      fi
+      ;;
+    *) die "usage: hyprazur pkg search <words> | install <pkg>... | remove <pkg>..." ;;
+  esac
 }
 
 # ----------------------------------------------------------------- keys ---
@@ -554,7 +583,7 @@ settings() {
       [[ ${1:-} == open ]] && shift
       shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
       ;;
-    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals) settings_py "$@" ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals|software|updates|pkg-search) settings_py "$@" ;;
     -h|--help|help) settings_py help ;;
     *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
   esac
@@ -581,6 +610,7 @@ hyprazur — HyprAzur control
   brightness +N | -N | N               external monitor brightness (DDC/CI)
   keys [--json]                        list keybindings
   update                               update system + AUR + run migrations
+  pkg search|install|remove ...        find, install or remove packages (repos + AUR)
   reload                               reload Hyprland and restart the shell
 EOF
 }
@@ -630,7 +660,8 @@ case $cmd in
   welcome) welcome ;;
   lockout-status) lockout_status ;;
   update) update ;;
-  migrate) migrate ;;
+  migrate) migrate "$@" ;;
+  pkg) pkg "$@" ;;
   keys) keys "$@" ;;
   reload)
     hyprctl reload >/dev/null

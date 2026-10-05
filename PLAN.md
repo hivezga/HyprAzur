@@ -219,5 +219,7 @@ Kept outside the shell (proven tools):
 | 6 Polish | ✅ SDDM theme (previewed in test mode) · ⏳ Plymouth + Limine themes applied by `system/apply.sh` (asks) | |
 | 7 Gaming | ✅ tearing for competitive titles, direct scanout, MangoHud theme · ⏳ packages via `system/apply.sh` (asks) | |
 
+| 8 System Settings | ✅ P1–P5: engine (`lib/settings.py`, schema, rollback on Hyprland errors), floating window with search, 22 pages, shortcut editor, display confirm/revert, login/boot theming via `apply.sh --theme` · ⏳ display import and the key recorder need a hands-on test | `python3 -m unittest discover -s lib/tests`, offscreen renders of every page, live `hyprctl getoption`/`configerrors` checks |
+
 Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
 Plymouth splash at boot, Limine menu at boot, suspend/resume, scx_lavd vs BORE in a real game.
