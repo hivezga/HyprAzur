@@ -65,11 +65,12 @@ ColumnLayout {
         required property int modelData
         readonly property var h: root.d.hourly
         Layout.fillWidth: true
+        Layout.preferredWidth: 1      // equal columns (their labels fill them)
         spacing: 3
-        StyledText { Layout.alignment: Qt.AlignHCenter; text: root.hour(h.time[modelData]); font.pixelSize: Theme.fontXs; color: Theme.foregroundDim }
-        Glyph { Layout.alignment: Qt.AlignHCenter; text: Weather.glyph(h.weather_code[modelData], h.is_day[modelData]); size: Theme.fontLg; color: Theme.foreground }
-        StyledText { Layout.alignment: Qt.AlignHCenter; text: Math.round(h.temperature_2m[modelData]) + "°"; font.pixelSize: Theme.fontSm }
-        StyledText { Layout.alignment: Qt.AlignHCenter; text: (h.precipitation_probability[modelData] || 0) + "%"; font.pixelSize: Theme.fontXs; color: (h.precipitation_probability[modelData] || 0) >= 40 ? Theme.blue : Theme.muted }
+        StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.hour(h.time[modelData]); font.pixelSize: Theme.fontXs; color: Theme.foregroundDim }
+        Glyph { Layout.fillWidth: true; text: Weather.glyph(h.weather_code[modelData], h.is_day[modelData]); size: Theme.fontLg; color: Theme.foreground }
+        StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: Math.round(h.temperature_2m[modelData]) + "°"; font.pixelSize: Theme.fontSm }
+        StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: (h.precipitation_probability[modelData] || 0) + "%"; font.pixelSize: Theme.fontXs; color: (h.precipitation_probability[modelData] || 0) >= 40 ? Theme.blue : Theme.muted }
       }
     }
   }
