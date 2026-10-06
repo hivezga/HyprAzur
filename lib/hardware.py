@@ -154,7 +154,9 @@ def cpu() -> dict:
     info = read(Path("/proc/cpuinfo"))
     model = (re.search(r"^model name\s*:\s*(.*)$", info, re.M) or [None, ""])[1]
     vendor = (re.search(r"^vendor_id\s*:\s*(.*)$", info, re.M) or [None, ""])[1]
-    flags = (re.search(r"^flags\s*:\s*(.*)$", info, re.M) or [None, ""])[1].split()
+    # Newer kernels list cpb under "power management", older ones under "flags".
+    flags = ((re.search(r"^flags\s*:\s*(.*)$", info, re.M) or [None, ""])[1] + " " +
+             (re.search(r"^power management\s*:\s*(.*)$", info, re.M) or [None, ""])[1]).split()
     threads = os.cpu_count() or 1
     cores = len({(read(p / "topology/physical_package_id"), read(p / "topology/core_id"))
                  for p in Path("/sys/devices/system/cpu").glob("cpu[0-9]*") if (p / "topology").is_dir()}) or threads

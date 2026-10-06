@@ -176,7 +176,7 @@ ColumnLayout {
       icon: "󰀦"
       iconTint: Theme.orange
       title: "Your CPU is running without boost"
-      subtitle: "Restart into the BIOS setup and set Advanced → AMD CBS → Core Performance Boost to Auto (the name varies by board). Your power modes will work again too."
+      subtitle: "In the BIOS setup: set the base clock (BCLK) back to 100 MHz — on ASUS any other value turns on “OC Mode”, which disables boost — and make sure Core Performance Boost is enabled. Your power modes should work again too."
       resettable: false
       PushButton { text: "Check again"; onClicked: Power.refresh() }
     }

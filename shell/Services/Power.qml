@@ -49,7 +49,7 @@ Singleton {
   function explain(raw) {
     if (/boost/.test(raw) && /Invalid argument/.test(raw))
       return root.boostBlocked
-        ? "CPU boost is turned off in your firmware (BIOS/UEFI), and the power modes need it. Enable “Core Performance Boost” (AMD) or “Turbo Boost” (Intel) in the BIOS setup, then restart."
+        ? "CPU boost is off in your firmware (BIOS/UEFI), and the power modes need it. Check that “Core Performance Boost” (AMD) or “Turbo Boost” (Intel) is enabled — and on ASUS boards, that the base clock (BCLK) is 100 MHz: any other value turns on “OC Mode”, which disables boost. Then restart."
         : "The CPU refused the boost setting the power mode needs (" + raw.trim() + ")."
     if (/not.*running|ServiceUnknown|Failed to connect/i.test(raw)) return "power-profiles-daemon isn't running (systemctl status power-profiles-daemon)."
     return raw.trim() || "Switching the power mode failed."
@@ -79,7 +79,7 @@ Singleton {
       echo "pstate=$(r /sys/devices/system/cpu/amd_pstate/status)"
       echo "platform=$(r /sys/firmware/acpi/platform_profile)"
       echo "vendor=$(awk -F': ' '/^vendor_id/ {print $2; exit}' /proc/cpuinfo)"
-      echo "cpb=$(grep -m1 '^flags' /proc/cpuinfo | grep -qw cpb && echo yes || echo no)"
+      echo "cpb=$(grep -m2 -E '^(flags|power management)' /proc/cpuinfo | grep -qw cpb && echo yes || echo no)"
       echo "lavd=$(ps -o args= -C scx_lavd 2>/dev/null | head -1)"
     `]
     stdout: StdioCollector {
