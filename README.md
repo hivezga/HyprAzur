@@ -46,6 +46,7 @@ Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 ```
 hyprazur settings [page]                hyprazur settings get|set|reset|apply ...
 hyprazur theme list | set <name>        hyprazur bg next | set <file>
+hyprazur theme save|delete|colors|from-image|add-wallpaper ...   (your own themes)
 hyprazur toggle idle|nightlight|gaps    hyprazur capture region|screen|window|record|color|ocr
 hyprazur power lock|suspend|logout|reboot|poweroff
 hyprazur update                         hyprazur pkg search|install|remove ...
@@ -82,7 +83,7 @@ Your files load **after** HyprAzur's defaults and System Settings, so they win a
 | `~/.config/hypr/{monitors,input,looknfeel,bindings,autostart}.lua` | Hyprland (use `az.bind(keys, "description", action)`; defaults are `az.def(id, …)` and can be rebound in Settings) |
 | `~/.config/uwsm/env` | Session environment variables |
 | `~/.config/hyprazur/settings.json` | Everything System Settings changes (`hyprazur settings get/set/reset`) |
-| `~/.config/hyprazur/themes/<name>/colors.toml` | Your own theme (Omarchy `colors.toml` format) |
+| `~/.config/hyprazur/themes/<name>/colors.toml` | Your own theme (Omarchy `colors.toml` format) — or make one in Settings > Appearance > Create a theme |
 | `~/.config/hyprazur/themed/*.tpl` | Override a theme template |
 | `~/.config/kitty/kitty.conf`, `~/.config/fish/` | Terminal and shell |
 

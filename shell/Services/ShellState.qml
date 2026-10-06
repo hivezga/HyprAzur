@@ -28,6 +28,7 @@ Singleton {
   property bool settingsOpen: false
   property string settingsPage: ""       // page id to show; "" = last page
   property int settingsRequest: 0        // bumps on every open request (re-focus, change page)
+  property string themeEditTarget: ""    // theme the theme editor opens ("" = a new theme)
 
   // Overlays open on the monitor that has focus.
   readonly property string focusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""

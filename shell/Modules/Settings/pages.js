@@ -63,6 +63,7 @@ var pages = {
     keywords: "theme colors dark light look style",
     rows: [
       ["appearance.theme", "Theme", "color scheme dark light palette"],
+      ["appearance.createTheme", "Create a theme", "custom own new colors palette editor from picture wallpaper"],
       ["appearance.accent", "Accent color", "highlight"],
       ["appearance.wallpaper", "Wallpaper", "background desktop picture"],
       ["appearance.fonts.ui", "Interface font", "typeface text"],
@@ -72,6 +73,10 @@ var pages = {
       ["appearance.shell.opacity", "Shell transparency", "bar panels blur translucency"],
       ["appearance.shell.fontScale", "Shell text size", "scale bigger smaller"]
     ]
+  },
+  themeEditor: {
+    parent: "appearance", title: "Theme Editor", icon: "󰏘", chip: "accent", source: "pages/ThemeEditorPage.qml",
+    keywords: "custom theme create new colors palette editor own make design", rows: []
   },
   wallpaper: {
     parent: "appearance", title: "Wallpaper", icon: "󰸉", chip: "cyan", source: "pages/WallpaperPage.qml",

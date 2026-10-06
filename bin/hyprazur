@@ -110,6 +110,67 @@ theme_set() {
   echo "Theme: $name"
 }
 
+theme_slug_ok() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || die "theme names use lowercase letters, digits and dashes (e.g. my-theme)"
+}
+
+theme_save() {
+  # theme_save <name> <json colors> [--from <theme>] [--apply]: create or update one of your themes.
+  local name=${1:-} json=${2:-} from="" apply=0
+  shift 2 || die "usage: hyprazur theme save <name> <json> [--from <theme>] [--apply]"
+  while (($#)); do
+    case $1 in
+      --from) from=${2:?--from needs a theme}; shift ;;
+      --apply) apply=1 ;;
+    esac
+    shift
+  done
+  theme_slug_ok "$name"
+  if [[ ! -d $CONFIG/themes/$name && -d $HYPRAZUR_PATH/themes/$name ]]; then
+    die "'$name' is a built-in theme; pick another name"
+  fi
+  local base=""
+  [[ -n $from ]] && base=$(theme_dir "$from" || true)
+  python3 "$HYPRAZUR_PATH/lib/theme.py" save "$CONFIG/themes/$name" "$json" ${base:+"$base"}
+  if (( apply )) || [[ $(theme_current) == "$name" ]]; then
+    theme_set "$name" >/dev/null
+  fi
+}
+
+theme_delete() {
+  local name=$1
+  theme_slug_ok "$name"
+  [[ -d $CONFIG/themes/$name ]] || die "'$name' isn't one of your themes"
+  # Don't pull the rug: switch away first if it's in use.
+  if [[ $(theme_current) == "$name" ]]; then
+    theme_set everforest >/dev/null
+  fi
+  rm -rf -- "${CONFIG:?}/themes/$name"
+  echo "Deleted theme $name"
+}
+
+theme_add_wallpaper() {
+  # theme_add_wallpaper <name> <picture>...: copy pictures into one of your themes.
+  local name=${1:-}; shift || true
+  theme_slug_ok "$name"
+  local dir="$CONFIG/themes/$name"
+  [[ -d $dir ]] || die "'$name' isn't one of your themes"
+  # A borrowed (linked) wallpaper folder becomes the theme's own copy first.
+  if [[ -L $dir/backgrounds ]]; then
+    local src
+    src=$(readlink -f "$dir/backgrounds")
+    rm "$dir/backgrounds"
+    mkdir -p "$dir/backgrounds"
+    cp -- "$src"/* "$dir/backgrounds/" 2>/dev/null || true
+  fi
+  mkdir -p "$dir/backgrounds"
+  local f
+  for f in "$@"; do
+    [[ -f $f ]] && cp -- "$f" "$dir/backgrounds/"
+  done
+  if [[ $(theme_current) == "$name" && -n ${f:-} ]]; then bg_set "$dir/backgrounds/$(basename "$f")"; fi
+}
+
 # ------------------------------------------------------------ wallpaper ---
 
 bg_dirs() {
@@ -634,7 +695,12 @@ case $cmd in
       current) theme_current ;;
       set) shift; theme_set "${1:-}" ;;
       refresh) theme_refresh ;;
-      *) die "usage: hyprazur theme list|current|set <name>|refresh" ;;
+      colors) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" colors "$(theme_dir "${1:-$(theme_current)}")" ;;
+      save) shift; theme_save "$@" ;;
+      delete) shift; theme_delete "${1:-}" ;;
+      from-image) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "${1:?usage: hyprazur theme from-image <picture> [dark|light]}" "${2:-dark}" ;;
+      add-wallpaper) shift; theme_add_wallpaper "$@" ;;
+      *) die "usage: hyprazur theme list|current|set <name>|refresh|colors [name]|save <name> <json> [--from <theme>] [--apply]|delete <name>|from-image <picture> [dark|light]|add-wallpaper <name> <picture>..." ;;
     esac
     ;;
   bg)

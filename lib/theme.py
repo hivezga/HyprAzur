@@ -17,10 +17,15 @@ System Settings tokens (lib/settings.py): {{ font_ui }} {{ font_ui_size }}
 Usage: theme.py render <theme_dir> <out_dir> <template_dir>...
        theme.py colors <theme_dir>          (print resolved palette as JSON)
        theme.py list <themes_dir>...        (JSON summary of every theme)
+       theme.py save <theme_dir> '<json>' [<base_theme_dir>]   (custom theme: colors.toml + preview)
+       theme.py from-image <image> [dark|light]                (a palette taken from a picture)
 """
 
+import colorsys
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -205,11 +210,125 @@ def list_json(dirs: list[Path]) -> str:
             if not preview:
                 bgs = sorted(p for p in (d / "backgrounds").glob("*") if p.is_file()) if (d / "backgrounds").is_dir() else []
                 preview = str(bgs[0]) if bgs else ""
-            out.append({"name": d.name, "mode": c.get("mode", "dark"), "colors": {k: c[k] for k in keys}, "preview": preview})
+            # Themes in the first directory (~/.config/hyprazur/themes) are yours: editable.
+            out.append({"name": d.name, "mode": c.get("mode", "dark"), "colors": {k: c[k] for k in keys}, "preview": preview,
+                        "custom": base == dirs[0] and len(dirs) > 1})
     return json.dumps(out)
 
 
+# ------------------------------------------------------------- custom themes --
+
+# What a custom theme stores, in colors.toml order. Shades left empty are derived.
+THEME_KEYS = ["mode", "accent", "selection", "muted",
+              "background", "dark_background", "darker_background", "lighter_background",
+              "foreground", "light_foreground",
+              "red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
+
+
+def save(theme_dir: Path, data: dict, base: Path | None = None) -> dict:
+    """Write a custom theme (colors.toml, preview.png); borrow the base theme's wallpapers if it has none."""
+    lines = [f"# Made with System Settings > Appearance > Create a theme."]
+    for key in THEME_KEYS:
+        value = data.get(key)
+        if key == "mode":
+            lines += [f'mode = "{"light" if value == "light" else "dark"}"', ""]
+            continue
+        if value in (None, ""):
+            continue
+        if not HEX.match(str(value)):
+            raise ValueError(f"{key}: not a color: {value}")
+        lines.append(f'{key} = "{norm(str(value))}"')
+    theme_dir.mkdir(parents=True, exist_ok=True)
+    (theme_dir / "colors.toml").write_text("\n".join(lines) + "\n")
+    bgs = theme_dir / "backgrounds"
+    if not bgs.exists() and base and (base / "backgrounds").is_dir():
+        bgs.symlink_to((base / "backgrounds").absolute())
+    make_preview(theme_dir)
+    return {"ok": True, "dir": str(theme_dir)}
+
+
+def make_preview(theme_dir: Path) -> None:
+    """A small picture of the palette for the theme picker: a window on the background, accent and colors."""
+    c = load_palette(theme_dir)
+    if not shutil.which("magick"):
+        return
+    bar = ["-fill", c["dark_background"], "-draw", "rectangle 0,0 320,22"]
+    win = ["-fill", c["lighter_background"], "-draw", "roundrectangle 24,40 296,176 10,10",
+           "-fill", c["accent"], "-draw", "roundrectangle 40,56 132,68 4,4",
+           "-fill", c["foreground"], "-draw", "roundrectangle 40,80 250,88 3,3",
+           "-fill", c["light_foreground"], "-draw", "roundrectangle 40,98 220,104 3,3",
+           "-fill", c["light_foreground"], "-draw", "roundrectangle 40,112 190,118 3,3",
+           "-fill", c["accent"], "-draw", "roundrectangle 210,146 282,166 8,8"]
+    dots = []
+    for i, key in enumerate(["red", "orange", "yellow", "green", "cyan", "blue", "magenta"]):
+        x = 40 + i * 20
+        dots += ["-fill", c[key], "-draw", f"circle {x},156 {x + 6},156"]
+    subprocess.run(["magick", "-size", "320x200", f"xc:{c['background']}"] + bar + win + dots + [str(theme_dir / "preview.png")],
+                   capture_output=True, timeout=20)
+
+
+def from_image(image: Path, mode: str = "dark") -> dict:
+    """A palette from a picture: background and text from its dominant tone, the accent from its
+    most striking color, and the terminal colors from its hues (made up where it has none)."""
+    out = subprocess.run(["magick", str(image) + "[0]", "-resize", "200x200", "-colors", "32", "-format", "%c", "histogram:info:-"],
+                         capture_output=True, text=True, timeout=60).stdout
+    swatches = []
+    for line in out.splitlines():
+        m = re.search(r"^\s*(\d+):.*?(#[0-9A-Fa-f]{6})", line)
+        if m:
+            r, g, b = to_rgb(m.group(2))
+            h, l, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            swatches.append({"n": int(m.group(1)), "h": h * 360, "l": l, "s": sat})
+    if not swatches:
+        raise ValueError("couldn't read colors from that picture")
+    total = sum(w["n"] for w in swatches)
+    dark = mode != "light"
+
+    def hex_of(h, l, sat):
+        r, g, b = colorsys.hls_to_rgb((h % 360) / 360, max(0, min(1, l)), max(0, min(1, sat)))
+        return "#" + "".join(f"{round(x * 255):02x}" for x in (r, g, b))
+
+    # Base tone: the most common color, toned way down.
+    base = max(swatches, key=lambda w: w["n"])
+    tint = min(base["s"], 0.35)
+    bg = (base["h"], 0.13 if dark else 0.95, tint * 0.6)
+    # Accent: colorful and reasonably common.
+    vivid = [w for w in swatches if w["s"] > 0.25 and 0.2 < w["l"] < 0.85] or swatches
+    acc = max(vivid, key=lambda w: w["s"] * (0.3 + w["n"] / total) ** 0.5)
+    text_l = 0.70 if dark else 0.42          # lightness for colors read against the background
+    sat_avg = sum(w["s"] * w["n"] for w in vivid) / max(1, sum(w["n"] for w in vivid))
+
+    def hue_color(target):
+        close = [w for w in vivid if min(abs(w["h"] - target), 360 - abs(w["h"] - target)) < 28 and w["s"] > 0.2]
+        if close:
+            w = max(close, key=lambda w: w["n"])
+            return hex_of(w["h"], text_l, max(0.45, min(0.75, w["s"])))
+        return hex_of(target, text_l, max(0.45, min(0.7, sat_avg)))
+
+    palette = {
+        "mode": "dark" if dark else "light",
+        "background": hex_of(*bg),
+        "dark_background": hex_of(bg[0], bg[1] - 0.04 if dark else bg[1] - 0.04, bg[2]),
+        "darker_background": hex_of(bg[0], bg[1] - 0.07 if dark else bg[1] - 0.08, bg[2]),
+        "lighter_background": hex_of(bg[0], bg[1] + 0.06 if dark else bg[1] - 0.06, bg[2]),
+        "foreground": hex_of(bg[0], 0.86 if dark else 0.2, min(0.25, tint)),
+        "light_foreground": hex_of(bg[0], 0.66 if dark else 0.38, min(0.2, tint)),
+        "muted": hex_of(bg[0], 0.32 if dark else 0.7, min(0.2, tint)),
+        "selection": hex_of(bg[0], 0.24 if dark else 0.84, bg[2]),
+        "accent": hex_of(acc["h"], text_l, max(0.5, min(0.8, acc["s"]))),
+    }
+    for name, target in (("red", 0), ("orange", 28), ("yellow", 48), ("green", 110), ("cyan", 175), ("blue", 215), ("magenta", 300)):
+        palette[name] = hue_color(target)
+    return palette
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) >= 4 and argv[1] == "save":
+        print(json.dumps(save(Path(argv[2]), json.loads(argv[3]), Path(argv[4]) if len(argv) > 4 else None)))
+        return 0
+    if len(argv) >= 3 and argv[1] == "from-image":
+        print(json.dumps(from_image(Path(argv[2]), argv[3] if len(argv) > 3 else "dark")))
+        return 0
     if len(argv) >= 4 and argv[1] == "render":
         render(Path(argv[2]), Path(argv[3]), [Path(p) for p in argv[4:]])
         return 0

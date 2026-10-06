@@ -19,7 +19,13 @@ ColumnLayout {
   property bool showAllThemes: false
   property var cursors: []
   property var icons: []
-  readonly property var filteredThemes: themes.filter(t => modeFilter === "all" || t.mode === modeFilter)
+  readonly property var filteredThemes: themes.filter(t => modeFilter === "all" || (modeFilter === "custom" ? t.custom : t.mode === modeFilter))
+
+  // Open the theme editor on one of your themes ("" = a new theme).
+  function editTheme(name) {
+    ShellState.themeEditTarget = name
+    page.nav.open("themeEditor", "")
+  }
   readonly property int themeColumns: Math.max(3, Math.floor((width - 24) / 136))
   // Two rows unless expanded; the current theme always stays visible.
   readonly property var shownThemes: {
@@ -62,11 +68,18 @@ ColumnLayout {
     title: "Theme"
     footer: "Colors for the whole desktop: windows, the bar, terminal, GTK and Qt apps, and the lock screen."
 
-    headerExtra: Segmented {
-      options: [{ value: "all", label: "All" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }]
-      value: page.modeFilter
-      onActivated: v => page.modeFilter = v
-    }
+    headerExtra: [
+      Segmented {
+        options: [{ value: "all", label: "All" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "custom", label: "Yours" }]
+        value: page.modeFilter
+        onActivated: v => page.modeFilter = v
+      },
+      PushButton {
+        text: "Create…"
+        icon: "󰐕"
+        onClicked: page.editTheme("")
+      }
+    ]
 
     Item {
       readonly property string anchor: "appearance.theme"
@@ -148,7 +161,7 @@ ColumnLayout {
               width: parent.width
               horizontalAlignment: Text.AlignHCenter
               elide: Text.ElideRight
-              text: page.pretty(card.modelData.name)
+              text: page.pretty(card.modelData.name) + (card.modelData.custom ? "  ·  yours" : "")
               color: card.current ? Theme.foreground : Theme.foregroundDim
               font.family: Theme.fontFamilyUi
               font.pixelSize: Theme.fontSm + 1
@@ -162,11 +175,32 @@ ColumnLayout {
               cursorShape: Qt.PointingHandCursor
               onClicked: if (!card.current) Cli.hyprazur(["theme", "set", card.modelData.name])
             }
+            // Your own themes can be edited.
+            Rectangle {
+              visible: !!card.modelData.custom && (themeMouse.containsMouse || editMouse.containsMouse)
+              anchors.top: parent.top
+              anchors.left: parent.left
+              anchors.margins: 8
+              width: 26
+              height: 26
+              radius: 13
+              color: editMouse.containsMouse ? Theme.accent : Theme.alpha(Theme.backgroundDarker, 0.8)
+              Glyph { anchors.centerIn: parent; text: "󰏫"; size: 13; color: editMouse.containsMouse ? Theme.onAccent : Theme.foreground }
+              MouseArea { id: editMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.editTheme(card.modelData.name) }
+            }
           }
         }
       }
     }
 
+    NavRow {
+      anchor: "appearance.createTheme"
+      icon: "󰏘"
+      iconTint: Theme.accent
+      title: "Create a theme"
+      subtitle: "Your own colors — start from any theme or take them from a picture"
+      onClicked: page.editTheme("")
+    }
     NavRow {
       visible: page.filteredThemes.length > page.themeColumns * 2
       title: page.showAllThemes ? "Show fewer themes" : `Show all ${page.filteredThemes.length} themes`
