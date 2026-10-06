@@ -20,6 +20,9 @@ Singleton {
   property bool hoverHold: false
 
   property var _expiry: ({})
+  // Expired popups play their exit animation before they're removed.
+  property var leaving: []
+  property var _leaveAt: ({})
 
   NotificationServer {
     id: server
@@ -55,6 +58,7 @@ Singleton {
 
   function hidePopup(n) {
     root.popups = root.popups.filter(p => p !== n)
+    root.leaving = root.leaving.filter(p => p !== n)
   }
 
   // When the last popup goes, its window unmaps under the pointer and never
@@ -118,16 +122,27 @@ Singleton {
     return resolveIcon(n.image) || resolveIcon(n.appIcon) || resolveIcon(n.desktopEntry)
   }
 
-  // Drop expired popups.
+  // Expired popups first slide out (leaving), then go.
   Timer {
-    interval: 250
+    interval: 100
     repeat: true
     running: root.popups.length > 0
     onTriggered: {
-      if (root.hoverHold) return
       const now = Date.now()
-      const keep = root.popups.filter(p => !(root._expiry[p.id] && root._expiry[p.id] <= now))
-      if (keep.length !== root.popups.length) root.popups = keep
+      if (!root.hoverHold) {
+        const expired = root.popups.filter(p => root._expiry[p.id] && root._expiry[p.id] <= now && root.leaving.indexOf(p) < 0)
+        if (expired.length) {
+          const at = Object.assign({}, root._leaveAt)
+          for (const p of expired) at[p.id] = now
+          root._leaveAt = at
+          root.leaving = root.leaving.concat(expired)
+        }
+      }
+      const gone = root.leaving.filter(p => now - (root._leaveAt[p.id] || 0) >= Theme.animExit + 40)
+      if (gone.length) {
+        root.popups = root.popups.filter(p => gone.indexOf(p) < 0)
+        root.leaving = root.leaving.filter(p => gone.indexOf(p) < 0)
+      }
     }
   }
 

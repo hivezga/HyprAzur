@@ -19,6 +19,9 @@ Singleton {
   // center at that detail) | calendar | weather | notifications
   property string panel: ""
   property bool cheatsheetOpen: false
+  // The button last clicked (and when): panels it opens grow out of it.
+  property var clickOrigin: null
+  property real clickOriginAt: 0
   property bool barVisible: true
 
   // System Settings is a real (floating) window, so overlays don't close it.

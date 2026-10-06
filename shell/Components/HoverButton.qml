@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Services
 
 // Clickable area with hover/press feedback. Put content inside.
 Rectangle {
@@ -25,7 +26,12 @@ Rectangle {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     cursorShape: Qt.PointingHandCursor
-    onClicked: m => m.button === Qt.RightButton ? root.rightClicked() : root.clicked(m)
+    onClicked: m => {
+      // Panels opened by this click grow out of this button.
+      ShellState.clickOrigin = root
+      ShellState.clickOriginAt = Date.now()
+      m.button === Qt.RightButton ? root.rightClicked() : root.clicked(m)
+    }
     onWheel: w => root.scrolled(w.angleDelta.y)
   }
 }
