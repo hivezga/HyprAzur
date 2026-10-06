@@ -5,8 +5,8 @@ import qs.Components
 import qs.Services
 import ".."
 
-// The control center's button: network, volume, Bluetooth and do-not-disturb at
-// a glance. Click opens the control center, scroll changes the volume,
+// The control center's button: network, volume and Bluetooth at a glance
+// (do not disturb shows on the notifications button). Click opens the control center, scroll changes the volume,
 // right-click mutes.
 HoverButton {
   id: root
@@ -32,7 +32,6 @@ HoverButton {
     Glyph { text: Net.icon; size: Theme.fontMd + 1; color: Net.online ? Theme.foreground : Theme.red }
     Glyph { text: Audio.icon(Audio.volume, Audio.muted); size: Theme.fontMd + 1; color: Audio.muted ? Theme.red : Theme.foreground }
     Glyph { visible: Bt.enabled; text: Bt.icon; size: Theme.fontMd + 1; color: Bt.connected.length ? Theme.blue : Theme.foreground }
-    Glyph { visible: Notifs.dnd; text: "󰂛"; size: Theme.fontMd + 1; color: Theme.foregroundDim }
   }
   BarTooltip {
     bar: root.bar
