@@ -4,7 +4,9 @@ An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks
 
 - **Hyprland 0.56** with a modular Lua config, spring animations, blur and per-app rules
 - **HyprAzur Shell** — a Quickshell (QML) desktop: bar, launcher & menu, notifications, OSD,
-  panels (sound, network, Bluetooth, power, calendar), cheatsheet, wallpaper, lock screen
+  a control center (quick toggles, volume/brightness, media, sound/network/Bluetooth/power views),
+  calendar and weather panels, session menu, cheatsheet, wallpaper, lock screen — with one calm motion
+  language throughout (off or faster/slower with Desktop & Windows > Animations)
 - **22 themes** (Omarchy palettes) applied live everywhere with `hyprazur theme set <name>`
 - **uwsm**-managed session, CachyOS kernel/scheduler/snapshots left in charge
 
@@ -36,7 +38,7 @@ Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 | `SUPER + C / V / X / A` | Copy / paste / cut / select all — also in terminals |
 | `SUPER + CTRL + V` / `E` | Clipboard history / emoji |
 | `PRINT` (+`SHIFT`/`CTRL`/`ALT`) | Screenshot region (screen / window / record) |
-| `SUPER + ESCAPE` | Power menu |
+| `SUPER + ESCAPE` | Session menu (lock, sleep, log out, restart, shut down; log out/restart/shut down ask for a second press) |
 | `SUPER + CTRL + L` | Lock |
 
 ## The `hyprazur` command

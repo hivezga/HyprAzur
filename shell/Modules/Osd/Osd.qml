@@ -53,8 +53,8 @@ Scope {
       screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
       anchors.bottom: true
       margins.bottom: 90
-      implicitWidth: 300
-      implicitHeight: 54
+      implicitWidth: 340
+      implicitHeight: 58
       exclusiveZone: 0
       color: "transparent"
       WlrLayershell.namespace: "hyprazur-osd"
@@ -93,14 +93,14 @@ Scope {
               height: parent.height
               radius: 4
               color: root.dim ? Theme.muted : Theme.accent
-              Behavior on width { NumberAnimation { duration: Theme.animFast } }
+              Behavior on width { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
             }
           }
 
           StyledText {
-            Layout.preferredWidth: 36
+            Layout.preferredWidth: 46
             horizontalAlignment: Text.AlignRight
-            text: Math.round(root.value * 100)
+            text: Math.round(root.value * 100) + "%"
             font.weight: Font.DemiBold
           }
         }

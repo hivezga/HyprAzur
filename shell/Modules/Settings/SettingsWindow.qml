@@ -180,7 +180,12 @@ Item {
               Qt.callLater(root.revealAnchor)
               fade.restart()
             }
-            NumberAnimation { id: fade; target: pageLoader; property: "opacity"; from: 0; to: 1; duration: Theme.anim }
+            // A new page fades in while rising a few pixels into place.
+            ParallelAnimation {
+              id: fade
+              NumberAnimation { target: pageLoader; property: "opacity"; from: 0; to: 1; duration: Theme.anim; easing.type: Theme.easing }
+              NumberAnimation { target: pageLoader; property: "y"; from: 32; to: 20; duration: Theme.animSlow; easing.type: Theme.easing }
+            }
           }
         }
       }

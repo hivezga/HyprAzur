@@ -26,8 +26,8 @@ ColumnLayout {
     Layout.bottomMargin: 24
     visible: Notifs.count === 0
     spacing: 6
-    Glyph { Layout.alignment: Qt.AlignHCenter; text: "󰂜"; size: 36; color: Theme.muted }
-    StyledText { Layout.alignment: Qt.AlignHCenter; text: "You're all caught up"; color: Theme.foregroundDim }
+    Glyph { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "󰂜"; size: 36; color: Theme.muted }
+    StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "You're all caught up"; color: Theme.foregroundDim }
   }
 
   Repeater {

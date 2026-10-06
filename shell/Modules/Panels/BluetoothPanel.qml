@@ -55,7 +55,9 @@ ColumnLayout {
   StyledText {
     visible: Bt.enabled
     Layout.fillWidth: true
-    text: "Click to connect or pair · right click to forget"
+    text: Bt.devices.length ? "Click to connect or pair · right click to forget"
+                            : "No devices yet — put your headphones, controller or mouse in pairing mode and it shows up here."
+    wrapMode: Text.Wrap
     font.pixelSize: Theme.fontXs
     color: Theme.foregroundDim
     horizontalAlignment: Text.AlignHCenter
