@@ -449,13 +449,17 @@ welcome() {
 
 power() {
   # hyprshutdown closes apps gracefully, then exits Hyprland (which ends the
-  # uwsm session too) and optionally runs a command afterwards.
+  # uwsm session too) and optionally runs a command afterwards. It runs in its
+  # own scope: it SIGTERMs layer-shell clients like the shell, and when called
+  # from the shell it would otherwise sit in hyprazur-shell.service's cgroup
+  # and be killed along with it before ever running the post command.
+  local shutdown=(systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- hyprshutdown)
   case ${1:-} in
     lock) lock ;;
     suspend) systemctl suspend ;;
-    logout) exec hyprshutdown -t "Logging out…" ;;
-    reboot) exec hyprshutdown -t "Restarting…" -p "systemctl reboot" ;;
-    poweroff) exec hyprshutdown -t "Shutting down…" -p "systemctl poweroff" ;;
+    logout) exec "${shutdown[@]}" -t "Logging out…" ;;
+    reboot) exec "${shutdown[@]}" -t "Restarting…" -p "systemctl reboot" ;;
+    poweroff) exec "${shutdown[@]}" -t "Shutting down…" -p "systemctl poweroff" ;;
     *) die "usage: hyprazur power lock|suspend|logout|reboot|poweroff" ;;
   esac
 }
