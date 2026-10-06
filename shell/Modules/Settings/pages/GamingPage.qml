@@ -20,6 +20,8 @@ ColumnLayout {
   property var openClasses: []
   property string newClass: ""
   property string mangoLink: ""
+  // Launch options for this hardware (lib/hardware.py).
+  property var hwGaming: ({ rtx: false, launch: "game-performance %command%" })
   property var library: ({ games: [], sources: [] })
   readonly property var games: library.games || []
   readonly property var rules: Settings.get("apps.rules") || []
@@ -60,6 +62,11 @@ ColumnLayout {
         try { page.openClasses = [...new Set(JSON.parse(text).map(c => c.class).filter(c => c && c !== "org.quickshell"))].sort() } catch (e) {}
       }
     }
+  }
+  Process {
+    running: true
+    command: [Paths.cli, "hardware", "plan"]
+    stdout: StdioCollector { onStreamFinished: { try { page.hwGaming = JSON.parse(text).gaming } catch (e) {} } }
   }
   Process {
     id: gamesProc
@@ -239,20 +246,24 @@ ColumnLayout {
 
   SettingsGroup {
     title: "Steam"
-    footer: "game-performance switches to the Performance power mode while the game runs (CachyOS); mangohud shows the overlay."
-    InfoRow {
+    footer: "Tuned for your " + (page.hwGaming.rtx ? "RTX card" : "hardware") + " (Graphics & Hardware). game-performance switches to the Performance power mode while the game runs" +
+            (page.hwGaming.launch.indexOf("dlss-swapper") >= 0 ? "; dlss-swapper uses the newest DLSS" : "") +
+            (page.hwGaming.launch.indexOf("prime-run") >= 0 || page.hwGaming.launch.indexOf("DRI_PRIME") >= 0 ? "; the game runs on the dedicated GPU" : "") + "; mangohud shows the overlay."
+    ButtonRow {
       title: "Launch options for best performance"
-      help: "Paste into a game's Steam Properties → Launch Options. <b>game-performance</b> (CachyOS) switches to the Performance power mode while the game runs and back afterwards; <b>%command%</b> stands for the game itself."
-      value: "game-performance %command%"
-      mono: true
+      help: "Paste into a game's Steam Properties → Launch Options. <b>%command%</b> stands for the game itself; the words before it wrap the game. They're picked for this computer: game-performance (CachyOS power mode), dlss-swapper on RTX cards, prime-run on two-GPU laptops."
+      subtitle: page.hwGaming.launch
+      buttonText: "Copy"
+      buttonIcon: "󰆏"
+      onPressed: { Quickshell.execDetached(["wl-copy", page.hwGaming.launch]); buttonText = "Copied" }
     }
     ButtonRow {
       title: "With the MangoHud overlay"
       help: "MangoHud draws an overlay in the game with FPS, frame times, temperatures and load. Its look is set below."
-      subtitle: "game-performance mangohud %command%"
+      subtitle: page.hwGaming.launch.replace("%command%", "mangohud %command%")
       buttonText: "Copy"
       buttonIcon: "󰆏"
-      onPressed: { Quickshell.execDetached(["wl-copy", "game-performance mangohud %command%"]); buttonText = "Copied" }
+      onPressed: { Quickshell.execDetached(["wl-copy", page.hwGaming.launch.replace("%command%", "mangohud %command%")]); buttonText = "Copied" }
     }
   }
 

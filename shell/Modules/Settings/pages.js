@@ -10,7 +10,7 @@ var groups = [
   ["network", "bluetooth"],
   ["notifications", "sound"],
   ["appearance", "desktop", "bar", "displays", "apprules"],
-  ["lock", "power", "loginboot", "software"],
+  ["lock", "power", "hardware", "loginboot", "software"],
   ["keyboard", "shortcuts", "mouse"],
   ["apps", "webapps", "terminal", "gaming"],
   ["advanced", "about"]
@@ -178,6 +178,18 @@ var pages = {
       ["power.profile", "Power mode", "performance balanced saver"],
       ["power.powerButton", "Power button"],
       ["power.scheduler", "CPU scheduler", "sched-ext scx lavd bore"]
+    ]
+  },
+  hardware: {
+    title: "Graphics & Hardware", icon: "󰢮", chip: "green", source: "pages/HardwarePage.qml",
+    keywords: "gpu cpu nvidia amd intel radeon geforce graphics driver vaapi video decoding hardware acceleration shader cache prime hybrid laptop x3d dlss",
+    rows: [
+      ["hardware.cpu", "This computer", "processor graphics card memory"],
+      ["hardware.sessionEnv", "Graphics drivers for apps", "libva glx nvidia environment"],
+      ["hardware.browserVideo", "Video decoding on the GPU in browsers", "chromium brave chrome hardware acceleration vaapi youtube"],
+      ["hardware.shaderCache", "Bigger shader cache for games", "stutter"],
+      ["hardware.offloadApps", "Demanding apps on the dedicated GPU", "prime-run dri_prime hybrid"],
+      ["hardware.launch", "Steam launch options for this hardware", "dlss game-performance"]
     ]
   },
   loginboot: {

@@ -22,12 +22,10 @@ export XCURSOR_SIZE=24
 # Default terminal for xdg-terminal-exec / app2unit-term
 export TERMINAL=kitty
 
-# NVIDIA (RTX 40, open modules, NVIDIA drives the display)
-export LIBVA_DRIVER_NAME=nvidia
-export __GLX_VENDOR_LIBRARY_NAME=nvidia
-export NVD_BACKEND=direct
-# Bigger shader cache: fewer recompiles/stutters in games (CachyOS wiki)
-export __GL_SHADER_DISK_CACHE_SIZE=12000000000
+# Graphics drivers for this machine's GPU (NVIDIA / AMD / Intel, hybrid laptops) and
+# a bigger shader cache: generated from the hardware by System Settings >
+# Graphics & Hardware (lib/hardware.py, `hyprazur hardware apply`).
+[ -r "$HOME/.local/state/hyprazur/settings/hardware.env" ] && . "$HOME/.local/state/hyprazur/settings/hardware.env"
 
 # System Settings (cursor, terminal, extra variables). Keep this last.
 [ -r "$HOME/.local/state/hyprazur/settings/env" ] && . "$HOME/.local/state/hyprazur/settings/env"

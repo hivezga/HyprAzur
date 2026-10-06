@@ -58,11 +58,27 @@ Singleton {
       .map(x => x.e)
   }
 
+  // Hybrid laptops: apps that ask for the powerful GPU start on it (prime-run /
+  // DRI_PRIME=1), from System Settings > Graphics & Hardware (lib/hardware.py).
+  property var offload: ({ offloadCommand: [], offloadApps: [] })
+  FileView {
+    path: Paths.state + "/settings/hardware.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { root.offload = JSON.parse(text()) } catch (e) {} }
+  }
+
   function launch(entry) {
     const usage = Object.assign({}, root.usage)
     usage[entry.id] = (usage[entry.id] || 0) + 1
     root.usage = usage
     usageFile.setText(JSON.stringify(usage))
+    const wrap = root.offload.offloadCommand || []
+    if (wrap.length && (root.offload.offloadApps || []).indexOf(entry.id) >= 0 && entry.command.length) {
+      Quickshell.execDetached(["app2unit", "--"].concat(wrap, entry.command))
+      return
+    }
     const args = ["app2unit"]
     if (entry.runInTerminal) args.push("-T")
     args.push(entry.id + ".desktop")

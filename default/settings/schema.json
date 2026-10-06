@@ -127,6 +127,10 @@
     "nightlight.end": { "type": "string", "default": "07:00", "domains": ["nightlight"] },
     "nightlight.maxGamma": { "type": "int", "default": 150, "min": 100, "max": 200, "step": 5, "unit": "%", "domains": ["nightlight"], "help": "How bright Night Light may make the image. Above 100% compensates for the dimming a warm tint causes." },
 
+    "hardware.sessionEnv": { "type": "bool", "default": true, "domains": ["hardware"], "help": "Tells apps which graphics and video drivers to use, matching the GPU that drives your screens (NVIDIA, AMD or Intel). Takes effect at the next login." },
+    "hardware.shaderCache": { "type": "bool", "default": true, "domains": ["hardware"], "help": "Lets games keep up to 12 GB of compiled shaders instead of the driver's small default, so they don't recompile (and stutter) every launch. Takes effect at the next login." },
+    "hardware.browserVideo": { "type": "bool", "default": true, "domains": ["hardware"], "help": "Chromium-based browsers (and the web apps that run in them) decode video on the GPU. On NVIDIA this needs a switch Chromium leaves off; AMD and Intel decode on the GPU by default. Restart the browser after changing it." },
+    "hardware.offloadApps": { "type": "bool", "default": true, "domains": ["hardware", "shell"], "help": "On laptops with two GPUs: apps that ask for the powerful GPU (games, Blender, Steam…) start on it; everything else stays on the power-saving one." },
     "power.powerButton": { "type": "enum", "default": "menu", "options": ["menu", "lock", "suspend", "poweroff", "ignore"], "domains": ["hyprland"], "help": "What the physical power button on the computer does." },
 
     "displays.managed": { "type": "bool", "default": false, "domains": ["displays"], "risk": true },

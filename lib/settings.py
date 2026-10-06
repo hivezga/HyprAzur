@@ -955,6 +955,18 @@ class Applier:
                 time.sleep(0.15)
             self.note("eq")
 
+    def d_hardware(self):
+        """Session variables and browser flags for this machine's GPU (lib/hardware.py)."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import hardware
+        result = hardware.apply()
+        if result.get("relogin"):
+            self.result["relogin"] = True
+        restart = result.get("restartBrowser") or []
+        if restart:
+            self.result["warnings"].append("Restart " + ", ".join(restart) + " to apply its new graphics settings.")
+        self.note("hardware")
+
     def d_displays(self):
         self.write_lua("late.lua", gen_late(self.flat, self.schema))
         ensure_late_hook()
@@ -976,7 +988,7 @@ class Applier:
 
 
 DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
-                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq"]
+                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq", "hardware"]
 
 
 def ensure_late_hook() -> None:

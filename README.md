@@ -52,6 +52,7 @@ hyprazur power lock|suspend|logout|reboot|poweroff
 hyprazur update                         hyprazur pkg search|install|remove ...
 hyprazur term [-- cmd]                  hyprazur keys [--json]
 hyprazur webapp list|add|remove|open    (websites as apps: Settings > Web Apps)
+hyprazur hardware detect|plan|apply      (settings that suit this CPU/GPU)
 ```
 
 ## System Settings
@@ -64,6 +65,9 @@ balance, card profiles, volume boost, equalizer), keyboard, mouse, shortcuts, lo
 power (what each mode really does, every CPU scheduler explained), default apps, terminal and shell,
 gaming (your Steam/Lutris/Battle.net library with per-game low latency and workspace), software and
 updates, login and boot (password-attempt rules), and every Hyprland option under Advanced.
+Graphics & Hardware detects your CPU and GPUs and applies what suits them: the right video/GL
+drivers for NVIDIA, AMD or Intel (and hybrid laptops), GPU video decoding in Chromium browsers
+and web apps, a bigger shader cache, dedicated-GPU offload on laptops, and game launch options.
 Hover the ⓘ next to a setting to see what it does.
 
 - Your changes are saved in `~/.config/hyprazur/settings.json` (only what you changed; reset any row
