@@ -9,3 +9,4 @@ singleton Apps 1.0 Apps.qml
 singleton ShellState 1.0 ShellState.qml
 singleton Cli 1.0 Cli.qml
 singleton Settings 1.0 Settings.qml
+singleton Caffeine 1.0 Caffeine.qml

@@ -67,6 +67,7 @@
     "bar.widgets.media": { "type": "bool", "default": true, "domains": ["shell"] },
     "bar.widgets.tray": { "type": "bool", "default": true, "domains": ["shell"] },
     "bar.widgets.stats": { "type": "bool", "default": true, "domains": ["shell"] },
+    "bar.widgets.caffeine": { "type": "bool", "default": true, "domains": ["shell"] },
 
     "notifications.timeout": { "type": "int", "default": 6000, "min": 2000, "max": 30000, "step": 500, "unit": "ms", "domains": ["shell"] },
     "notifications.maxPopups": { "type": "int", "default": 4, "min": 1, "max": 8, "domains": ["shell"] },

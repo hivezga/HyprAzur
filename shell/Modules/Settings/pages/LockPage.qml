@@ -13,7 +13,6 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property bool paused: false
   property var faillock: ({})
 
   function duration(seconds) {
@@ -27,14 +26,6 @@ ColumnLayout {
     const cur = Settings.get(key)
     if (cur && !opts.some(o => o.value === cur)) opts.push({ value: cur, label: duration(cur) })
     return opts.sort((a, b) => a.value - b.value)
-  }
-  function refreshPaused() { pausedProc.running = true }
-  Component.onCompleted: refreshPaused()
-
-  Process {
-    id: pausedProc
-    command: ["systemctl", "--user", "is-active", "--quiet", "hyprazur-idle-inhibit.service"]
-    onExited: code => page.paused = code === 0
   }
   Process {
     running: true
@@ -50,7 +41,6 @@ ColumnLayout {
       }
     }
   }
-  Timer { id: pausedTimer; interval: 600; onTriggered: page.refreshPaused() }
 
   SettingsGroup {
     title: "When the computer is idle"
@@ -73,10 +63,10 @@ ColumnLayout {
     SwitchRow { key: "idle.lockBeforeSleep"; title: "Lock before sleeping" }
     SwitchRow {
       anchor: "idle.pause"
-      title: "Pause idle locking"
-      subtitle: "Keep the screen awake until you turn this off (SUPER + CTRL + I)"
-      checked: page.paused
-      onToggled: { Cli.hyprazur(["toggle", "idle"]); pausedTimer.restart() }
+      title: "Caffeine: keep the screen awake"
+      subtitle: "No idle lock or screen-off until you turn this off (SUPER + CTRL + I, or the cup in the bar)"
+      checked: Caffeine.active
+      onToggled: Caffeine.toggle()
     }
   }
 

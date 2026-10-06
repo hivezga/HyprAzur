@@ -101,6 +101,7 @@ var pages = {
       ["bar.workspaceStyle", "Workspace indicator", "dots numbers"],
       ["bar.widgets.media", "Now playing", "music media player"],
       ["bar.widgets.tray", "System tray", "tray icons"],
+      ["bar.widgets.caffeine", "Caffeine button", "keep awake coffee idle inhibit"],
       ["bar.widgets.stats", "System stats", "cpu gpu memory temperature"],
       ["bar.widgets.windowTitle", "Window title"]
     ]
@@ -133,7 +134,7 @@ var pages = {
       ["idle.lockAfter", "Lock the screen after", "timeout"],
       ["idle.screenOffAfter", "Turn screens off after", "dpms blank"],
       ["idle.suspendAfter", "Sleep after", "suspend"],
-      ["idle.pause", "Pause idle locking", "caffeine inhibit awake"],
+      ["idle.pause", "Caffeine", "keep awake pause idle locking inhibit coffee"],
       ["lock.clockFormat", "Lock screen clock", "24-hour time"],
       ["lock.background", "Lock screen background", "blur wallpaper"],
       ["lock.monitor", "Lock screen display"],

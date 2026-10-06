@@ -75,6 +75,7 @@ Variants {
 
         Loader { active: Config.bar.widgets.tray; visible: active && !!item && item.visible; sourceComponent: Tray { barWindow: bar } }
         Loader { active: Config.bar.widgets.stats; visible: active; sourceComponent: SystemStats {} }
+        Loader { active: Config.bar.widgets.caffeine; visible: active; sourceComponent: CaffeineButton {} }
         StatusIcons {}
         NotificationBell {}
         PowerButton {}

@@ -95,6 +95,7 @@ ColumnLayout {
     SwitchRow { key: "bar.widgets.windowTitle"; title: "Window title" }
     SwitchRow { key: "bar.widgets.media"; title: "Now playing" }
     SwitchRow { key: "bar.widgets.tray"; title: "System tray" }
+    SwitchRow { key: "bar.widgets.caffeine"; title: "Caffeine"; subtitle: "A cup that keeps the screen awake while it's full" }
     SwitchRow { key: "bar.widgets.stats"; title: "System stats"; subtitle: "CPU, memory and GPU load and temperatures" }
   }
 }
