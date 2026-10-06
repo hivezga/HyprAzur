@@ -249,9 +249,11 @@ Item {
       }
       onReleased: {
         if (!editor.dragId) return
+        // Clear the drag first: moving the module rebuilds the lists and destroys this chip.
+        const id = editor.dragId
         const t = editor.target(editor.dragPos)
-        if (t) editor.move(editor.dragId, t.zone, t.index)
         editor.dragId = ""
+        if (t) editor.move(id, t.zone, t.index)
       }
       onCanceled: editor.dragId = ""
     }

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Components
@@ -16,7 +15,8 @@ GridLayout {
   property var bar: null
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property var hiddenKeys: (Config.bar.tray || {}).hidden || []
-  readonly property var items: SystemTray.items.values
+  // Alphabetical, so icons don't swap places whenever apps (re)register.
+  readonly property var items: SystemTray.items.values.slice().sort((a, b) => keyOf(a).toLowerCase().localeCompare(keyOf(b).toLowerCase()))
   readonly property var shownItems: items.filter(i => !isHidden(i))
   readonly property var overflowItems: items.filter(i => isHidden(i))
   readonly property bool shown: items.length > 0
@@ -63,18 +63,14 @@ GridLayout {
     onClicked: overflow.visible = !overflow.visible
     BarTooltip { bar: root.bar; active: !overflow.visible; title: root.overflowItems.length + " hidden icons" }
 
-    BarPopup {
+    BarMenu {
       id: overflow
       bar: root.bar
       target: more
+      visible: false
       implicitWidth: box.width
       implicitHeight: box.height
-
-      HyprlandFocusGrab {
-        active: overflow.visible
-        windows: [overflow]
-        onCleared: overflow.visible = false
-      }
+      onDismissed: visible = false
 
       Rectangle {
         id: box

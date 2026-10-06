@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import qs.Commons
@@ -10,7 +9,7 @@ import ".."
 
 // A tray app's menu, drawn by the shell in the theme's colors. Submenus open in
 // place (with a Back row); the last entry hides or shows the icon in the bar.
-BarPopup {
+BarMenu {
   id: popup
 
   property SystemTrayItem item: null
@@ -28,13 +27,13 @@ BarPopup {
   implicitHeight: box.height
 
   // Only while open: binding a menu makes the app send its whole layout.
-  QsMenuOpener { id: opener; menu: popup.visible ? popup.current : null }
+  // The top menu stays bound while a submenu is shown — releasing it would
+  // also drop the submenu's entries.
+  QsMenuOpener { id: rootOpener; menu: popup.visible && popup.item && popup.item.hasMenu ? popup.item.menu : null }
+  QsMenuOpener { id: subOpener; menu: popup.visible && popup.stack.length ? popup.stack[popup.stack.length - 1] : null }
+  readonly property var opener: stack.length ? subOpener : rootOpener
 
-  HyprlandFocusGrab {
-    active: popup.visible
-    windows: [popup]
-    onCleared: popup.close()
-  }
+  onDismissed: close()
 
   Rectangle {
     id: box
@@ -65,7 +64,7 @@ BarPopup {
       Rectangle { visible: popup.stack.length > 0; Layout.fillWidth: true; Layout.margins: 4; implicitHeight: 1; color: Theme.border }
 
       Repeater {
-        model: opener.children ? opener.children.values : []
+        model: popup.opener.children ? popup.opener.children.values : []
         Item {
           id: entryItem
           required property var modelData
@@ -95,7 +94,7 @@ BarPopup {
         }
       }
 
-      Rectangle { visible: popup.current !== null; Layout.fillWidth: true; Layout.margins: 4; implicitHeight: 1; color: Theme.border }
+      Rectangle { visible: popup.stack.length === 0 && !!rootOpener.children && rootOpener.children.values.length > 0; Layout.fillWidth: true; Layout.margins: 4; implicitHeight: 1; color: Theme.border }
       MenuRow {
         visible: popup.stack.length === 0
         glyph: popup.hidden ? "󰈈" : "󰈉"
