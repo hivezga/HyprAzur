@@ -131,6 +131,7 @@ Scope {
       list = [
         { title: "System Settings", subtitle: "Appearance, displays, keyboard, shortcuts and more  ·  SUPER + I", icon: "󰒓", run: () => ShellState.openSettings("") },
         { title: "Apps", subtitle: "Search and launch applications", icon: "󰀻", to: "apps" },
+        { title: "Web apps", subtitle: "WhatsApp, YouTube, Gmail… as their own apps", icon: "󰖟", run: () => ShellState.openSettings("webapps") },
         { title: "Themes", subtitle: currentTheme ? "Current: " + pretty(currentTheme) : "Change the color theme", icon: "󰏘", to: "theme" },
         { title: "Wallpapers", subtitle: "Pick a background for this theme", icon: "󰸉", to: "wallpaper" },
         { title: "Clipboard history", subtitle: "Paste something you copied earlier", icon: "󰅌", to: "clipboard" },

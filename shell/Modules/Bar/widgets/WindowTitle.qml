@@ -19,7 +19,9 @@ Item {
   readonly property var window: Hyprland.activeToplevel
   readonly property bool shown: window !== null && window.monitor !== null && window.monitor.name === monitorName && (window.title || "") !== ""
   readonly property string appClass: shown && window.lastIpcObject ? (window.lastIpcObject.class || "") : ""
-  readonly property string iconSource: appClass ? Quickshell.iconPath(DesktopEntries.heuristicLookup(appClass)?.icon ?? appClass.toLowerCase(), true) : ""
+  // Re-evaluated when apps are added or removed (a new web app's icon shows right away).
+  readonly property string iconSource: appClass && DesktopEntries.applications.values.length >= 0
+    ? Quickshell.iconPath(DesktopEntries.heuristicLookup(appClass)?.icon ?? appClass.toLowerCase(), true) : ""
 
   implicitWidth: vertical ? 28 : (shown ? row.implicitWidth + 8 : 0)
   implicitHeight: 28

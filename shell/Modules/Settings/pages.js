@@ -12,7 +12,7 @@ var groups = [
   ["appearance", "desktop", "bar", "displays", "apprules"],
   ["lock", "power", "loginboot", "software"],
   ["keyboard", "shortcuts", "mouse"],
-  ["apps", "terminal", "gaming"],
+  ["apps", "webapps", "terminal", "gaming"],
   ["advanced", "about"]
 ]
 
@@ -236,6 +236,15 @@ var pages = {
       ["apps.text", "Text files"], ["apps.image", "Pictures", "image viewer"], ["apps.video", "Videos", "player mpv"],
       ["apps.pdf", "PDF documents"], ["apps.mail", "Email links", "mailto"],
       ["apps.terminal", "Terminal", "kitty foot alacritty"], ["apps.editor", "Editor", "code nvim zed"]
+    ]
+  },
+  webapps: {
+    title: "Web Apps", icon: "󰖟", chip: "blue", source: "pages/WebAppsPage.qml",
+    keywords: "webapp web app website pwa whatsapp youtube gmail discord spotify chromium brave chrome app mode",
+    rows: [
+      ["webapps.popular", "Popular web apps", "whatsapp youtube gmail discord spotify netflix telegram chatgpt"],
+      ["webapps.add", "Add a website as an app", "custom url"],
+      ["webapps.list", "Your web apps", "remove open"]
     ]
   },
   terminal: {

@@ -51,6 +51,7 @@ hyprazur toggle idle|nightlight|gaps    hyprazur capture region|screen|window|re
 hyprazur power lock|suspend|logout|reboot|poweroff
 hyprazur update                         hyprazur pkg search|install|remove ...
 hyprazur term [-- cmd]                  hyprazur keys [--json]
+hyprazur webapp list|add|remove|open    (websites as apps: Settings > Web Apps)
 ```
 
 ## System Settings

@@ -672,6 +672,7 @@ hyprazur — HyprAzur control
   power lock|suspend|logout|reboot|poweroff
   toggle idle|nightlight|gaps
   capture region|screen|window|record|color|ocr
+  webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] | remove <id> | open <id>
   brightness +N | -N | N               external monitor brightness (DDC/CI)
   keys [--json]                        list keybindings
   update                               update system + AUR + run migrations
@@ -701,6 +702,16 @@ case $cmd in
       from-image) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "${1:?usage: hyprazur theme from-image <picture> [dark|light]}" "${2:-dark}" ;;
       add-wallpaper) shift; theme_add_wallpaper "$@" ;;
       *) die "usage: hyprazur theme list|current|set <name>|refresh|colors [name]|save <name> <json> [--from <theme>] [--apply]|delete <name>|from-image <picture> [dark|light]|add-wallpaper <name> <picture>..." ;;
+    esac
+    ;;
+  webapp)
+    # hyprazur webapp list | add <name> <url> [--icon …] [--separate-profile] | remove <id> | browser | open <id>
+    case ${1:-list} in
+      open)
+        webapp_file="$HOME/.local/share/applications/hyprazur-webapp-${2:?usage: hyprazur webapp open <id>}.desktop"
+        [[ -f $webapp_file ]] || die "no web app called ${2}"
+        app2unit "$(basename "$webapp_file")" ;;
+      *) python3 "$HYPRAZUR_PATH/lib/webapps.py" "$@" ;;
     esac
     ;;
   bg)
