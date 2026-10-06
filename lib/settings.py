@@ -22,6 +22,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py software | updates | pkg-search <words> | pkg-info <names>   Software page data
   settings.py about                     versions and hardware (About page)
   settings.py games                     installed games: Steam, Lutris, added folders (Gaming page)
+  settings.py account | account-name <name> | account-picture <file|--initials|--remove>   Your Account page
   settings.py import-legacy             merge an old shell.json into settings.json
 
 Prints a JSON result: {ok, changed, domains, reloads, warnings, errors, relogin, restartShell}.
@@ -556,6 +557,9 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
     mon = eff["lock.monitor"]
     font = eff["appearance.fonts.mono"]
     bg = "screenshot" if eff["lock.background"] == "screenshot" else str(STATE / "current/background")
+    avatar = eff["lock.avatar"] and FACE.is_file()
+    # Vertical positions: clock, date, picture, password field, lockout notice (room for the picture if shown).
+    y = {"clock": 200, "date": 105, "field": -100, "lockout": -170} if avatar else {"clock": 160, "date": 60, "field": -40, "lockout": -110}
     blocks = [
         f"# {HEADER}",
         "# Sourced by default/hypr-tools/hyprlock.conf (System Settings > Lock Screen).",
@@ -563,21 +567,24 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
         f"    blur_size = {eff['lock.blurSize']}", f"    brightness = {eff['lock.brightness']}", "    vibrancy = 0.2", "}",
         "", "label {", f"    monitor = {mon}", f'    text = cmd[update:1000] date +"{eff["lock.clockFormat"]}"',
         "    color = $foreground", "    font_size = 110", f"    font_family = {font} ExtraBold",
-        "    position = 0, 160", "    halign = center", "    valign = center", "}",
+        f"    position = 0, {y['clock']}", "    halign = center", "    valign = center", "}",
     ]
+    if avatar:
+        blocks += ["", "image {", f"    monitor = {mon}", f"    path = {FACE}", "    size = 96", "    rounding = -1",
+                   "    border_size = 2", "    border_color = $accent", "    position = 0, 10", "    halign = center", "    valign = center", "}"]
     if eff["lock.dateFormat"]:
         blocks += ["", "label {", f"    monitor = {mon}", f'    text = cmd[update:60000] date +"{eff["lock.dateFormat"]}"',
                    "    color = $light_foreground", "    font_size = 20", f"    font_family = {font}",
-                   "    position = 0, 60", "    halign = center", "    valign = center", "}"]
+                   f"    position = 0, {y['date']}", "    halign = center", "    valign = center", "}"]
     blocks += [
         "", "# Explains a pam_faillock lockout with a countdown, so it never looks like a wrong password.",
         "label {", f"    monitor = {mon}", "    text = cmd[update:1000] hyprazur lockout-status", "    color = $red",
-        "    font_size = 14", f"    font_family = {font}", "    position = 0, -110", "    halign = center", "    valign = center", "}",
+        "    font_size = 14", f"    font_family = {font}", f"    position = 0, {y['lockout']}", "    halign = center", "    valign = center", "}",
         "", "input-field {", f"    monitor = {mon}", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
         "    dots_size = 0.22", "    dots_spacing = 0.4", "    outer_color = $accent", "    inner_color = $background_alpha",
         "    font_color = $foreground", "    check_color = $yellow", "    fail_color = $red", "    fade_on_empty = false",
         "    placeholder_text = <i>Password…</i>", "    fail_text = <i>$FAIL</i>", "    fail_timeout = 6000",
-        "    position = 0, -40", "    halign = center", "    valign = center", "}",
+        f"    position = 0, {y['field']}", "    halign = center", "    valign = center", "}",
     ]
     return "\n".join(blocks) + "\n"
 
@@ -1678,6 +1685,102 @@ def games() -> dict:
     return {"games": unique, "sources": sources}
 
 
+# ----------------------------------------------------------------- account --
+
+FACE = HOME / ".face"
+
+
+def accounts_path() -> str:
+    return f"/org/freedesktop/Accounts/User{os.getuid()}"
+
+
+def accounts_get(prop: str) -> str:
+    proc = run(["busctl", "--system", "-j", "get-property", "org.freedesktop.Accounts", accounts_path(),
+                "org.freedesktop.Accounts.User", prop], timeout=5)
+    try:
+        return json.loads(proc.stdout)["data"] if proc and proc.returncode == 0 else ""
+    except (json.JSONDecodeError, KeyError):
+        return ""
+
+
+def accounts_call(method: str, value: str) -> bool:
+    """AccountsService lets you change your own name and picture without a password (polkit: change-own-user-data)."""
+    proc = run(["busctl", "--system", "call", "org.freedesktop.Accounts", accounts_path(),
+                "org.freedesktop.Accounts.User", method, "s", value], timeout=10)
+    return bool(proc and proc.returncode == 0)
+
+
+def account() -> dict:
+    import grp
+    import pwd
+    me = pwd.getpwuid(os.getuid())
+    groups = sorted({grp.getgrgid(g).gr_name for g in os.getgrouplist(me.pw_name, me.pw_gid)})
+    icon = accounts_get("IconFile")
+    real = accounts_get("RealName") or me.pw_gecos.split(",")[0]
+    autologin = ""
+    for conf in sorted(Path("/etc/sddm.conf.d").glob("*.conf")) + [Path("/etc/sddm.conf")]:
+        try:
+            m = re.search(r"^\s*User\s*=\s*(\S+)", conf.read_text(errors="replace"), re.M)
+        except OSError:
+            continue
+        if m:
+            autologin = m.group(1)
+    return {"user": me.pw_name, "uid": me.pw_uid, "realName": real, "home": me.pw_dir, "shell": me.pw_shell,
+            "picture": str(FACE) if FACE.is_file() else (icon if icon and Path(icon).is_file() else ""),
+            "admin": "wheel" in groups, "groups": groups, "passwordlessLogin": "nopasswdlogin" in groups,
+            "autologin": autologin == me.pw_name}
+
+
+def set_account_name(name: str) -> dict:
+    name = name.strip()
+    if not name or len(name) > 80 or any(c in name for c in ":\n,"):
+        return {"ok": False, "errors": ["A name can't be empty or contain : or ,"]}
+    return {"ok": accounts_call("SetRealName", name), "errors": []}
+
+
+def set_account_picture(source: str) -> dict:
+    """Crop a picture (or draw initials) into a round 512 px ~/.face and register it with AccountsService."""
+    if source == "--remove":
+        FACE.unlink(missing_ok=True)
+        (HOME / ".face.icon").unlink(missing_ok=True)
+        accounts_call("SetIconFile", "")
+    else:
+        if not shutil.which("magick"):
+            return {"ok": False, "errors": ["ImageMagick (magick) is needed to crop the picture"]}
+        mask = ["(", "-size", "512x512", "xc:black", "-fill", "white", "-draw", "circle 256,256 256,0", ")",
+                "-alpha", "off", "-compose", "CopyOpacity", "-composite"]
+        if source == "--initials":
+            me = account()
+            words = (me["realName"] or me["user"]).split()
+            letters = ("".join(w[0] for w in words[:2]) or me["user"][:1]).upper()
+            try:
+                colors = json.loads((STATE / "current/theme/colors.json").read_text())
+            except (OSError, json.JSONDecodeError):
+                colors = {}
+            bg, fg = colors.get("accent", "#7fbbb3"), colors.get("darker_background", "#181d20")
+            font = first_line(["fc-match", "-f", "%{file}", "sans:bold"])
+            cmd = ["magick", "-size", "512x512", f"xc:{bg}", "-fill", fg, "-gravity", "center", "-pointsize", "220"] + \
+                  (["-font", font] if font else []) + ["-annotate", "+0+0", letters] + mask + [f"PNG:{FACE}"]
+        else:
+            src = Path(os.path.expanduser(source))
+            if not src.is_file():
+                return {"ok": False, "errors": [f"no such picture: {source}"]}
+            cmd = ["magick", str(src) + "[0]", "-auto-orient", "-resize", "512x512^", "-gravity", "center",
+                   "-extent", "512x512"] + mask + [f"PNG:{FACE}"]
+        proc = run(cmd, timeout=30)
+        if not proc or proc.returncode != 0:
+            return {"ok": False, "errors": ["couldn't read that picture" + (": " + proc.stderr.strip()[-200:] if proc else "")]}
+        icon = HOME / ".face.icon"
+        if not icon.exists():
+            icon.symlink_to(FACE.name)
+        accounts_call("SetIconFile", str(FACE))
+    # The lock screen shows the picture.
+    schema = load_schema()
+    with locked():
+        apply_domains(flatten(load_user(), schema), schema, ["lock"])
+    return {"ok": True, "errors": [], "picture": str(FACE) if FACE.is_file() else ""}
+
+
 # -------------------------------------------------------------------- main --
 
 def main(argv: list[str]) -> int:
@@ -1741,6 +1844,12 @@ def main(argv: list[str]) -> int:
             print(json.dumps(package_info(args)))
         elif cmd == "pkg-search":
             print(json.dumps(pkg_search(args)))
+        elif cmd == "account":
+            print(json.dumps(account()))
+        elif cmd == "account-name" and args:
+            print(json.dumps(set_account_name(" ".join(args))))
+        elif cmd == "account-picture" and args:
+            print(json.dumps(set_account_picture(args[0])))
         elif cmd == "games":
             print(json.dumps(games()))
         elif cmd == "about":

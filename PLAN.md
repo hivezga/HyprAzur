@@ -220,6 +220,7 @@ Kept outside the shell (proven tools):
 | 7 Gaming | ✅ tearing for competitive titles, direct scanout, MangoHud theme · ⏳ packages via `system/apply.sh` (asks) | |
 
 | 8 System Settings | ✅ P1–P5: engine (`lib/settings.py`, schema, rollback on Hyprland errors), floating window with search, 22 pages, shortcut editor, display confirm/revert, login/boot theming via `apply.sh --theme` · ⏳ display import and the key recorder need a hands-on test | `python3 -m unittest discover -s lib/tests`, offscreen renders of every page, live `hyprctl getoption`/`configerrors` checks |
+| 9 Tune-up (P6–P9) | ✅ help tooltips everywhere, honest Power page (boost/EPP readout, scheduler guide, lavd --autopower), package lists, faillock editor · ✅ Bar 2.0 (any edge, module layout editor, working themed tray, weather/privacy/recording/updates/keyboard modules) · ✅ App Rules, game library, Sound 2.0 (rename/hide/balance/profiles/cards off/boost/EQ) · ✅ Your Account (picture, name, password; lock + login screen) · ⏳ SDDM avatar and faillock rules need `apply.sh` | offscreen renders of every new page, live bar on all four edges, live EQ/WirePlumber round-trips, `hyprctl configerrors` |
 
 Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
 Plymouth splash at boot, Limine menu at boot, suspend/resume, scx_lavd vs BORE in a real game.

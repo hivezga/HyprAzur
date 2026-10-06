@@ -17,6 +17,15 @@ var groups = [
 ]
 
 var pages = {
+  account: {
+    title: "Your Account", icon: "󰀄", chip: "accent", source: "pages/AccountPage.qml",
+    keywords: "user profile account picture avatar photo name password login me",
+    rows: [
+      ["account.name", "Your name", "full name real name"],
+      ["account.password", "Change your password", "passwd"],
+      ["lock.avatar", "Picture on the lock screen", "avatar"]
+    ]
+  },
   network: {
     title: "Wi-Fi & Network", icon: "󰖩", chip: "blue", source: "pages/NetworkPage.qml",
     keywords: "wifi wireless internet ethernet wired lan connection password vpn",

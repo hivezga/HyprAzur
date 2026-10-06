@@ -116,6 +116,7 @@
     "lock.clockFormat": { "type": "enum", "default": "%H:%M", "options": ["%H:%M", "%-I:%M", "%-I:%M %p", "%H:%M:%S"], "domains": ["lock"] },
     "lock.dateFormat": { "type": "enum", "default": "%A, %d %B", "options": ["%A, %d %B", "%A, %B %-d", "%a %d %b %Y", "%Y-%m-%d", ""], "domains": ["lock"] },
     "lock.background": { "type": "enum", "default": "screenshot", "options": ["screenshot", "wallpaper"], "domains": ["lock"], "help": "<b>Screenshot</b>: a blurred picture of your desktop. <b>Wallpaper</b>: your wallpaper, blurred." },
+    "lock.avatar": { "type": "bool", "default": true, "domains": ["lock"], "help": "Shows your account picture above the password field (set it under Your Account)." },
     "lock.blurPasses": { "type": "int", "default": 4, "min": 0, "max": 6, "domains": ["lock"], "help": "How strong the lock screen blur is (0 = sharp)." },
     "lock.blurSize": { "type": "int", "default": 7, "min": 1, "max": 15, "domains": ["lock"], "help": "Blur radius on the lock screen." },
     "lock.brightness": { "type": "float", "default": 0.6, "min": 0.2, "max": 1.0, "step": 0.05, "domains": ["lock"], "help": "How dark the lock screen background is, so the clock stays readable." },

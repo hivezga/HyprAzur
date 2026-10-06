@@ -13,6 +13,15 @@ Rectangle {
   readonly property color accent: config.accent || "#7fbbb3"
   readonly property color errorColor: config.error || "#e67e80"
   readonly property color surface: config.surface || "#cc21272c"
+  property string userIcon: ""
+  property string userRealName: ""
+  // userModel has no lookup by name: walk it once for the last user's picture and name.
+  Repeater {
+    model: userModel
+    Item {
+      Component.onCompleted: if (model.name === userModel.lastUser) { root.userIcon = model.icon || ""; root.userRealName = model.realName || "" }
+    }
+  }
   readonly property string font: config.font || "JetBrainsMono Nerd Font"
 
   property int sessionIndex: sessionModel.lastIndex
@@ -120,17 +129,21 @@ Rectangle {
       width: parent.width - 64
       spacing: 16
 
+      // The last user's picture (AccountsService / ~/.face.icon; HyprAzur saves it
+      // already cut into a circle), else the HyprAzur logo.
       Image {
         anchors.horizontalCenter: parent.horizontalCenter
-        source: "logo.png"
+        source: root.userIcon !== "" ? "file://" + root.userIcon : "logo.png"
         height: 96
+        width: 96
         fillMode: Image.PreserveAspectFit
         smooth: true
+        onStatusChanged: if (status === Image.Error && root.userIcon !== "") root.userIcon = ""
       }
 
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        text: userModel.lastUser || "user"
+        text: root.userRealName || userModel.lastUser || "user"
         color: root.fg
         font.family: root.font
         font.pixelSize: 18

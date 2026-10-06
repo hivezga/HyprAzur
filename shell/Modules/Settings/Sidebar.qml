@@ -7,7 +7,7 @@ import qs.Components
 import qs.Services
 import "pages.js" as Pages
 
-// Search field, a "current look" card, and the page list (or search results).
+// Search field, your account and "current look" cards, and the page list (or search results).
 Rectangle {
   id: root
 
@@ -109,6 +109,42 @@ Rectangle {
         color: Theme.foregroundDim
         MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: searchInput.text = "" }
       }
+    }
+
+    // You: picture and name, opens Your Account.
+    Rectangle {
+      visible: !root.searching
+      Layout.fillWidth: true
+      Layout.preferredHeight: 62
+      radius: Theme.radius
+      color: root.current === "account" ? Theme.alpha(Theme.accent, 0.22) : accountMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+      RowLayout {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 10
+        Avatar { size: 46 }
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: 0
+          Text {
+            Layout.fillWidth: true
+            text: Account.name
+            color: Theme.foreground
+            elide: Text.ElideRight
+            font.family: Theme.fontFamilyUi
+            font.pixelSize: Theme.fontMd
+            font.weight: Font.DemiBold
+          }
+          Text {
+            text: "Your account"
+            color: Theme.foregroundDim
+            font.family: Theme.fontFamilyUi
+            font.pixelSize: Theme.fontXs + 1
+          }
+        }
+      }
+      MouseArea { id: accountMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.selected("account", "") }
     }
 
     // The current look: wallpaper + theme, opens Appearance.

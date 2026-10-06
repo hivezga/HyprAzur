@@ -53,9 +53,14 @@ hyprazur term [-- cmd]                  hyprazur keys [--json]
 ## System Settings
 
 **`SUPER + I`** (or the first entry in the HyprAzur menu, or `hyprazur settings [page]`) opens
-System Settings: appearance and themes, desktop and windows, the bar, displays and night light,
-keyboard, mouse, shortcuts, lock screen and idle, power, default apps, terminal and shell, gaming,
-software and updates, login and boot, and every Hyprland option under Advanced.
+System Settings: your account (picture, name, password), appearance and themes, desktop and windows,
+the bar (any screen edge, drag-and-drop modules: weather, privacy, tray, media, updates, recording…),
+displays and night light, app rules (always open an app on a workspace), sound (device names, hiding,
+balance, card profiles, volume boost, equalizer), keyboard, mouse, shortcuts, lock screen and idle,
+power (what each mode really does, every CPU scheduler explained), default apps, terminal and shell,
+gaming (your Steam/Lutris/Battle.net library with per-game low latency and workspace), software and
+updates, login and boot (password-attempt rules), and every Hyprland option under Advanced.
+Hover the ⓘ next to a setting to see what it does.
 
 - Your changes are saved in `~/.config/hyprazur/settings.json` (only what you changed; reset any row
   with its ↺ button). `lib/settings.py` turns them into files under `~/.local/state/hyprazur/settings/`

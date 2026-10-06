@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import qs.Commons
 import qs.Components
+import qs.Services
 
 // What a locked screen shows: blurred wallpaper, clock, password field.
 // Shared by the real lock surfaces and the preview window.
@@ -55,11 +56,26 @@ Item {
       color: Theme.foregroundDim
     }
 
+    // Your picture and name (System Settings > Your Account).
+    Avatar {
+      visible: Config.get("lock.avatar") !== false
+      Layout.alignment: Qt.AlignHCenter
+      Layout.topMargin: 36
+      size: 88
+    }
+    StyledText {
+      visible: Config.get("lock.avatar") !== false
+      Layout.alignment: Qt.AlignHCenter
+      text: Account.name
+      font.pixelSize: Theme.fontLg
+      color: Theme.foreground
+    }
+
     Rectangle {
       id: field
       visible: root.showInput
       Layout.alignment: Qt.AlignHCenter
-      Layout.topMargin: 48
+      Layout.topMargin: Config.get("lock.avatar") !== false ? 16 : 48
       implicitWidth: 360
       implicitHeight: 54
       radius: height / 2
