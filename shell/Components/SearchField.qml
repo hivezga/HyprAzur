@@ -35,7 +35,7 @@ Rectangle {
     color: Theme.foreground
     selectionColor: Theme.selection
     selectedTextColor: Theme.foreground
-    font.family: Theme.fontFamily
+    font.family: Theme.fontFamilyUi
     font.pixelSize: Theme.fontLg
     clip: true
 

@@ -63,11 +63,21 @@ Singleton {
   readonly property int padLg: 18
 
   // ---- Motion -------------------------------------------------------------
-  readonly property int animFast: 120
-  readonly property int anim: 220
-  readonly property int animSlow: 380
-  readonly property int easing: Easing.OutCubic
-  readonly property int easingEmphasized: Easing.OutBack
+  // One calm motion language for the whole shell: things ease out quickly and
+  // settle softly (a little overshoot only where something "arrives").
+  // Desktop & Windows > Animations: off turns shell motion off too, and the
+  // speed setting stretches or shortens every duration.
+  readonly property bool reduceMotion: Config.get("desktop.animations.enabled") === false
+  readonly property real motionScale: reduceMotion ? 0 : Math.max(0.25, Number(Config.get("desktop.animations.speed") || 1))
+  readonly property int animFast: Math.round(140 * motionScale)
+  readonly property int anim: Math.round(260 * motionScale)
+  readonly property int animSlow: Math.round(420 * motionScale)
+  readonly property int animExit: Math.round(180 * motionScale)      // leaving is quicker than arriving
+  readonly property int stagger: Math.round(22 * motionScale)        // delay between list items appearing
+  readonly property int easing: Easing.OutCubic                      // everyday moves and fades
+  readonly property int easingEmphasized: Easing.OutBack             // arrivals; use with easing.overshoot: Theme.overshoot
+  readonly property real overshoot: 0.9                              // gentle (Qt's default is 1.7)
+  readonly property int easingExit: Easing.InCubic
 
   function alpha(c, a) {
     return Qt.rgba(c.r, c.g, c.b, a)

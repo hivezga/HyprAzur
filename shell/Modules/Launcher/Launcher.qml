@@ -269,7 +269,7 @@ Scope {
         scale: 0.96
         opacity: 0
         Component.onCompleted: { scale = 1; opacity = 1 }
-        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized } }
+        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
         ColumnLayout {

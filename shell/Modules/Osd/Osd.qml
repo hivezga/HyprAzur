@@ -73,7 +73,7 @@ Scope {
         scale: 0.9
         Component.onCompleted: { opacity = 1; scale = 1 }
         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized } }
+        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
 
         RowLayout {
           anchors.fill: parent

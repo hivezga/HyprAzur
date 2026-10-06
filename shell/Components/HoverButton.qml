@@ -15,6 +15,9 @@ Rectangle {
   radius: Theme.radius
   color: active ? activeColor : mouse.pressed ? Theme.surfacePressed : hovered ? Theme.surfaceHover : "transparent"
   Behavior on color { ColorAnimation { duration: Theme.animFast } }
+  // A small give when pressed, settling back on release.
+  scale: mouse.pressed ? 0.95 : 1
+  Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
 
   MouseArea {
     id: mouse

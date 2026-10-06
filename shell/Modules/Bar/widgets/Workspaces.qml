@@ -61,7 +61,7 @@ Rectangle {
           anchors.centerIn: parent
           text: pill.modelData.id
           color: pill.isActive || pill.urgent || pill.occupied ? Theme.onAccent : Theme.foreground
-          font.family: Theme.fontFamily
+          font.family: Theme.fontFamilyUi
           font.pixelSize: Theme.fontXs
           font.weight: Font.Bold
         }
