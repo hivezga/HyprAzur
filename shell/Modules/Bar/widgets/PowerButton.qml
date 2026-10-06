@@ -10,8 +10,8 @@ IconButton {
   property var bar: null
   icon: "󰐥"
   iconColor: Theme.red
-  active: ShellState.launcherOpen && ShellState.launcherMode === "power"
+  active: ShellState.sessionOpen
   implicitWidth: 30; implicitHeight: 28
-  onClicked: ShellState.toggleLauncher("power")
+  onClicked: ShellState.openSession()
   BarTooltip { bar: root.bar; title: "Power"; text: "Lock, sleep, log out, restart, shut down" }
 }

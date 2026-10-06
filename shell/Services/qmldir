@@ -17,3 +17,5 @@ singleton KeyboardLayout 1.0 KeyboardLayout.qml
 singleton Updates 1.0 Updates.qml
 singleton Recorder 1.0 Recorder.qml
 singleton Account 1.0 Account.qml
+singleton NightLight 1.0 NightLight.qml
+singleton Brightness 1.0 Brightness.qml

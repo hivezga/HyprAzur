@@ -13,6 +13,9 @@ Scope {
   id: root
 
   readonly property string name: ShellState.panel
+  // Sound, network, Bluetooth and power live in the control center as detail views.
+  readonly property var ccDetails: ({ control: "", audio: "audio", network: "network", bluetooth: "bluetooth", power: "power" })
+  readonly property bool isControl: name in ccDetails
   readonly property bool centered: name === "calendar" || name === "weather"
   readonly property string side: Config.bar.position || "top"
   readonly property bool sideBar: side === "left" || side === "right"
@@ -59,7 +62,7 @@ Scope {
 
       Card {
         id: card
-        width: root.name === "calendar" ? 340 : root.name === "weather" ? 420 : 400
+        width: root.name === "calendar" ? 340 : root.name === "weather" || root.isControl ? 420 : 400
         height: Math.min(content.implicitHeight + 2 * Theme.padLg, (window.screen ? window.screen.height : 1080) - 120)
         color: Theme.surfaceStrong
         focus: true
@@ -88,11 +91,7 @@ Scope {
           Loader {
             id: content
             width: parent.width
-            sourceComponent: ({
-              audio: audioPanel,
-              network: networkPanel,
-              bluetooth: bluetoothPanel,
-              power: powerPanel,
+            sourceComponent: root.isControl ? controlCenter : ({
               calendar: calendarPanel,
               weather: weatherPanel,
               notifications: notificationCenter
@@ -101,10 +100,18 @@ Scope {
         }
       }
 
-      Component { id: audioPanel; AudioPanel {} }
-      Component { id: networkPanel; NetworkPanel {} }
-      Component { id: bluetoothPanel; BluetoothPanel {} }
-      Component { id: powerPanel; PowerPanel {} }
+      Component {
+        id: controlCenter
+        ControlCenter {
+          id: ccItem
+          detail: root.ccDetails[root.name] || ""
+          // Opening another of its views while it's open switches the view.
+          Connections {
+            target: root
+            function onNameChanged() { if (root.isControl) ccItem.detail = root.ccDetails[root.name] || "" }
+          }
+        }
+      }
       Component { id: calendarPanel; CalendarPanel {} }
       Component { id: weatherPanel; WeatherPanel {} }
       Component { id: notificationCenter; NotificationCenter {} }

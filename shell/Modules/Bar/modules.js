@@ -16,6 +16,7 @@ var modules = {
   tray:          { label: "System tray", icon: "󰀻", file: "Tray.qml", auto: true, description: "Icons of background apps (Steam, Discord…): click, right-click menu, scroll" },
   stats:         { label: "System stats", icon: "󰻠", file: "SystemStats.qml", description: "CPU load and GPU temperature; click for btop" },
   caffeine:      { label: "Caffeine", icon: "󰛊", file: "CaffeineButton.qml", description: "Keeps the screen awake while the cup is full" },
+  controlCenter: { label: "Control center", icon: "󰒓", file: "ControlButton.qml", description: "Network, volume and Bluetooth at a glance; click for quick toggles, sliders and media" },
   audio:         { label: "Volume", icon: "󰕾", file: "AudioButton.qml", description: "Click for sound settings, scroll to change volume, right-click to mute" },
   network:       { label: "Network", icon: "󰖩", file: "NetworkButton.qml", description: "Connection status; click for Wi-Fi & network" },
   bluetooth:     { label: "Bluetooth", icon: "󰂯", file: "BluetoothButton.qml", auto: true, description: "Bluetooth status and devices" },
@@ -28,7 +29,7 @@ var zones = ["start", "center", "end"]
 var defaultLayout = {
   start: ["logo", "workspaces", "windowTitle"],
   center: ["media", "clock", "weather"],
-  end: ["privacy", "recording", "keyboard", "updates", "tray", "stats", "caffeine", "audio", "network", "bluetooth", "notifications", "power"]
+  end: ["privacy", "recording", "keyboard", "updates", "tray", "stats", "caffeine", "controlCenter", "notifications", "power"]
 }
 
 // The layout with unknown ids and duplicates dropped (a module appears at most once).

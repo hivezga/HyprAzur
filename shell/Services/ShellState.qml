@@ -15,7 +15,9 @@ Singleton {
   property string launcherMode: "apps"   // apps | menu | power | theme | wallpaper | emoji | clipboard
 
   // A single dropdown panel at a time (opened from the bar or a shortcut).
-  property string panel: ""              // audio | bluetooth | network | power | calendar | notifications
+  // control | audio | bluetooth | network | power (the last four open the control
+  // center at that detail) | calendar | weather | notifications
+  property string panel: ""
   property bool cheatsheetOpen: false
   property bool barVisible: true
 
@@ -28,6 +30,8 @@ Singleton {
   readonly property string focusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
 
   function openLauncher(mode) {
+    // The power picker is the full-screen session menu now.
+    if (mode === "power") { openSession(); return }
     closeAll()
     root.launcherMode = mode
     root.launcherOpen = true
@@ -56,6 +60,13 @@ Singleton {
     root.panel = next
   }
 
+  // The session menu (lock, sleep, log out, restart, shut down).
+  property bool sessionOpen: false
+  function openSession() {
+    closeAll()
+    root.sessionOpen = true
+  }
+
   function toggleCheatsheet() {
     const next = !root.cheatsheetOpen
     closeAll()
@@ -75,6 +86,7 @@ Singleton {
   }
 
   function closeAll() {
+    root.sessionOpen = false
     root.launcherOpen = false
     root.panel = ""
     root.cheatsheetOpen = false
@@ -84,7 +96,7 @@ Singleton {
     { name: "settings", description: "System Settings", run: () => root.openSettings("") },
     { name: "launcher", description: "App launcher", run: () => root.toggleLauncher("apps") },
     { name: "menu", description: "HyprAzur menu", run: () => root.toggleLauncher("menu") },
-    { name: "power", description: "Power menu", run: () => root.toggleLauncher("power") },
+    { name: "power", description: "Power menu", run: () => root.sessionOpen ? root.sessionOpen = false : root.openSession() },
     { name: "theme", description: "Theme picker", run: () => root.toggleLauncher("theme") },
     { name: "wallpaper", description: "Wallpaper picker", run: () => root.toggleLauncher("wallpaper") },
     { name: "emoji", description: "Emoji picker", run: () => root.toggleLauncher("emoji") },

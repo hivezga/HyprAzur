@@ -131,7 +131,7 @@ Scope {
         { title: "Keybindings", subtitle: "SUPER + K", icon: "󰌌", run: () => ShellState.toggleCheatsheet(), keepOpen: true },
         { title: "Update system", subtitle: "Packages, AUR and HyprAzur migrations", icon: "󰚰", run: () => Cli.term([Paths.cli, "update"], { hold: true }) },
         { title: "Edit Hyprland config", subtitle: "~/.config/hypr", icon: "󰒓", run: () => Cli.launch(["nautilus", "--new-window", Paths.home + "/.config/hypr"]) },
-        { title: "Power", subtitle: "Lock, suspend, log out, restart, shut down", icon: "󰐥", to: "power" }
+        { title: "Power", subtitle: "Lock, sleep, log out, restart, shut down", icon: "󰐥", run: () => ShellState.openSession() }
       ]
     } else if (mode === "capture") {
       list = [

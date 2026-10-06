@@ -8,6 +8,7 @@ Item {
   property real value: 0
   property color fill: Theme.accent
   signal moved(real value)
+  signal released()          // after a drag or a wheel step (for slow settings like DDC brightness)
 
   implicitHeight: 22
   implicitWidth: 200
@@ -50,6 +51,8 @@ Item {
     function update(x) { root.moved(Math.max(0, Math.min(1, x / width))) }
     onPressed: m => update(m.x)
     onPositionChanged: m => { if (pressed) update(m.x) }
-    onWheel: w => root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
+    onReleased: root.released()
+    onWheel: w => { root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05)))); wheelDone.restart() }
   }
+  Timer { id: wheelDone; interval: 400; onTriggered: root.released() }
 }

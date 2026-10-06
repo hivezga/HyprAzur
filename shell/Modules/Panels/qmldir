@@ -10,3 +10,6 @@ Panels 1.0 Panels.qml
 PowerPanel 1.0 PowerPanel.qml
 SettingsLink 1.0 SettingsLink.qml
 WeatherPanel 1.0 WeatherPanel.qml
+QuickTile 1.0 QuickTile.qml
+MediaCard 1.0 MediaCard.qml
+ControlCenter 1.0 ControlCenter.qml
