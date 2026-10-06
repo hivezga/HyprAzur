@@ -90,20 +90,22 @@ var pages = {
     ]
   },
   bar: {
-    title: "Top Bar", icon: "󰍜", chip: "green", source: "pages/BarPage.qml",
-    keywords: "panel waybar status bar clock tray widgets",
+    title: "Bar", icon: "󰍜", chip: "green", source: "pages/BarPage.qml",
+    keywords: "panel waybar status bar top bottom left right vertical clock tray widgets modules weather logo",
     rows: [
+      ["bar.position", "Bar position", "top bottom left right side vertical edge"],
       ["bar.floating", "Floating bar", "island"],
-      ["bar.height", "Bar height"],
+      ["bar.height", "Bar thickness", "height size"],
       ["bar.margin", "Distance from the screen edge", "margin"],
+      ["bar.layout", "Bar modules", "widgets arrange order media tray stats caffeine privacy weather keyboard updates recording"],
+      ["bar.logo.icon", "Menu button symbol", "logo icon arch hyprland"],
+      ["bar.logo.image", "Menu button picture", "logo image"],
       ["bar.monitors", "Show the bar on", "monitors displays screens"],
       ["bar.clockFormat", "Clock format", "time date 24-hour"],
       ["bar.workspaceStyle", "Workspace indicator", "dots numbers"],
-      ["bar.widgets.media", "Now playing", "music media player"],
-      ["bar.widgets.tray", "System tray", "tray icons"],
-      ["bar.widgets.caffeine", "Caffeine button", "keep awake coffee idle inhibit"],
-      ["bar.widgets.stats", "System stats", "cpu gpu memory temperature"],
-      ["bar.widgets.windowTitle", "Window title"]
+      ["weather.location", "Weather location", "city forecast temperature"],
+      ["weather.units", "Weather units", "celsius fahrenheit"],
+      ["bar.tray.hidden", "Hidden tray icons", "system tray"]
     ]
   },
   displays: {

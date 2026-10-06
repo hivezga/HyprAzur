@@ -2,9 +2,12 @@ import QtQuick
 import qs.Commons
 import qs.Components
 import qs.Services
+import ".."
 
 // Notification center toggle with unread count; right click = do not disturb.
 IconButton {
+  id: root
+  property var bar: null
   icon: Notifs.dnd ? "󰂛" : Notifs.count > 0 ? "󰂚" : "󰂜"
   iconColor: Notifs.dnd ? Theme.foregroundDim : Notifs.count > 0 ? Theme.yellow : Theme.foreground
   active: ShellState.panel === "notifications"
@@ -31,4 +34,5 @@ IconButton {
       color: Theme.onAccent
     }
   }
+  BarTooltip { bar: root.bar; title: Notifs.dnd ? "Do not disturb" : Notifs.count ? Notifs.count + " notifications" : "No notifications"; text: "Right-click: do not disturb " + (Notifs.dnd ? "off" : "on") }
 }

@@ -3,12 +3,18 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Components
 import qs.Services
+import ".."
 
-// Now playing: click toggles play/pause, scroll skips tracks.
+// Now playing: click toggles play/pause, right-click skips, scroll changes track.
+// Only shown while a player has something loaded; icon-only in a vertical bar.
 HoverButton {
   id: root
-  visible: Media.active && Media.title !== ""
-  implicitWidth: visible ? row.implicitWidth + 20 : 0
+  property var bar: null
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property bool shown: Media.active && Media.title !== ""
+  readonly property string label: Media.artist ? `${Media.title} · ${Media.artist}` : Media.title
+
+  implicitWidth: vertical ? 28 : row.implicitWidth + 20
   implicitHeight: 28
   onClicked: Media.toggle()
   onRightClicked: Media.next()
@@ -25,10 +31,12 @@ HoverButton {
       color: Theme.green
     }
     StyledText {
+      visible: !root.vertical
       Layout.maximumWidth: 260
-      text: Media.artist ? `${Media.title} · ${Media.artist}` : Media.title
+      text: root.label
       font.pixelSize: Theme.fontSm
       color: Theme.foregroundDim
     }
   }
+  BarTooltip { bar: root.bar; title: Media.title; text: (Media.artist ? Media.artist + "<br>" : "") + "Click: play/pause · right-click: next · scroll: skip" }
 }

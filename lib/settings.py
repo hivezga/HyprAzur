@@ -131,6 +131,13 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
         if not isinstance(c, dict) or not combo.match(str(c.get("keys", ""))) or not str(c.get("id", "")).startswith("custom.") \
                 or (c.get("action") or {}).get("type") not in ("launch", "exec", "shell", "workspace"):
             errors.append(f"keybinds: invalid custom shortcut {c!r}")
+    layout = eff["bar.layout"]
+    if any(not isinstance(layout.get(z, []), list) or not all(isinstance(m, str) for m in layout.get(z, []))
+           for z in ("start", "center", "end")) or set(layout) - {"start", "center", "end"}:
+        errors.append("bar.layout: needs start / center / end lists of module names")
+    loc = eff["weather.location"]
+    if loc and not (isinstance(loc.get("lat"), (int, float)) and isinstance(loc.get("lon"), (int, float))):
+        errors.append("weather.location: needs numeric lat and lon (or {} for automatic)")
     for name, value in eff["env.extra"].items():
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or not isinstance(value, str) or "\n" in value:
             errors.append(f"env.extra: invalid variable {name}")

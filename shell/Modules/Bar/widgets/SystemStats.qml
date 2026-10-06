@@ -3,12 +3,15 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Components
 import qs.Services
+import ".."
 
-// Compact CPU / GPU readout; click opens btop.
+// Compact CPU / GPU readout; click opens btop. Stacks in a vertical bar.
 HoverButton {
   id: root
-  implicitWidth: row.implicitWidth + 16
-  implicitHeight: 28
+  property var bar: null
+  readonly property bool vertical: bar ? bar.vertical : false
+  implicitWidth: vertical ? 30 : grid.implicitWidth + 16
+  implicitHeight: vertical ? grid.implicitHeight + 12 : 28
   onClicked: Cli.term(["btop"], { cls: "hyprazur.btop" })
 
   Component.onCompleted: Stats.users++
@@ -18,20 +21,36 @@ HoverButton {
     return t >= 85 ? Theme.red : t >= 70 ? Theme.orange : Theme.foregroundDim
   }
 
-  RowLayout {
-    id: row
+  GridLayout {
+    id: grid
     anchors.centerIn: parent
-    spacing: 10
+    flow: root.vertical ? GridLayout.LeftToRight : GridLayout.TopToBottom
+    columns: root.vertical ? 1 : -1
+    rows: root.vertical ? -1 : 1
+    columnSpacing: 10
+    rowSpacing: 4
 
-    RowLayout {
-      spacing: 4
-      Glyph { text: "󰻠"; size: Theme.fontMd; color: Theme.blue }
-      StyledText { text: Math.round(Stats.cpu * 100) + "%"; font.pixelSize: Theme.fontSm; color: root.heat(Stats.cpuTemp) }
+    Repeater {
+      model: [
+        { glyph: "󰻠", tint: Theme.blue, value: Math.round(Stats.cpu * 100) + "%", heat: Stats.cpuTemp },
+        { glyph: "󰢮", tint: Theme.green, value: Math.round(Stats.gpuTemp) + "°", heat: Stats.gpuTemp }
+      ]
+      GridLayout {
+        required property var modelData
+        Layout.alignment: Qt.AlignHCenter
+        flow: root.vertical ? GridLayout.LeftToRight : GridLayout.TopToBottom
+        columns: root.vertical ? 1 : -1
+        rows: root.vertical ? -1 : 1
+        columnSpacing: 4
+        rowSpacing: 0
+        Glyph { Layout.alignment: Qt.AlignHCenter; text: modelData.glyph; size: Theme.fontMd; color: modelData.tint }
+        StyledText { Layout.alignment: Qt.AlignHCenter; text: modelData.value; font.pixelSize: root.vertical ? Theme.fontXs : Theme.fontSm; color: root.heat(modelData.heat) }
+      }
     }
-    RowLayout {
-      spacing: 4
-      Glyph { text: "󰢮"; size: Theme.fontMd; color: Theme.green }
-      StyledText { text: Math.round(Stats.gpuTemp) + "°"; font.pixelSize: Theme.fontSm; color: root.heat(Stats.gpuTemp) }
-    }
+  }
+  BarTooltip {
+    bar: root.bar
+    title: "System"
+    text: `CPU ${Math.round(Stats.cpu * 100)}% · ${Math.round(Stats.cpuTemp)} °C<br>GPU ${Math.round(Stats.gpu * 100)}% · ${Math.round(Stats.gpuTemp)} °C · ${Stats.vramUsedGiB.toFixed(1)} GiB VRAM<br>Memory ${Stats.memUsedGiB.toFixed(1)} GiB (${Math.round(Stats.mem * 100)}%)`
   }
 }

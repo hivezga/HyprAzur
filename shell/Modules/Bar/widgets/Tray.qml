@@ -1,53 +1,118 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
-import Quickshell.Widgets
 import qs.Commons
 import qs.Components
+import qs.Services
+import ".."
 
-// System tray (StatusNotifierItem): left click activates, right click opens the app's menu.
-RowLayout {
+// System tray (StatusNotifierItem apps: Steam, Discord, …). Icons you hide (or
+// that call themselves idle) wait behind the chevron at the end.
+GridLayout {
   id: root
-  required property var barWindow
-  spacing: 2
-  visible: SystemTray.items.values.length > 0
+
+  property var bar: null
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property var hiddenKeys: (Config.bar.tray || {}).hidden || []
+  readonly property var items: SystemTray.items.values
+  readonly property var shownItems: items.filter(i => !isHidden(i))
+  readonly property var overflowItems: items.filter(i => isHidden(i))
+  readonly property bool shown: items.length > 0
+
+  // A stable name for an item. Wine apps get a new id per run, so use their title.
+  function keyOf(item) {
+    return item.id && !item.id.startsWith("wine-") ? item.id : (item.title || item.id)
+  }
+  function isHidden(item) {
+    return hiddenKeys.indexOf(keyOf(item)) >= 0 || item.status === Status.Passive
+  }
+  function setHidden(item, hide) {
+    const key = keyOf(item)
+    const next = hiddenKeys.filter(k => k !== key).concat(hide ? [key] : [])
+    Settings.set("bar.tray.hidden", next)
+  }
+
+  flow: vertical ? GridLayout.LeftToRight : GridLayout.TopToBottom
+  columns: vertical ? 1 : -1
+  rows: vertical ? -1 : 1
+  rowSpacing: 2
+  columnSpacing: 2
 
   Repeater {
-    model: SystemTray.items
-
-    HoverButton {
-      id: button
+    model: root.shownItems
+    TrayIcon {
       required property SystemTrayItem modelData
-      implicitWidth: 28
-      implicitHeight: 28
+      item: modelData
+      tray: root
+      bar: root.bar
+    }
+  }
 
-      onClicked: m => {
-        if (m.button === Qt.MiddleButton) modelData.secondaryActivate()
-        else if (modelData.onlyMenu && modelData.hasMenu) openMenu()
-        else modelData.activate()
+  // Hidden and idle icons.
+  IconButton {
+    id: more
+    visible: root.overflowItems.length > 0
+    implicitWidth: 22; implicitHeight: 28
+    radius: Theme.radius
+    icon: ({ top: "󰅀", bottom: "󰅃", left: "󰅂", right: "󰅁" })[root.bar ? root.bar.position : "top"]
+    iconSize: Theme.fontMd
+    iconColor: Theme.foregroundDim
+    active: overflow.visible
+    onClicked: overflow.visible = !overflow.visible
+    BarTooltip { bar: root.bar; active: !overflow.visible; title: root.overflowItems.length + " hidden icons" }
+
+    BarPopup {
+      id: overflow
+      bar: root.bar
+      target: more
+      implicitWidth: box.width
+      implicitHeight: box.height
+
+      HyprlandFocusGrab {
+        active: overflow.visible
+        windows: [overflow]
+        onCleared: overflow.visible = false
       }
-      onRightClicked: if (modelData.hasMenu) openMenu()
-      onScrolled: d => modelData.scroll(d, false)
 
-      function openMenu() {
-        const pos = button.mapToItem(null, 0, button.height + 6)
-        modelData.display(root.barWindow, pos.x, pos.y)
-      }
-
-      IconImage {
-        anchors.centerIn: parent
-        implicitSize: 16
-        source: button.modelData.icon
+      Rectangle {
+        id: box
+        width: grid.implicitWidth + 12
+        height: grid.implicitHeight + 12
+        radius: Theme.radius
+        color: Theme.surfaceStrong
+        border.width: 1
+        border.color: Theme.border
+        Grid {
+          id: grid
+          anchors.centerIn: parent
+          columns: Math.min(6, Math.max(1, root.overflowItems.length))
+          spacing: 2
+          Repeater {
+            model: overflow.visible ? root.overflowItems : []
+            TrayIcon {
+              required property SystemTrayItem modelData
+              item: modelData
+              tray: root
+              bar: root.bar
+              hiddenHere: true
+            }
+          }
+        }
       }
     }
   }
 
+  // Divider before the next module.
   Rectangle {
-    Layout.leftMargin: 4
-    Layout.rightMargin: 4
-    implicitWidth: 1
-    implicitHeight: 16
+    Layout.alignment: Qt.AlignCenter
+    Layout.leftMargin: root.vertical ? 0 : 4
+    Layout.rightMargin: root.vertical ? 0 : 4
+    Layout.topMargin: root.vertical ? 4 : 0
+    Layout.bottomMargin: root.vertical ? 4 : 0
+    implicitWidth: root.vertical ? 16 : 1
+    implicitHeight: root.vertical ? 1 : 16
     color: Theme.border
   }
 }

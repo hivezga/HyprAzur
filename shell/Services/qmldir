@@ -11,3 +11,8 @@ singleton Cli 1.0 Cli.qml
 singleton Settings 1.0 Settings.qml
 singleton Caffeine 1.0 Caffeine.qml
 singleton Power 1.0 Power.qml
+singleton Weather 1.0 Weather.qml
+singleton Privacy 1.0 Privacy.qml
+singleton KeyboardLayout 1.0 KeyboardLayout.qml
+singleton Updates 1.0 Updates.qml
+singleton Recorder 1.0 Recorder.qml

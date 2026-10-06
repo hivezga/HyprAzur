@@ -1,12 +1,12 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Services
-import "widgets"
+import "modules.js" as Modules
 
-// One floating bar per monitor (System Settings > Top Bar picks which monitors).
+// One bar per monitor (System Settings > Bar picks which monitors), on any screen
+// edge. Its modules sit in three zones — start, center, end — from bar.layout.
 Variants {
   model: Quickshell.screens.filter(s => !Config.bar.monitors || Config.bar.monitors.length === 0 || Config.bar.monitors.indexOf(s.name) >= 0)
 
@@ -16,14 +16,25 @@ Variants {
     required property ShellScreen modelData
     screen: modelData
 
-    readonly property int barHeight: Config.bar.height
+    // Read by the modules (BarModule passes this window to each one).
+    readonly property string position: Config.bar.position || "top"
+    readonly property bool vertical: position === "left" || position === "right"
+    readonly property string monitorName: modelData ? modelData.name : ""
+    readonly property int thickness: Config.bar.height
     readonly property int edge: Config.bar.floating ? Config.bar.margin : 0
+    readonly property var layout: Modules.clean(Config.bar.layout)
 
     visible: ShellState.barVisible
-    anchors { top: true; left: true; right: true }
-    margins { top: edge; left: edge; right: edge }
-    implicitHeight: barHeight
-    exclusiveZone: barHeight
+    anchors {
+      top: position !== "bottom"
+      bottom: position !== "top"
+      left: position !== "right"
+      right: position !== "left"
+    }
+    margins { top: edge; bottom: edge; left: edge; right: edge }
+    implicitHeight: vertical ? 0 : thickness
+    implicitWidth: vertical ? thickness : 0
+    exclusiveZone: thickness
     color: "transparent"
 
     WlrLayershell.namespace: "hyprazur-bar"
@@ -37,48 +48,24 @@ Variants {
       border.width: 1
       border.color: Theme.border
 
-      // Left: logo, workspaces, focused window.
-      RowLayout {
-        anchors.left: parent.left
-        anchors.leftMargin: 6
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 6
-
-        Logo {}
-        Workspaces { monitorName: bar.modelData ? bar.modelData.name : "" }
-        // Optional widgets load only when enabled (System Settings > Top Bar).
-        Loader {
-          active: Config.bar.widgets.windowTitle
-          visible: active
-          sourceComponent: WindowTitle {
-            monitorName: bar.modelData ? bar.modelData.name : ""
-            maxWidth: Math.max(0, island.width / 2 - 420)
-          }
-        }
+      BarSection {
+        bar: bar
+        modules: bar.layout.start
+        x: bar.vertical ? (parent.width - width) / 2 : 6
+        y: bar.vertical ? 6 : (parent.height - height) / 2
       }
 
-      // Center: media and clock.
-      RowLayout {
+      BarSection {
+        bar: bar
+        modules: bar.layout.center
         anchors.centerIn: parent
-        spacing: 8
-
-        Loader { active: Config.bar.widgets.media; visible: active && !!item && item.visible; sourceComponent: MediaPill {} }
-        Clock {}
       }
 
-      // Right: tray, stats, status icons, notifications, power.
-      RowLayout {
-        anchors.right: parent.right
-        anchors.rightMargin: 6
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
-
-        Loader { active: Config.bar.widgets.tray; visible: active && !!item && item.visible; sourceComponent: Tray { barWindow: bar } }
-        Loader { active: Config.bar.widgets.stats; visible: active; sourceComponent: SystemStats {} }
-        Loader { active: Config.bar.widgets.caffeine; visible: active; sourceComponent: CaffeineButton {} }
-        StatusIcons {}
-        NotificationBell {}
-        PowerButton {}
+      BarSection {
+        bar: bar
+        modules: bar.layout.end
+        x: bar.vertical ? (parent.width - width) / 2 : parent.width - width - 6
+        y: bar.vertical ? parent.height - height - 6 : (parent.height - height) / 2
       }
     }
   }

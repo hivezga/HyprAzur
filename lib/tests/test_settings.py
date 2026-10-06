@@ -54,7 +54,7 @@ class TestSchema(SettingsTestCase):
 
 class TestStorage(SettingsTestCase):
     def test_flatten_roundtrip(self):
-        flat = {"bar.height": 40, "bar.widgets.media": False, "desktop.gaps.inner": 8}
+        flat = {"bar.height": 40, "bar.layout": {"start": ["clock"], "center": [], "end": []}, "desktop.gaps.inner": 8}
         self.assertEqual(self.s.flatten(self.s.unflatten(flat), self.schema), flat)
 
     def test_validate(self):

@@ -3,11 +3,17 @@ import Quickshell
 import qs.Commons
 import qs.Components
 import qs.Services
+import ".."
 
-// Date & time; click for the calendar.
+// Date & time; click for the calendar. A vertical bar stacks hours over minutes.
 HoverButton {
-  implicitWidth: label.implicitWidth + 24
-  implicitHeight: 28
+  id: root
+  property var bar: null
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property bool twelve: /h/.test(Config.bar.clockFormat) && !/H/.test(Config.bar.clockFormat)
+
+  implicitWidth: vertical ? 30 : label.implicitWidth + 24
+  implicitHeight: vertical ? label.implicitHeight + 12 : 28
   active: ShellState.panel === "calendar"
   onClicked: ShellState.togglePanel("calendar")
 
@@ -16,7 +22,10 @@ HoverButton {
   StyledText {
     id: label
     anchors.centerIn: parent
-    text: Qt.formatDateTime(clock.date, Config.bar.clockFormat)
+    horizontalAlignment: Text.AlignHCenter
+    lineHeight: 0.9
+    text: root.vertical ? Qt.formatDateTime(clock.date, root.twelve ? "h\nmm" : "HH\nmm") : Qt.formatDateTime(clock.date, Config.bar.clockFormat)
     font.weight: Font.DemiBold
   }
+  BarTooltip { bar: root.bar; active: root.vertical; text: Qt.formatDateTime(clock.date, "dddd d MMMM yyyy") }
 }

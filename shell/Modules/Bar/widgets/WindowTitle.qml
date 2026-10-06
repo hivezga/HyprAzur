@@ -4,37 +4,50 @@ import Quickshell.Hyprland
 import Quickshell.Widgets
 import qs.Commons
 import qs.Components
+import ".."
 
 // Icon + title of the focused window, if it is on this monitor.
+// In a vertical bar only the icon shows; hover it for the title.
 Item {
   id: root
 
-  required property string monitorName
-  property int maxWidth: 500
+  property var bar: null
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property string monitorName: bar ? bar.monitorName : ""
+  // Room for the title: about a quarter of the bar's length.
+  readonly property int maxWidth: bar ? Math.max(120, Math.min(560, bar.width / 4)) : 400
   readonly property var window: Hyprland.activeToplevel
   readonly property bool shown: window !== null && window.monitor !== null && window.monitor.name === monitorName && (window.title || "") !== ""
   readonly property string appClass: shown && window.lastIpcObject ? (window.lastIpcObject.class || "") : ""
+  readonly property string iconSource: appClass ? Quickshell.iconPath(DesktopEntries.heuristicLookup(appClass)?.icon ?? appClass.toLowerCase(), true) : ""
 
-  implicitWidth: shown ? row.implicitWidth + 8 : 0
+  implicitWidth: vertical ? 28 : (shown ? row.implicitWidth + 8 : 0)
   implicitHeight: 28
   clip: true
-  opacity: shown ? 1 : 0
-  Behavior on opacity { NumberAnimation { duration: Theme.anim } }
 
   Row {
     id: row
     anchors.verticalCenter: parent.verticalCenter
-    x: 4
+    x: root.vertical ? (root.width - icon.width) / 2 : 4
     spacing: 8
 
     IconImage {
+      id: icon
       anchors.verticalCenter: parent.verticalCenter
       implicitSize: 16
-      source: root.appClass ? Quickshell.iconPath(DesktopEntries.heuristicLookup(root.appClass)?.icon ?? root.appClass.toLowerCase(), true) : ""
+      source: root.iconSource
       visible: source != ""
+    }
+    Glyph {
+      visible: root.vertical && root.iconSource === ""
+      anchors.verticalCenter: parent.verticalCenter
+      text: "󰖯"
+      size: Theme.fontMd
+      color: Theme.foregroundDim
     }
 
     StyledText {
+      visible: !root.vertical
       anchors.verticalCenter: parent.verticalCenter
       width: Math.min(implicitWidth, root.maxWidth - 32)
       text: root.shown ? root.window.title : ""
@@ -42,4 +55,5 @@ Item {
       font.pixelSize: Theme.fontSm
     }
   }
+  BarTooltip { bar: root.bar; active: root.vertical; text: root.shown ? root.window.title : "" }
 }

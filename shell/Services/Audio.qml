@@ -18,7 +18,9 @@ Singleton {
 
   readonly property var sinks: Pipewire.nodes.values.filter(n => n.audio && n.isSink && !n.isStream)
   readonly property var sources: Pipewire.nodes.values.filter(n => n.audio && !n.isSink && !n.isStream)
-  readonly property var streams: Pipewire.nodes.values.filter(n => n.audio && n.isStream && !n.isSink)
+  // Playback streams (apps playing sound). PipeWire calls these Stream/Output/Audio,
+  // which Quickshell flags as Sink | Stream: they receive the app's audio.
+  readonly property var streams: Pipewire.nodes.values.filter(n => n.audio && n.isStream && n.isSink)
 
   // Keep audio properties of these nodes bound (PipeWire only reports tracked nodes).
   PwObjectTracker {

@@ -22,13 +22,14 @@ Singleton {
   readonly property var userFlat: flatten(user, "")
   readonly property var values: resolve(schema, legacy, userFlat, pending)
 
-  // Sections, as nested objects: Config.bar.height, Config.bar.widgets.media, ...
+  // Sections, as nested objects: Config.bar.height, Config.bar.logo.icon, ...
   readonly property var bar: section(values, "bar")
   readonly property var notifications: section(values, "notifications")
   readonly property var osd: section(values, "osd")
   readonly property var idle: section(values, "idle")
   readonly property var launcher: section(values, "launcher")
   readonly property var appearance: section(values, "appearance")
+  readonly property var weather: section(values, "weather")
 
   function get(key) {
     return values[key]
