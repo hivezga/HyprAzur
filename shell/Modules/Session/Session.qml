@@ -26,7 +26,10 @@ Scope {
     { key: "P", label: "Shut down", icon: "󰐥", cmd: "poweroff", confirm: true, danger: true }
   ]
 
-  onOpenChanged: if (open) { selected = 0; armed = -1; uptimeFile.reload() }
+  onOpenChanged: {
+    if (open) { closing = false; selected = 0; armed = -1; uptimeFile.reload() }
+    else { closing = true; closeTimer.restart() }
+  }
 
   function activate(i) {
     const a = actions[i]
@@ -48,8 +51,11 @@ Scope {
     }
   }
 
+  property bool closing: false
+  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+
   LazyLoader {
-    active: root.open
+    active: root.open || root.closing
 
     PanelWindow {
       id: window
@@ -66,8 +72,8 @@ Scope {
         anchors.fill: parent
         color: Theme.alpha(Theme.backgroundDarker, 0.62)
         opacity: 0
-        Component.onCompleted: opacity = 1
-        Behavior on opacity { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
+        Component.onCompleted: opacity = Qt.binding(() => root.open ? 1 : 0)
+        Behavior on opacity { NumberAnimation { duration: root.open ? Theme.anim : Theme.animExit; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent; onClicked: ShellState.sessionOpen = false }
       }
 
@@ -94,8 +100,8 @@ Scope {
         spacing: 0
         opacity: 0
         scale: 0.96
-        Component.onCompleted: { opacity = 1; scale = 1 }
-        Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+        Component.onCompleted: { opacity = Qt.binding(() => root.open ? 1 : 0); scale = Qt.binding(() => root.open ? 1 : 0.97) }
+        Behavior on opacity { NumberAnimation { duration: root.open ? Theme.anim : Theme.animExit } }
         Behavior on scale { NumberAnimation { duration: Theme.animSlow; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
 
         Avatar { Layout.alignment: Qt.AlignHCenter; size: 112 }

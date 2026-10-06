@@ -39,9 +39,13 @@ Scope {
 
   onOpenChanged: {
     if (open) {
+      closing = false
       backStack = []
       openedAt = Date.now()
       reset()
+    } else {
+      closing = true
+      closeTimer.restart()
     }
   }
   onModeChanged: if (open) reset()
@@ -233,8 +237,12 @@ Scope {
 
   // -------------------------------------------------------------- window --
 
+  // Stays up a moment after closing so it can fade out.
+  property bool closing: false
+  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+
   LazyLoader {
-    active: root.open
+    active: root.open || root.closing
 
     PanelWindow {
       id: window
@@ -252,8 +260,8 @@ Scope {
         anchors.fill: parent
         color: Theme.alpha(Theme.backgroundDarker, 0.4)
         opacity: 0
-        Component.onCompleted: opacity = 1
-        Behavior on opacity { NumberAnimation { duration: Theme.anim } }
+        Component.onCompleted: opacity = Qt.binding(() => root.open ? 1 : 0)
+        Behavior on opacity { NumberAnimation { duration: root.open ? Theme.anim : Theme.animExit } }
         MouseArea {
           anchors.fill: parent
           onClicked: ShellState.launcherOpen = false
@@ -279,9 +287,9 @@ Scope {
 
         scale: 0.96
         opacity: 0
-        Component.onCompleted: { scale = 1; opacity = 1 }
-        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
-        Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+        Component.onCompleted: { scale = Qt.binding(() => root.open ? 1 : 0.97); opacity = Qt.binding(() => root.open ? 1 : 0) }
+        Behavior on scale { NumberAnimation { duration: root.open ? Theme.anim : Theme.animExit; easing.type: root.open ? Theme.easingEmphasized : Theme.easingExit; easing.overshoot: Theme.overshoot } }
+        Behavior on opacity { NumberAnimation { duration: root.open ? Theme.animFast : Theme.animExit } }
 
         ColumnLayout {
           anchors.fill: parent

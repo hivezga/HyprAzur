@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Commons
 import "modules.js" as Modules
 
 // Loads one bar module by id and hands it the bar it lives in (`bar`: position,
@@ -13,7 +14,11 @@ Loader {
 
   readonly property var info: Modules.modules[moduleId] || null
   source: info ? Qt.resolvedUrl("widgets/" + info.file) : ""
-  visible: status === Loader.Ready && item && item.shown !== false
+  readonly property bool shown: status === Loader.Ready && !!item && item.shown !== false
+  visible: shown
+  // Modules that come and go (now playing, privacy, recording…) fade in.
+  opacity: shown ? 1 : 0
+  Behavior on opacity { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
   asynchronous: false
 
   onLoaded: if ("bar" in item) item.bar = Qt.binding(() => loader.bar)
