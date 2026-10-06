@@ -11,8 +11,7 @@ az.window({ tag = "game" }, { idle_inhibit = "fullscreen", content = "game" })
 
 -- Competitive shooters: allow tearing for the lowest input latency.
 -- The list is in System Settings > Gaming (window classes or regexes).
-local immediate = (az.settings.gaming or {}).immediate
-  or { "cs2", "steam_app_730", "steam_app_1172470", "steam_app_2357570", "overwatch", "r5apex.*", "VALORANT.*" }
+local immediate = (az.settings.gaming or {}).immediate or {}
 if #immediate > 0 then
   az.window({ class = "^(" .. table.concat(immediate, "|") .. ")$" }, { immediate = true })
 end

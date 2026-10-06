@@ -4,9 +4,11 @@
 az.section("Media & volume")
 local opts = { locked = true, repeating = true }
 
-az.def("media.volume-up", "XF86AudioRaiseVolume", "Volume up", "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+", opts)
+-- Volume can go above 100% when System Settings > Sound allows it.
+local limit = string.format("%.2f", ((az.settings.sound or {}).maxVolume or 100) / 100)
+az.def("media.volume-up", "XF86AudioRaiseVolume", "Volume up", "wpctl set-volume -l " .. limit .. " @DEFAULT_AUDIO_SINK@ 5%+", opts)
 az.def("media.volume-down", "XF86AudioLowerVolume", "Volume down", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", opts)
-az.def("media.volume-up-fine", "ALT + XF86AudioRaiseVolume", "Volume up (fine)", "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 1%+", opts)
+az.def("media.volume-up-fine", "ALT + XF86AudioRaiseVolume", "Volume up (fine)", "wpctl set-volume -l " .. limit .. " @DEFAULT_AUDIO_SINK@ 1%+", opts)
 az.def("media.volume-down-fine", "ALT + XF86AudioLowerVolume", "Volume down (fine)", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-", opts)
 az.def("media.mute", "XF86AudioMute", "Mute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", { locked = true })
 az.def("media.mic-mute", "XF86AudioMicMute", "Mute microphone", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", { locked = true })

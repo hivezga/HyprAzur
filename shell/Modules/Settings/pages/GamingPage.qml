@@ -7,7 +7,9 @@ import qs.Components
 import qs.Services
 import "../rows"
 
-// Low latency (tearing, direct scanout, VRR), Steam launch options and MangoHud.
+// Your games (Steam, Lutris, added folders) with per-game low latency and
+// workspace, latency options (tearing, direct scanout, VRR), Steam launch
+// options and MangoHud.
 ColumnLayout {
   id: page
   property var nav
@@ -18,6 +20,37 @@ ColumnLayout {
   property var openClasses: []
   property string newClass: ""
   property string mangoLink: ""
+  property var library: ({ games: [], sources: [] })
+  readonly property var games: library.games || []
+  readonly property var rules: Settings.get("apps.rules") || []
+  readonly property var libraries: Settings.get("gaming.libraries") || []
+  readonly property var gameClasses: games.map(g => g.class)
+  // Tearing entries that aren't one of the games above.
+  readonly property var otherImmediate: immediate.filter(c => gameClasses.indexOf(c) < 0)
+
+  function rescan() { gamesProc.running = true }
+  Component.onCompleted: rescan()
+
+  function escapeClass(c) { return "^" + c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$" }
+  function setLowLatency(g, on) {
+    setImmediate(immediate.filter(c => c !== g.class).concat(on ? [g.class] : []))
+  }
+  function ruleFor(g) { return rules.find(r => r.id === "game:" + g.id) || null }
+  function setWorkspace(g, ws) {
+    const others = rules.filter(r => r.id !== "game:" + g.id)
+    Settings.set("apps.rules", ws ? others.concat([{ id: "game:" + g.id, name: g.name, match: "^(" + g.class + ")$", workspace: ws, silent: false }]) : others)
+  }
+  // The game's window turned out to have another class: remember it and carry over its settings.
+  function fixClass(g, cls) {
+    const fixes = Object.assign({}, Settings.get("gaming.classes") || {})
+    const next = page.escapeClass(cls)
+    fixes[g.id] = next
+    Settings.set("gaming.classes", fixes)
+    if (immediate.indexOf(g.class) >= 0) setImmediate(immediate.map(c => c === g.class ? next : c))
+    const r = ruleFor(g)
+    if (r) Settings.set("apps.rules", rules.map(x => x.id === r.id ? Object.assign({}, x, { match: "^(" + next + ")$" }) : x))
+    Qt.callLater(rescan)
+  }
 
   Process {
     running: true
@@ -25,6 +58,21 @@ ColumnLayout {
     stdout: StdioCollector {
       onStreamFinished: {
         try { page.openClasses = [...new Set(JSON.parse(text).map(c => c.class).filter(c => c && c !== "org.quickshell"))].sort() } catch (e) {}
+      }
+    }
+  }
+  Process {
+    id: gamesProc
+    command: [Paths.cli, "settings", "games"]
+    stdout: StdioCollector { onStreamFinished: { try { page.library = JSON.parse(text) } catch (e) {} } }
+  }
+  Process {
+    id: folderPicker
+    command: ["zenity", "--file-selection", "--directory", "--title=A folder with games (a Steam library, a Wine prefix, or one game per subfolder)"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const f = text.trim()
+        if (f && page.libraries.indexOf(f) < 0) { Settings.set("gaming.libraries", page.libraries.concat([f])); Qt.callLater(page.rescan) }
       }
     }
   }
@@ -63,18 +111,111 @@ ColumnLayout {
   }
 
   SettingsGroup {
-    title: "Games that may tear"
-    footer: "Window classes (regular expressions allowed). Steam games are steam_app_&lt;id&gt;."
+    title: "Your games"
+    help: "Games found in your Steam libraries, Lutris, and the folders below.<br><b>Low latency</b> lets the game tear for the lowest input lag (needs “Allow tearing” above).<br><b>Workspace</b> always opens the game there.<br>Games are recognised by their window name; if a setting doesn't seem to apply, start the game and use <b>⋯ → its window</b>."
+    headerExtra: PushButton { text: gamesProc.running ? "Scanning…" : "Rescan"; enabled: !gamesProc.running; onClicked: page.rescan() }
+
+    InfoRow { visible: page.games.length === 0; title: gamesProc.running ? "Looking for games…" : "No games found yet"; value: "" }
+    Repeater {
+      model: page.games
+      SettingsRow {
+        id: gameRow
+        required property var modelData
+        readonly property var rule: page.ruleFor(modelData)
+        anchor: "gaming.games"
+        title: modelData.name
+        // Shown without regex syntax: "(?i:Wow\.exe)" -> "Wow.exe".
+        subtitle: modelData.source + "  ·  " + modelData.class.replace(/^\^|\$$/g, "").replace(/^\(\?i:(.*)\)$/, "$1").replace(/\\/g, "")
+        resettable: false
+        Layout.preferredHeight: 58
+
+        Rectangle {
+          Layout.preferredWidth: 92
+          Layout.preferredHeight: 43
+          radius: Theme.radiusSm
+          clip: true
+          color: Theme.alpha(Theme.foreground, 0.06)
+          Image {
+            anchors.fill: parent
+            visible: status === Image.Ready
+            source: gameRow.modelData.image ? "file://" + gameRow.modelData.image : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 184
+          }
+          Glyph { anchors.centerIn: parent; visible: !gameRow.modelData.image; text: "󰊗"; size: 20; color: Theme.foregroundDim }
+        }
+        ColumnLayout {
+          spacing: 2
+          Text { text: "Low latency"; color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontXs; Layout.alignment: Qt.AlignHCenter }
+          StyledSwitch {
+            Layout.alignment: Qt.AlignHCenter
+            checked: page.immediate.indexOf(gameRow.modelData.class) >= 0
+            onToggled: c => page.setLowLatency(gameRow.modelData, c)
+          }
+        }
+        Dropdown {
+          implicitWidth: 130
+          placeholder: "Workspace"
+          options: [{ value: "", label: "Any workspace" }].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: String(n), label: "Workspace " + n })))
+          value: gameRow.rule ? String(gameRow.rule.workspace || "") : ""
+          onActivated: v => page.setWorkspace(gameRow.modelData, v)
+        }
+        Dropdown {
+          implicitWidth: 34
+          placeholder: "⋯"
+          popupWidth: 300
+          searchable: false
+          options: [{ value: "", label: "Its window is…", sublabel: "Start the game, then pick it here" }]
+                   .concat(page.openClasses.map(c => ({ value: c, label: c })))
+          onActivated: v => { if (v) page.fixClass(gameRow.modelData, v) }
+        }
+      }
+    }
+  }
+
+  SettingsGroup {
+    title: "Game folders"
+    help: "Steam libraries are found on their own (including other drives). Add a folder for games elsewhere: another Steam library, a Wine prefix such as Battle.net's, or any folder with one game per subfolder."
+    Repeater {
+      model: page.library.sources || []
+      SettingsRow {
+        required property var modelData
+        icon: modelData.kind === "steam" ? "󰓓" : modelData.kind === "lutris" ? "󰊴" : "󰉋"
+        iconTint: modelData.kind === "steam" ? Theme.blue : modelData.kind === "lutris" ? Theme.orange : Theme.yellow
+        title: modelData.path
+        subtitle: (modelData.kind === "steam" ? "Steam library" : modelData.kind === "lutris" ? "Lutris" : "Added folder")
+                  + " · " + (modelData.missing ? "not found" : modelData.games + (modelData.games === 1 ? " game" : " games"))
+        resettable: false
+        PushButton {
+          visible: page.libraries.indexOf(modelData.path) >= 0
+          text: "Remove"
+          destructive: true
+          onClicked: { Settings.set("gaming.libraries", page.libraries.filter(p => p !== modelData.path)); Qt.callLater(page.rescan) }
+        }
+      }
+    }
+    ButtonRow {
+      anchor: "gaming.libraries"
+      title: "Add a folder"
+      subtitle: "e.g. your Battle.net prefix or a drive with games"
+      buttonText: "Choose…"
+      onPressed: folderPicker.running = true
+    }
+  }
+
+  SettingsGroup {
+    title: "Other windows that may tear"
+    footer: "Window classes (regular expressions allowed), for games not listed above."
 
     Repeater {
-      model: page.immediate
+      model: page.otherImmediate
       SettingsRow {
         required property string modelData
-        required property int index
         anchor: "gaming.immediate"
         title: modelData
         resettable: false
-        IconButton { icon: "󰍴"; iconColor: Theme.red; implicitWidth: 28; implicitHeight: 28; onClicked: page.setImmediate(page.immediate.filter((_, i) => i !== index)) }
+        IconButton { icon: "󰍴"; iconColor: Theme.red; implicitWidth: 28; implicitHeight: 28; onClicked: page.setImmediate(page.immediate.filter(c => c !== modelData)) }
       }
     }
     SettingsRow {
@@ -87,7 +228,7 @@ ColumnLayout {
         options: page.openClasses.map(c => ({ value: c, label: c }))
         onActivated: v => page.newClass = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
       }
-      TextField { Layout.preferredWidth: 200; mono: true; placeholder: "steam_app_12345"; text: page.newClass; onTextChanged: page.newClass = text }
+      TextField { Layout.preferredWidth: 200; mono: true; placeholder: "window class"; text: page.newClass; onTextChanged: page.newClass = text }
       PushButton {
         text: "Add"
         enabled: page.newClass.trim() !== "" && page.immediate.indexOf(page.newClass.trim()) < 0

@@ -76,6 +76,13 @@
     "notifications.timeout": { "type": "int", "default": 6000, "min": 2000, "max": 30000, "step": 500, "unit": "ms", "domains": ["shell"], "help": "How long a popup stays on screen before it moves to the notification center. Hovering a popup keeps it open." },
     "notifications.maxPopups": { "type": "int", "default": 4, "min": 1, "max": 8, "domains": ["shell"], "help": "When more notifications arrive while this many are showing, the oldest one moves to the notification center." },
     "notifications.position": { "type": "enum", "default": "top-right", "options": ["top-left", "top-right", "bottom-left", "bottom-right"], "domains": ["shell"] },
+    "sound.devices": { "type": "map", "default": {}, "domains": ["shell", "wireplumber"], "help": "Per device: a name of your own, and whether it's hidden from the sound panel and the bar's lists." },
+    "sound.disabledCards": { "type": "list", "default": [], "domains": ["wireplumber"], "help": "Sound cards switched off completely (WirePlumber ignores them), e.g. your monitor's HDMI audio. Apps can't use them until you turn them back on." },
+    "sound.maxVolume": { "type": "int", "default": 100, "min": 100, "max": 150, "step": 5, "unit": "%", "domains": ["shell", "vars"], "help": "Lets volume go above 100% for quiet sources. Above 100% the sound is amplified in software and can distort." },
+    "sound.eq.enabled": { "type": "bool", "default": false, "domains": ["eq"], "help": "A 10-band equalizer between your apps and your speakers or headphones. It runs as a separate PipeWire filter, so turning it on adds a “HyprAzur Equalizer” output that forwards to the device below." },
+    "sound.eq.target": { "type": "string", "default": "", "domains": ["eq"] },
+    "sound.eq.preamp": { "type": "float", "default": 0.0, "min": -12.0, "max": 6.0, "step": 0.5, "unit": "dB", "domains": ["eq"], "help": "Turns everything down (or up) before the bands. When you boost bands, lower the preamp by about as much to avoid clipping (crackling)." },
+    "sound.eq.bands": { "type": "list", "default": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "domains": ["eq"] },
     "osd.timeout": { "type": "int", "default": 1400, "min": 500, "max": 5000, "step": 100, "unit": "ms", "domains": ["shell"], "help": "How long the volume / brightness indicator stays on screen after a change." },
 
     "keyboard.layouts": { "type": "list", "default": [{ "layout": "us", "variant": "" }], "domains": ["hyprland"], "help": "The keyboard layouts (languages) you type in. Switch between them with the key combination below." },
@@ -135,6 +142,7 @@
     "env.extra": { "type": "map", "default": {}, "domains": ["env"], "help": "Environment variables for the whole session, so every app sees them. They take effect at the next login." },
 
     "apps.terminal": { "type": "enum", "default": "kitty", "options": ["kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm"], "domains": ["apps", "env"] },
+    "apps.rules": { "type": "list", "default": [], "domains": ["hyprland"], "help": "Rules Hyprland applies when an app's window opens: which workspace or display it goes to, whether it floats (and at what size), opens maximized or fullscreen, its opacity, or that it's hidden from screen sharing." },
     "apps.editor": { "type": "string", "default": "", "domains": ["env"], "help": "The command used when a program needs a text editor (sets $EDITOR and $VISUAL), e.g. <i>nvim</i> or <i>code --wait</i>." },
 
     "terminal.kitty.fontFamily": { "type": "string", "default": "", "domains": ["kitty"] },
@@ -153,7 +161,9 @@
 
     "gaming.tearing": { "type": "bool", "hypr": "general.allow_tearing", "domains": ["hyprland"], "live": true, "help": "Lets the games listed below show each frame the instant it's ready, even halfway through a screen refresh. Lowest possible input lag; the price is visible tear lines. Only applies in fullscreen." },
     "gaming.directScanout": { "type": "enum", "options": [0, 1, 2], "hypr": "render.direct_scanout", "domains": ["hyprland"], "live": true, "help": "A fullscreen game's frames go straight to the monitor, skipping the compositor: a little less latency and a few more FPS.<br><b>Games only</b> limits it to windows detected as games, because some apps flicker with it." },
-    "gaming.immediate": { "type": "list", "default": ["cs2", "steam_app_730", "steam_app_1172470", "steam_app_2357570", "overwatch", "r5apex.*", "VALORANT.*"], "domains": ["vars"], "help": "Games allowed to tear (see “Allow tearing”). Window classes; regular expressions are allowed." },
+    "gaming.immediate": { "type": "list", "default": [], "domains": ["vars"], "help": "Games allowed to tear (see “Allow tearing”). Window classes; regular expressions are allowed." },
+    "gaming.libraries": { "type": "list", "default": [], "domains": ["shell"], "help": "Extra folders with games: another Steam library (the folder that contains <i>steamapps</i>), a Wine prefix (Battle.net, Lutris…), or any folder with one game per subfolder." },
+    "gaming.classes": { "type": "map", "default": {}, "domains": ["shell"], "help": "The window name (class) Hyprland sees for a game, when the guess from its .exe is wrong. Start the game, then pick its window." },
     "gaming.mangohud.position": { "type": "enum", "default": "top-left", "options": ["top-left", "top-center", "top-right", "bottom-left", "bottom-right"], "domains": ["themed"], "help": "Where the performance overlay sits on screen." },
     "gaming.mangohud.fontSize": { "type": "int", "default": 20, "min": 10, "max": 40, "domains": ["themed"] },
     "gaming.mangohud.alpha": { "type": "float", "default": 0.6, "min": 0.0, "max": 1.0, "step": 0.05, "domains": ["themed"], "help": "Opacity of the overlay's background box." },

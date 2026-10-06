@@ -332,6 +332,17 @@ ColumnLayout {
   }
 
   SettingsGroup {
+    NavRow {
+      icon: "󰕰"
+      iconTint: Theme.cyan
+      title: "Apps that always open on a workspace"
+      subtitle: "Send an app to a workspace or display every time it opens"
+      value: (Settings.get("apps.rules") || []).length ? (Settings.get("apps.rules") || []).length + " rules" : ""
+      onClicked: page.nav.open("apprules", "")
+    }
+  }
+
+  SettingsGroup {
     visible: page.managed
     ButtonRow {
       title: "Stop managing displays"

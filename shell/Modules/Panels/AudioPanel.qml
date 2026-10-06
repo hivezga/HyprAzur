@@ -24,9 +24,9 @@ ColumnLayout {
     }
     StyledSlider {
       Layout.fillWidth: true
-      value: Audio.volume
-      fill: Audio.muted ? Theme.muted : Theme.accent
-      onMoved: v => Audio.setVolume(v)
+      value: Audio.volume / Audio.maxVolume
+      fill: Audio.muted ? Theme.muted : Audio.volume > 1.001 ? Theme.orange : Theme.accent
+      onMoved: v => Audio.setVolume(v * Audio.maxVolume)
     }
     StyledText { text: Math.round(Audio.volume * 100) + "%"; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight; color: Theme.foregroundDim }
   }
@@ -56,8 +56,8 @@ ColumnLayout {
     DeviceRow {
       required property PwNode modelData
       icon: modelData.name.includes("hdmi") || modelData.name.includes("HDMI") ? "󰡁" : modelData.name.includes("bluez") ? "󰂰" : "󰓃"
-      label: Audio.nodeName(modelData)
-      current: Audio.sink === modelData
+      label: Audio.nodeName(modelData) + (Audio.eqEnabled && Audio.outputDevice === modelData ? "  ·  EQ" : "")
+      current: Audio.outputDevice === modelData
       onClicked: Audio.setDefaultSink(modelData)
     }
   }
@@ -92,9 +92,9 @@ ColumnLayout {
         }
         StyledSlider {
           Layout.fillWidth: true
-          value: modelData.audio ? modelData.audio.volume : 0
+          value: modelData.audio ? modelData.audio.volume / Audio.maxVolume : 0
           fill: Theme.blue
-          onMoved: v => { if (modelData.audio) modelData.audio.volume = v }
+          onMoved: v => { if (modelData.audio) modelData.audio.volume = v * Audio.maxVolume }
         }
       }
     }

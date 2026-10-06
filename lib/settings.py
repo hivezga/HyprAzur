@@ -21,6 +21,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py default-apps | set-default <role> <app.desktop> | terminals
   settings.py software | updates | pkg-search <words> | pkg-info <names>   Software page data
   settings.py about                     versions and hardware (About page)
+  settings.py games                     installed games: Steam, Lutris, added folders (Gaming page)
   settings.py import-legacy             merge an old shell.json into settings.json
 
 Prints a JSON result: {ok, changed, domains, reloads, warnings, errors, relogin, restartShell}.
@@ -131,6 +132,22 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
         if not isinstance(c, dict) or not combo.match(str(c.get("keys", ""))) or not str(c.get("id", "")).startswith("custom.") \
                 or (c.get("action") or {}).get("type") not in ("launch", "exec", "shell", "workspace"):
             errors.append(f"keybinds: invalid custom shortcut {c!r}")
+    bands = eff["sound.eq.bands"]
+    if not isinstance(bands, list) or len(bands) != 10 or not all(isinstance(b, (int, float)) and not isinstance(b, bool) and -12 <= b <= 12 for b in bands):
+        errors.append("sound.eq.bands: needs 10 gains between -12 and 12 dB")
+    if not all(isinstance(c, str) and c for c in eff["sound.disabledCards"]):
+        errors.append("sound.disabledCards: needs card names")
+    ws = re.compile(r"^(\d{1,2}|special(:[\w-]+)?|name:[\w -]+)$")
+    for r in eff["apps.rules"]:
+        if not isinstance(r, dict) or not isinstance(r.get("match"), str) or not r["match"].strip() or "\n" in r["match"]:
+            errors.append(f"apps.rules: every rule needs a window class to match: {r!r}")
+            continue
+        if r.get("workspace") and not ws.match(str(r["workspace"])):
+            errors.append(f"apps.rules: not a workspace: {r['workspace']}")
+        if r.get("size") and not re.fullmatch(r"\d{2,5}x\d{2,5}", str(r["size"])):
+            errors.append(f"apps.rules: size must look like 1200x800: {r['size']}")
+        if r.get("monitor") and not re.fullmatch(r"[\w.-]+", str(r["monitor"])):
+            errors.append(f"apps.rules: not a display name: {r['monitor']}")
     layout = eff["bar.layout"]
     if any(not isinstance(layout.get(z, []), list) or not all(isinstance(m, str) for m in layout.get(z, []))
            for z in ("start", "center", "end")) or set(layout) - {"start", "center", "end"}:
@@ -454,7 +471,44 @@ def gen_hyprland(flat: dict, schema: dict) -> str:
         lines.append("az.keybinds_apply({\n" + "\n".join(items) + "\n}, " + lua(custom) + ")")
     if "desktop.animations.style" in flat or "desktop.animations.speed" in flat:
         lines += animation_lines(flat.get("desktop.animations.style", "springy"), flat.get("desktop.animations.speed", 1.0))
+    lines += app_rule_lines(eff["apps.rules"])
     return "\n".join(lines) + "\n"
+
+
+def app_rule_lines(rules: list) -> list[str]:
+    """System Settings > App Rules -> hl.window_rule calls (one per app)."""
+    out = []
+    for r in rules:
+        if r.get("enabled", True) is False or not r.get("match"):
+            continue
+        match = {"class": r["match"]}
+        if r.get("title"):
+            match["title"] = r["title"]
+        rule = {"match": match}
+        if r.get("workspace"):
+            rule["workspace"] = str(r["workspace"]) + (" silent" if r.get("silent") else "")
+        if r.get("monitor"):
+            rule["monitor"] = r["monitor"]
+        if r.get("float"):
+            rule["float"] = True
+            if r.get("size"):
+                rule["size"] = [int(n) for n in str(r["size"]).split("x")]
+            if r.get("center"):
+                rule["center"] = True
+            if r.get("pin"):
+                rule["pin"] = True
+        if r.get("state") == "maximize":
+            rule["maximize"] = True
+        elif r.get("state") == "fullscreen":
+            rule["fullscreen"] = True
+        if r.get("opacity") not in (None, 1, 1.0):
+            rule["opacity"] = f"{float(r['opacity']):.2f}"
+        if r.get("noScreenShare"):
+            rule["no_screen_share"] = True
+        if len(rule) > 1:
+            out.append(f"-- {r.get('name') or r['match']}")
+            out.append("hl.window_rule(" + lua(rule) + ")")
+    return out
 
 
 def kb_options(eff: dict) -> str:
@@ -633,6 +687,91 @@ def gen_env(flat: dict, schema: dict) -> tuple[str, str]:
     return "\n".join(env) + "\n", "\n".join(hypr) + "\n"
 
 
+EQ_FREQS = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+WIREPLUMBER_CONF = HOME / ".config/wireplumber/wireplumber.conf.d/60-hyprazur-devices.conf"
+
+
+def spa_string(value: str) -> str:
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def gen_wireplumber(flat: dict, schema: dict) -> str:
+    """Device names and switched-off cards (System Settings > Sound) as WirePlumber rules."""
+    eff = effective_flat(flat, schema)
+    rules = {"alsa": [], "bluez": []}
+    for card in eff["sound.disabledCards"]:
+        kind = "bluez" if str(card).startswith("bluez") else "alsa"
+        rules[kind].append(f'  {{ matches = [ {{ device.name = {spa_string(card)} }} ]\n    actions = {{ update-props = {{ device.disabled = true }} }} }}')
+    for node, opts in sorted(eff["sound.devices"].items()):
+        name = (opts or {}).get("name") if isinstance(opts, dict) else None
+        if not name:
+            continue
+        kind = "bluez" if str(node).startswith("bluez") else "alsa"
+        rules[kind].append(f'  {{ matches = [ {{ node.name = {spa_string(node)} }} ]\n'
+                           f'    actions = {{ update-props = {{ node.description = {spa_string(name)} node.nick = {spa_string(name)} }} }} }}')
+    out = [f"# {HEADER}", "# Sound device names and switched-off cards (System Settings > Sound)."]
+    for kind in ("alsa", "bluez"):
+        if rules[kind]:
+            out.append(f"monitor.{kind}.rules = [\n" + "\n".join(rules[kind]) + "\n]")
+    return "\n".join(out) + "\n"
+
+
+def gen_eq(flat: dict, schema: dict) -> str:
+    """PipeWire filter-chain: preamp + 10 biquads, a virtual sink that plays into the chosen device."""
+    eff = effective_flat(flat, schema)
+    bands = (list(eff["sound.eq.bands"]) + [0] * 10)[:10]
+    nodes = [f'        {{ type = builtin name = preamp label = bq_highshelf control = {{ "Freq" = 0.0 "Q" = 1.0 "Gain" = {float(eff["sound.eq.preamp"]):.1f} }} }}']
+    for i, (freq, gain) in enumerate(zip(EQ_FREQS, bands), 1):
+        label = "bq_lowshelf" if i == 1 else "bq_highshelf" if i == 10 else "bq_peaking"
+        nodes.append(f'        {{ type = builtin name = band{i} label = {label} control = {{ "Freq" = {freq}.0 "Q" = 1.0 "Gain" = {float(gain):.1f} }} }}')
+    links = [f'        {{ output = "{a}:Out" input = "{b}:In" }}' for a, b in zip(["preamp"] + [f"band{i}" for i in range(1, 10)],
+                                                                            [f"band{i}" for i in range(1, 11)])]
+    target = eff["sound.eq.target"]
+    playback = 'node.name = "hyprazur_eq_output" node.passive = true node.dont-fallback = true'
+    if target:
+        playback += f" target.object = {spa_string(target)}"
+    return f"""# {HEADER}
+# System Settings > Sound > Equalizer, run by hyprazur-eq.service.
+context.properties = {{ log.level = 0 }}
+context.spa-libs = {{ audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }}
+context.modules = [
+  {{ name = libpipewire-module-rt args = {{ nice.level = -11 }} flags = [ ifexists nofail ] }}
+  {{ name = libpipewire-module-protocol-native }}
+  {{ name = libpipewire-module-client-node }}
+  {{ name = libpipewire-module-adapter }}
+  {{ name = libpipewire-module-filter-chain
+    args = {{
+      node.description = "HyprAzur Equalizer"
+      media.name = "HyprAzur Equalizer"
+      filter.graph = {{
+        nodes = [
+{chr(10).join(nodes)}
+        ]
+        links = [
+{chr(10).join(links)}
+        ]
+      }}
+      audio.channels = 2
+      audio.position = [ FL FR ]
+      capture.props = {{ node.name = "hyprazur_eq_sink" media.class = Audio/Sink }}
+      playback.props = {{ {playback} }}
+    }}
+  }}
+]
+"""
+
+
+def pw_node_id(name: str) -> str:
+    proc = run(["pw-dump"], timeout=10)
+    try:
+        for obj in json.loads(proc.stdout if proc else "[]"):
+            if ((obj.get("info") or {}).get("props") or {}).get("node.name") == name:
+                return str(obj["id"])
+    except (json.JSONDecodeError, KeyError):
+        pass
+    return ""
+
+
 def write_if_changed(path: Path, text: str) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.read_text() == text:
@@ -766,6 +905,49 @@ class Applier:
         write_if_changed(HOME / ".config/xdg-terminals.list", f"{term}.desktop\n")
         run(["systemctl", "--user", "set-environment", f"TERMINAL={term}"])
 
+    def d_wireplumber(self):
+        if write_if_changed(WIREPLUMBER_CONF, gen_wireplumber(self.flat, self.schema)):
+            run(["systemctl", "--user", "try-restart", "wireplumber.service"])
+            self.note("wireplumber")
+
+    def d_eq(self):
+        """Start/stop the equalizer; band changes are applied live when only gains moved."""
+        e = self.eff
+        conf = OUT / "eq.conf"
+        text = gen_eq(self.flat, self.schema)
+        shape = re.sub(r'"Gain" = -?[\d.]+', "", text)
+        old = conf.read_text() if conf.exists() else ""
+        changed = write_if_changed(conf, text)
+        unit = "hyprazur-eq.service"
+        active = run(["systemctl", "--user", "is-active", "--quiet", unit])
+        running = bool(active and active.returncode == 0)
+        if not e["sound.eq.enabled"]:
+            if running:
+                target = pw_node_id(e["sound.eq.target"]) if e["sound.eq.target"] else ""
+                if target:
+                    run(["wpctl", "set-default", target])
+                run(["systemctl", "--user", "stop", unit])
+                self.note("eq")
+            return
+        if running and changed and shape == re.sub(r'"Gain" = -?[\d.]+', "", old):
+            node = pw_node_id("hyprazur_eq_sink")
+            gains = [f'"preamp:Gain" {float(e["sound.eq.preamp"]):.1f}'] + \
+                    [f'"band{i}:Gain" {float(g):.1f}' for i, g in enumerate((list(e["sound.eq.bands"]) + [0] * 10)[:10], 1)]
+            proc = run(["pw-cli", "set-param", node, "Props", "{ params = [ " + " ".join(gains) + " ] }"]) if node else None
+            if proc and proc.returncode == 0:
+                self.note("eq")
+                return
+        if changed or not running:
+            run(["systemctl", "--user", "restart", unit])
+            # Make the equalizer the default output once its sink appears.
+            for _ in range(20):
+                node = pw_node_id("hyprazur_eq_sink")
+                if node:
+                    run(["wpctl", "set-default", node])
+                    break
+                time.sleep(0.15)
+            self.note("eq")
+
     def d_displays(self):
         self.write_lua("late.lua", gen_late(self.flat, self.schema))
         ensure_late_hook()
@@ -787,7 +969,7 @@ class Applier:
 
 
 DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
-                "idle", "nightlight", "lock", "fish", "apps"]
+                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq"]
 
 
 def ensure_late_hook() -> None:
@@ -1324,6 +1506,178 @@ def import_legacy() -> dict:
     return result
 
 
+# ------------------------------------------------------------------- games --
+
+STEAM_ROOTS = [HOME / ".local/share/Steam", HOME / ".steam/steam", HOME / ".var/app/com.valvesoftware.Steam/.local/share/Steam"]
+STEAM_TOOLS = re.compile(r"^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR|Steam Audio)", re.I)
+# Blizzard games inside a Battle.net Wine prefix: folder -> (name, exe glob relative to the folder).
+BLIZZARD = {
+    "World of Warcraft": [("World of Warcraft", "_retail_/Wow.exe"), ("WoW Classic", "_classic_/WowClassic.exe"),
+                          ("WoW Classic Era", "_classic_era_/WowClassic.exe")],
+    "StarCraft II": [("StarCraft II", "Versions/Base*/SC2_x64.exe")],
+    "StarCraft": [("StarCraft: Remastered", "x86_64/StarCraft.exe")],
+    "Overwatch": [("Overwatch 2", "_retail_/Overwatch.exe")],
+    "Diablo IV": [("Diablo IV", "Diablo IV.exe")],
+    "Diablo III": [("Diablo III", "x64/Diablo III64.exe")],
+    "Diablo II Resurrected": [("Diablo II: Resurrected", "D2R.exe")],
+    "Diablo Immortal": [("Diablo Immortal", "DiabloImmortal.exe")],
+    "Hearthstone": [("Hearthstone", "Hearthstone.exe")],
+    "Heroes of the Storm": [("Heroes of the Storm", "Versions/Base*/HeroesOfTheStorm_x64.exe")],
+    "Warcraft III": [("Warcraft III: Reforged", "_retail_/x86_64/Warcraft III.exe")],
+    "Call of Duty": [("Call of Duty", "cod.exe")],
+}
+SKIP_EXE = re.compile(r"(unins|setup|install|launcher|crash|report|redist|vc_?redist|dxsetup|helper|updater|update|editor|"
+                      r"switcher|browser|error|agent|bootstrap|cefprocess|uploader|benchmark)", re.I)
+
+
+def regex_escape(text: str) -> str:
+    """Escape regex metacharacters only (RE2, which Hyprland uses, rejects escaped spaces)."""
+    return re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", text)
+
+
+def exe_class(exe: str) -> str:
+    """Window class of a game run by Wine: its exe name (Wine may change the case)."""
+    return "(?i:" + regex_escape(Path(exe).name) + ")"
+
+
+def vdf_values(text: str, key: str) -> list[str]:
+    return re.findall(r'"' + re.escape(key) + r'"\s+"((?:[^"\\]|\\.)*)"', text)
+
+
+def steam_libraries(extra: list[Path]) -> list[Path]:
+    libs = []
+    for root in STEAM_ROOTS:
+        vdf = root / "steamapps/libraryfolders.vdf"
+        if vdf.is_file():
+            libs += [Path(p.replace("\\\\", "\\")) for p in vdf_values(vdf.read_text(errors="replace"), "path")]
+    libs += [p for p in extra if (p / "steamapps").is_dir()]
+    out = []
+    for lib in libs:
+        try:
+            real = lib.resolve()
+        except OSError:
+            continue
+        if real not in out and (real / "steamapps").is_dir():
+            out.append(real)
+    return out
+
+
+def steam_art(appid: str) -> str:
+    for root in STEAM_ROOTS:
+        cache = root / "appcache/librarycache" / appid
+        if cache.is_dir():
+            for name in ("header.jpg", "library_header.jpg", "library_600x900.jpg"):
+                hits = [cache / name] if (cache / name).is_file() else sorted(cache.glob("*/" + name))
+                if hits:
+                    return str(hits[0])
+    return ""
+
+
+def wine_games(prefix: Path, source: str) -> list:
+    """Known (Blizzard) and other games installed in a Wine prefix's Program Files."""
+    out = []
+    for pf in ("drive_c/Program Files (x86)", "drive_c/Program Files"):
+        base = prefix / pf
+        if base.is_dir():
+            out += folder_games(base, source, wine=True)
+    return out
+
+
+def folder_games(folder: Path, source: str, wine: bool = False) -> list:
+    """One game per subfolder: a known Blizzard title, or the folder's main .exe."""
+    out = []
+    try:
+        subdirs = sorted(d for d in folder.iterdir() if d.is_dir())
+    except OSError:
+        return out
+    for d in subdirs:
+        if d.name in BLIZZARD:
+            for name, pattern in BLIZZARD[d.name]:
+                hits = sorted(d.glob(pattern))
+                if hits:
+                    out.append({"id": "exe:" + hits[-1].name.lower(), "name": name, "source": source, "class": exe_class(hits[-1].name),
+                                "path": str(d), "image": ""})
+            continue
+        if wine and d.name in ("Common Files", "Internet Explorer", "Windows Media Player", "Windows NT", "Windows Mail",
+                               "Windows Photo Viewer", "Windows Sidebar", "Windows Defender", "Steam", "Battle.net", "Microsoft.NET"):
+            continue
+        exes = []
+        for depth in ("*.exe", "*/*.exe", "*/*/*.exe"):
+            exes += [e for e in d.glob(depth) if not SKIP_EXE.search(e.name)]
+        if not exes:
+            continue
+        main = max(exes, key=lambda e: (e.stem.lower().replace(" ", "") in d.name.lower().replace(" ", ""), e.stat().st_size))
+        out.append({"id": "exe:" + main.name.lower(), "name": d.name, "source": source, "class": exe_class(main.name),
+                    "path": str(d), "image": ""})
+    return out
+
+
+def games() -> dict:
+    """Installed games for System Settings > Gaming: Steam, Lutris, and folders you added."""
+    schema = load_schema()
+    eff = effective_flat(flatten(load_user(), schema), schema)
+    extra = [Path(os.path.expanduser(p)) for p in eff["gaming.libraries"]]
+    found, sources = [], []
+
+    libs = steam_libraries(extra)
+    for lib in libs:
+        count = 0
+        for manifest in sorted((lib / "steamapps").glob("appmanifest_*.acf")):
+            text = manifest.read_text(errors="replace")
+            appid = (vdf_values(text, "appid") or [""])[0]
+            name = (vdf_values(text, "name") or [""])[0]
+            if not appid or not name or STEAM_TOOLS.search(name):
+                continue
+            found.append({"id": "steam:" + appid, "name": name, "source": "Steam", "class": "steam_app_" + appid,
+                          "appid": appid, "path": str(lib / "steamapps/common" / (vdf_values(text, "installdir") or [""])[0]),
+                          "image": steam_art(appid)})
+            count += 1
+        sources.append({"kind": "steam", "path": str(lib), "games": count})
+
+    db = HOME / ".local/share/lutris/pga.db"
+    if db.is_file() and shutil.which("sqlite3"):
+        proc = run(["sqlite3", "-json", f"file:{db}?mode=ro", "select name, slug, runner, directory, configpath from games where installed = 1"])
+        try:
+            rows = json.loads(proc.stdout) if proc and proc.stdout.strip() else []
+        except json.JSONDecodeError:
+            rows = []
+        for row in rows:
+            cfg = HOME / ".local/share/lutris/games" / f"{row.get('configpath')}.yml"
+            exe = ""
+            if cfg.is_file():
+                m = re.search(r"^\s*exe:\s*(.+)$", cfg.read_text(errors="replace"), re.M)
+                exe = m.group(1).strip().strip("'\"") if m else ""
+            art = HOME / ".local/share/lutris/coverart" / f"{row.get('slug')}.jpg"
+            if not art.is_file():
+                art = HOME / ".local/share/lutris/banners" / f"{row.get('slug')}.jpg"
+            found.append({"id": "lutris:" + str(row.get("slug")), "name": row.get("name") or row.get("slug"), "source": "Lutris",
+                          "class": exe_class(exe) if exe else "", "path": row.get("directory") or "", "image": str(art) if art.is_file() else ""})
+            if row.get("runner") == "wine" and row.get("directory"):
+                inner = wine_games(Path(row["directory"]), "Lutris · " + (row.get("name") or ""))
+                found += inner
+            sources.append({"kind": "lutris", "path": row.get("directory") or "", "games": 1})
+
+    for folder in extra:
+        if folder in libs or (folder / "steamapps").is_dir():
+            continue
+        items = wine_games(folder, "Folder") if (folder / "drive_c").is_dir() else folder_games(folder, "Folder")
+        found += items
+        sources.append({"kind": "folder", "path": str(folder), "games": len(items), "missing": not folder.is_dir()})
+
+    fixes = eff["gaming.classes"]
+    for g in found:
+        if fixes.get(g["id"]):
+            g["guess"] = g["class"]
+            g["class"] = fixes[g["id"]]
+    seen, unique = set(), []
+    for g in found:
+        if g["id"] not in seen:
+            seen.add(g["id"])
+            unique.append(g)
+    unique.sort(key=lambda g: g["name"].lower())
+    return {"games": unique, "sources": sources}
+
+
 # -------------------------------------------------------------------- main --
 
 def main(argv: list[str]) -> int:
@@ -1387,6 +1741,8 @@ def main(argv: list[str]) -> int:
             print(json.dumps(package_info(args)))
         elif cmd == "pkg-search":
             print(json.dumps(pkg_search(args)))
+        elif cmd == "games":
+            print(json.dumps(games()))
         elif cmd == "about":
             print(json.dumps(about()))
         elif cmd == "import-legacy":

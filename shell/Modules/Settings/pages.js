@@ -9,7 +9,7 @@
 var groups = [
   ["network", "bluetooth"],
   ["notifications", "sound"],
-  ["appearance", "desktop", "bar", "displays"],
+  ["appearance", "desktop", "bar", "displays", "apprules"],
   ["lock", "power", "loginboot", "software"],
   ["keyboard", "shortcuts", "mouse"],
   ["apps", "terminal", "gaming"],
@@ -40,8 +40,14 @@ var pages = {
   },
   sound: {
     title: "Sound", icon: "󰕾", chip: "magenta", source: "pages/SoundPage.qml",
-    keywords: "audio volume output input microphone speakers headphones pipewire mute",
-    rows: [["sound.devices", "Output & input", "volume speakers microphone"]]
+    keywords: "audio volume output input microphone speakers headphones pipewire mute equalizer eq balance",
+    rows: [
+      ["sound.devices", "Output & input", "volume speakers microphone"],
+      ["sound.device", "Rename or hide a sound device", "name ignore balance left right test"],
+      ["sound.cards", "Sound cards", "profile hdmi disable turn off ignore surround"],
+      ["sound.maxVolume", "Maximum volume", "boost over 100 louder amplify"],
+      ["sound.eq.enabled", "Equalizer", "eq bass treble preset"]
+    ]
   },
   appearance: {
     title: "Appearance", icon: "󰏘", chip: "accent", source: "pages/AppearancePage.qml",
@@ -122,6 +128,14 @@ var pages = {
       ["displays.brightness", "Brightness", "ddc"],
       ["displays.workspaces", "Workspaces per display"],
       ["displays.nightlight", "Night Light", "blue light warm"]
+    ]
+  },
+  apprules: {
+    title: "App Rules", icon: "󰕰", chip: "cyan", source: "pages/AppRulesPage.qml",
+    keywords: "window rules workspace always open app application assign monitor float size maximize fullscreen opacity screen share",
+    rows: [
+      ["apps.rules", "App rules", "always open on workspace display"],
+      ["apps.rules.add", "Add an app rule", "new"]
     ]
   },
   nightlight: {
