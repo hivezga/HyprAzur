@@ -19,7 +19,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py displays-import           manage the current monitor layout from Settings
   settings.py xkb | hypr-options        keyboard layouts/options; every Hyprland option
   settings.py default-apps | set-default <role> <app.desktop> | terminals
-  settings.py software | updates | pkg-search <words>   Software page data
+  settings.py software | updates | pkg-search <words> | pkg-info <names>   Software page data
   settings.py about                     versions and hardware (About page)
   settings.py import-legacy             merge an old shell.json into settings.json
 
@@ -1149,7 +1149,7 @@ def software() -> dict:
     for path in sorted((HYPRAZUR / "packages").glob("*.txt")):
         names = [l.split("#")[0].strip() for l in path.read_text().splitlines()]
         names = [n for n in names if n]
-        sets[path.stem] = {"total": len(names), "missing": [n for n in names if n not in installed]}
+        sets[path.stem] = {"total": len(names), "missing": [n for n in names if n not in installed], "packages": names}
     last = ""
     try:
         for line in Path("/var/log/pacman.log").read_text(errors="replace").splitlines()[-20000:]:
@@ -1162,6 +1162,16 @@ def software() -> dict:
             "migrations": [l for l in (pending.stdout.splitlines() if pending else []) if l.strip()]}
 
 
+def parse_update_lines(text: str, source: str) -> list:
+    """`name old -> new` lines (checkupdates, yay -Qua) -> [{name, old, new, source}]."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\S+)\s+(\S+)\s+->\s+(\S+)", line.strip())
+        if m:
+            out.append({"name": m.group(1), "old": m.group(2), "new": m.group(3), "source": source})
+    return out
+
+
 def updates() -> dict:
     """Available updates (checkupdates uses a private database copy; no root, no lock)."""
     repo = run(["checkupdates"], timeout=90)
@@ -1170,10 +1180,38 @@ def updates() -> dict:
     error = ""
     if repo is None or repo.returncode not in (0, 2):
         error = ((repo.stderr or repo.stdout).strip().splitlines() or ["checkupdates failed"])[-1] if repo else "checkupdates is missing"
-    repo_list = [l.split()[0] for l in (repo.stdout.splitlines() if repo and repo.returncode == 0 else []) if l.strip()]
-    aur_list = [l.split()[0] for l in (aur.stdout.splitlines() if aur and aur.returncode == 0 else []) if l.strip()]
-    return {"repo": len(repo_list), "aur": len(aur_list), "packages": (repo_list + aur_list)[:200],
-            "error": error.replace("==> ERROR: ", "")}
+    repo_list = parse_update_lines(repo.stdout, "repo") if repo and repo.returncode == 0 else []
+    aur_list = parse_update_lines(aur.stdout, "aur") if aur and aur.returncode == 0 else []
+    # Which repository each official update comes from (core, extra, cachyos-v3, ...).
+    if repo_list:
+        info = run(["pacman", "-Sp", "--print-format", "%r %n", *[u["name"] for u in repo_list]], timeout=30)
+        repos = dict(reversed(l.split(" ", 1)) for l in (info.stdout.splitlines() if info and info.returncode == 0 else []) if " " in l)
+        for u in repo_list:
+            u["repo"] = repos.get(u["name"], "")
+    items = repo_list + aur_list
+    return {"repo": len(repo_list), "aur": len(aur_list), "packages": [u["name"] for u in items][:200],
+            "items": items[:500], "error": error.replace("==> ERROR: ", "")}
+
+
+def package_info(names: list[str]) -> dict:
+    """{name: {description, installed version}} for the Software page's package lists."""
+    names = [n for n in names if re.fullmatch(r"[\w.+@-]+", n)]
+    out = {}
+    if not names:
+        return out
+    proc = run(["pacman", "-Qi", *names], timeout=30)
+    for block in (proc.stdout.split("\n\n") if proc else []):
+        fields = dict((k.strip(), v.strip()) for k, _, v in (l.partition(":") for l in block.splitlines()) if v)
+        if fields.get("Name"):
+            out[fields["Name"]] = {"description": fields.get("Description", ""), "version": fields.get("Version", "")}
+    missing = [n for n in names if n not in out]
+    if missing:
+        proc = run(["pacman", "-Si", *missing], timeout=30)
+        for block in (proc.stdout.split("\n\n") if proc else []):
+            fields = dict((k.strip(), v.strip()) for k, _, v in (l.partition(":") for l in block.splitlines()) if v)
+            if fields.get("Name"):
+                out[fields["Name"]] = {"description": fields.get("Description", ""), "version": ""}
+    return out
 
 
 def pkg_search(words: list[str]) -> list:
@@ -1338,6 +1376,8 @@ def main(argv: list[str]) -> int:
             print(json.dumps(software()))
         elif cmd == "updates":
             print(json.dumps(updates()))
+        elif cmd == "pkg-info":
+            print(json.dumps(package_info(args)))
         elif cmd == "pkg-search":
             print(json.dumps(pkg_search(args)))
         elif cmd == "about":

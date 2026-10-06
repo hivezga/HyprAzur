@@ -22,9 +22,10 @@ Scope {
       screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
 
       anchors { top: true; right: !root.centered }
+      // The bar's reserved space already pushes this surface below it (exclusiveZone 0).
       margins {
-        top: Config.bar.margin + (ShellState.barVisible ? Config.bar.height + Theme.gap : 0)
-        right: root.centered ? 0 : Config.bar.margin
+        top: Theme.gap
+        right: root.centered ? 0 : (Config.bar.floating ? Config.bar.margin : Theme.gap)
       }
       implicitWidth: card.width
       implicitHeight: card.height

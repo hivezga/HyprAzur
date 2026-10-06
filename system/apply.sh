@@ -6,6 +6,8 @@
 #   --only scx,packages,faillock,sddm,plymouth,limine,gaming   just those steps
 #   --theme <name>       login screen, splash and boot menu in that theme's colors
 #   --wallpaper <file>   ... with this picture as the login/boot background
+#   --deny <n> --unlock-time <s> --fail-interval <s> --even-deny-root yes|no
+#                        password-attempt rules for the faillock step (0 tries = never lock)
 # (System Settings > Login & Boot runs this in a terminal for you.)
 #
 # Every step is idempotent and uses drop-in files (never edits package-owned
@@ -20,12 +22,17 @@ DRY=0
 ONLY=""
 THEME=""
 WALLPAPER=""
+FL_DENY="" FL_UNLOCK="" FL_INTERVAL="" FL_ROOT=""
 while (($#)); do
   case $1 in
     --dry-run) DRY=1 ;;
     --only) ONLY=${2:?--only needs a list}; shift ;;
     --theme) THEME=${2:?--theme needs a name}; shift ;;
     --wallpaper) WALLPAPER=${2:?--wallpaper needs a file}; shift ;;
+    --deny) FL_DENY=${2:?--deny needs a number}; shift ;;
+    --unlock-time) FL_UNLOCK=${2:?--unlock-time needs seconds}; shift ;;
+    --fail-interval) FL_INTERVAL=${2:?--fail-interval needs seconds}; shift ;;
+    --even-deny-root) FL_ROOT=${2:?--even-deny-root needs yes or no}; shift ;;
     -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "apply.sh: unknown option $1" >&2; exit 2 ;;
   esac
@@ -87,13 +94,17 @@ run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorith
 
 # ---------------------------------------------------------------- Phase 1 --
 if want scx; then
-step "sched-ext: scx_lavd (Auto mode) via scx_loader"
+step "sched-ext: scx_lavd (Auto mode, follows the power mode) via scx_loader"
+scx_changed=0
+cmp -s "$HERE/etc/scx_loader/config.toml" /etc/scx_loader/config.toml 2>/dev/null || scx_changed=1
 install_file etc/scx_loader/config.toml /etc/scx_loader/config.toml
 if systemctl is-enabled --quiet scx.service 2>/dev/null; then
   # The old scx.service and scx_loader must not run together (CachyOS wiki).
   run sudo systemctl disable --now scx.service
 fi
 run sudo systemctl enable --now scx_loader.service
+# A running loader keeps its old config until restarted.
+(( scx_changed )) && run sudo systemctl restart scx_loader.service
 DONE+=(scx)
 fi
 
@@ -120,12 +131,44 @@ ask() {
 }
 
 if want faillock; then
-step "Login lockout: 10 attempts, 2-minute lockout (CachyOS default: 3 attempts, 10 minutes)"
-# Same values Omarchy uses. Set in faillock.conf (pacman keeps local edits).
-if grep -qE '^\s*deny\s*=\s*10\b' /etc/security/faillock.conf && grep -qE '^\s*unlock_time\s*=\s*120\b' /etc/security/faillock.conf; then
+# Without options: Omarchy's values (10 attempts, 2-minute lockout). System Settings >
+# Login & Boot passes its own. Set in faillock.conf (pacman keeps local edits, .pacnew otherwise).
+deny=${FL_DENY:-10} unlock=${FL_UNLOCK:-120}
+for v in "$deny" "$unlock" ${FL_INTERVAL:+"$FL_INTERVAL"}; do
+  [[ $v =~ ^[0-9]+$ ]] || { echo "apply.sh: not a number: $v" >&2; exit 2; }
+done
+[[ -z $FL_ROOT || $FL_ROOT == yes || $FL_ROOT == no ]] || { echo "apply.sh: --even-deny-root takes yes or no" >&2; exit 2; }
+(( unlock >= 30 )) || { echo "apply.sh: a lockout shorter than 30 s isn't useful; unlock time must be >= 30" >&2; exit 2; }
+summary=$( ((deny == 0)) && echo "never lock the account" || echo "$deny attempts, then a $((unlock / 60))m$((unlock % 60))s lockout")
+[[ -n $FL_INTERVAL ]] && summary+=", failures counted over $((FL_INTERVAL / 60)) min"
+[[ -n $FL_ROOT ]] && summary+=", root $([[ $FL_ROOT == yes ]] && echo "included" || echo "not included")"
+step "Password attempts: $summary (CachyOS default: 3 attempts, 10 minutes)"
+conf=/etc/security/faillock.conf
+current() { grep -E "^\s*$1\s*=" "$conf" 2>/dev/null | tail -1 | sed -E 's/.*=\s*//'; }
+has_root() { grep -qE '^\s*even_deny_root\b' "$conf" 2>/dev/null && echo yes || echo no; }
+if [[ $(current deny) == "$deny" && $(current unlock_time) == "$unlock" ]] \
+   && [[ -z $FL_INTERVAL || $(current fail_interval) == "$FL_INTERVAL" ]] \
+   && [[ -z $FL_ROOT || $(has_root) == "$FL_ROOT" ]]; then
   echo "    already set"
-elif ask "Allow 10 password attempts before a 2-minute lockout?"; then
-  run sudo sed -i -E 's/^#?\s*deny\s*=.*/deny = 10/; s/^#?\s*unlock_time\s*=.*/unlock_time = 120/' /etc/security/faillock.conf
+elif ask "Change the password-attempt rules ($summary)?"; then
+  set_key() {
+    # set_key <name> <value>: uncomment/replace the line, or append it.
+    if grep -qE "^#?\s*$1\s*=" "$conf"; then
+      run sudo sed -i -E "s/^#?\s*$1\s*=.*/$1 = $2/" "$conf"
+    else
+      printf '    $ echo "%s = %s" >> %s\n' "$1" "$2" "$conf"
+      (( DRY )) || echo "$1 = $2" | sudo tee -a "$conf" >/dev/null
+    fi
+  }
+  set_key deny "$deny"
+  set_key unlock_time "$unlock"
+  [[ -n $FL_INTERVAL ]] && set_key fail_interval "$FL_INTERVAL"
+  if [[ $FL_ROOT == yes ]]; then
+    if grep -qE '^#\s*even_deny_root\b' "$conf"; then run sudo sed -i -E 's/^#\s*even_deny_root\b.*/even_deny_root/' "$conf"
+    elif ! grep -qE '^\s*even_deny_root\b' "$conf"; then (( DRY )) || echo "even_deny_root" | sudo tee -a "$conf" >/dev/null; fi
+  elif [[ $FL_ROOT == no ]]; then
+    run sudo sed -i -E 's/^\s*even_deny_root\b.*/# even_deny_root/' "$conf"
+  fi
 else
   echo "    skipped"
 fi

@@ -99,9 +99,15 @@ ColumnLayout {
   SettingsGroup {
     title: "Steam"
     footer: "game-performance switches to the Performance power mode while the game runs (CachyOS); mangohud shows the overlay."
-    InfoRow { title: "Launch options for best performance"; value: "game-performance %command%"; mono: true }
+    InfoRow {
+      title: "Launch options for best performance"
+      help: "Paste into a game's Steam Properties → Launch Options. <b>game-performance</b> (CachyOS) switches to the Performance power mode while the game runs and back afterwards; <b>%command%</b> stands for the game itself."
+      value: "game-performance %command%"
+      mono: true
+    }
     ButtonRow {
       title: "With the MangoHud overlay"
+      help: "MangoHud draws an overlay in the game with FPS, frame times, temperatures and load. Its look is set below."
       subtitle: "game-performance mangohud %command%"
       buttonText: "Copy"
       buttonIcon: "󰆏"

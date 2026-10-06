@@ -6,7 +6,10 @@ import qs.Commons
 import qs.Services
 
 // Notification popups on the focused monitor, in the corner picked in
-// System Settings > Notifications (under the bar when it's at the top).
+// System Settings > Notifications. The compositor already keeps layer surfaces
+// with exclusiveZone 0 clear of the bar's reserved space, so the margins only
+// add the gap between the bar and the popups (adding the bar's height again
+// left a big empty band).
 PanelWindow {
   id: root
 
@@ -19,10 +22,10 @@ PanelWindow {
 
   anchors { top: atTop; bottom: !atTop; left: atLeft; right: !atLeft }
   margins {
-    top: Config.bar.margin + (ShellState.barVisible ? Config.bar.height + Theme.gap : 0)
-    bottom: Config.bar.margin + Theme.gap
-    left: Config.bar.margin
-    right: Config.bar.margin
+    top: Theme.gap
+    bottom: Theme.gap
+    left: Config.bar.floating ? Config.bar.margin : Theme.gap
+    right: Config.bar.floating ? Config.bar.margin : Theme.gap
   }
   implicitWidth: 380
   implicitHeight: Math.max(1, column.implicitHeight)

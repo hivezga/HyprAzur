@@ -132,6 +132,7 @@ ColumnLayout {
     TextRow {
       key: "keyboard.extraOptions"
       title: "Other XKB options"
+      help: "XKB is the system that turns key presses into characters. Its options remap keys, e.g. <i>altwin:swap_lalt_lwin</i> swaps Alt and the Super key. Full list: <i>man xkeyboard-config</i>."
       subtitle: "Comma-separated, e.g. altwin:swap_lalt_lwin"
       placeholder: "none"
       mono: true

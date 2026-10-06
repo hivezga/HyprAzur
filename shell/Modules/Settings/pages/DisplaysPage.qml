@@ -110,6 +110,7 @@ ColumnLayout {
       icon: "󰍹"
       iconTint: Theme.green
       title: "Manage displays here"
+      help: "Lets Settings own your monitor layout (resolution, position, scale). Off: HyprAzur uses ~/.config/hypr/monitors.lua, which you edit by hand."
       subtitle: page.live.map(m => `${m.name} ${m.width}×${m.height} @ ${Math.round(m.refreshRate)} Hz`).join("   ·   ")
       resettable: false
       PushButton { text: "Manage displays"; primary: true; onClicked: importProc.running = true }
@@ -225,6 +226,7 @@ ColumnLayout {
     ChoiceRow {
       anchor: "displays.refresh"
       title: "Refresh rate"
+      help: "How many times per second the screen redraws. Higher is smoother (mouse, scrolling, games) and uses slightly more power. Pick the highest your monitor offers."
       readonly property var res: page.current ? page.splitMode(page.current.mode).res : ""
       options: ((page.modes(page.currentLive))[res] || []).sort((a, b) => b - a).map(r => ({ value: r, label: (Math.round(r * 100) / 100) + " Hz" }))
       value: page.current ? page.splitMode(page.current.mode).rate : 0
@@ -233,6 +235,7 @@ ColumnLayout {
     ChoiceRow {
       anchor: "displays.scale"
       title: "Scale"
+      help: "Makes everything bigger without lowering the resolution: 125% shows text and controls a quarter larger. Pick fractional values (125%, 150%) only if 100% or 200% look wrong — some older (XWayland) apps get blurry at fractional scales."
       subtitle: "Bigger text and controls on high-resolution screens"
       options: [1, 1.25, 1.333333, 1.5, 1.6, 1.666667, 1.75, 2, 2.5, 3].map(s => ({ value: s, label: Math.round(s * 100) + "%" }))
       value: page.current ? page.current.scale : 1
@@ -248,6 +251,7 @@ ColumnLayout {
     SwitchRow {
       anchor: "displays.bitdepth"
       title: "10-bit color"
+      help: "Sends 1024 shades per color channel to the monitor instead of 256, which removes visible banding in gradients. Needs a 10-bit capable monitor and cable; some screen recorders and older apps show wrong colors with it."
       subtitle: "Smoother gradients; some apps and screen recorders don't support it"
       checked: page.current ? page.current.bitdepth === 10 : false
       onToggled: c => page.update(page.selected, { bitdepth: c ? 10 : 8 })
@@ -276,6 +280,7 @@ ColumnLayout {
     SettingsRow {
       anchor: "displays.brightness"
       title: "Brightness"
+      help: "Changes the monitor's own backlight over the cable (DDC/CI), like its physical buttons. Needs DDC/CI turned on in the monitor's menu."
       subtitle: page.brightness < 0 ? "Needs monitors with DDC/CI and access to /dev/i2c-*" : "External monitors (DDC/CI); changes take a moment"
       resettable: false
       enabled: page.brightness >= 0
@@ -301,6 +306,7 @@ ColumnLayout {
   SettingsGroup {
     visible: page.managed && page.draft.length > 1
     title: "Workspaces"
+    help: "Workspaces are separate desktops (SUPER + 1…0). Each can be tied to one display, so SUPER + 6 always shows up on your right monitor, say. “Any display” opens it on whichever display has focus."
     footer: "Which display each workspace opens on."
 
     readonly property var rules: Settings.get("displays.workspaces") || []

@@ -587,7 +587,7 @@ settings() {
       [[ ${1:-} == open ]] && shift
       shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
       ;;
-    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals|software|updates|pkg-search) settings_py "$@" ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals|software|updates|pkg-search|pkg-info) settings_py "$@" ;;
     -h|--help|help) settings_py help ;;
     *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
   esac

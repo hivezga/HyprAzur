@@ -64,6 +64,7 @@ ColumnLayout {
     SwitchRow {
       anchor: "idle.pause"
       title: "Caffeine: keep the screen awake"
+      help: "Pauses the idle timers (lock, screen off, sleep) until you turn it off — handy for presentations or long downloads. Video players and fullscreen games already do this on their own."
       subtitle: "No idle lock or screen-off until you turn this off (SUPER + CTRL + I, or the cup in the bar)"
       checked: Caffeine.active
       onToggled: Caffeine.toggle()

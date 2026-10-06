@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Components
 
 // A titled, rounded group of rows (macOS "inset grouped" list).
 ColumnLayout {
@@ -8,6 +9,8 @@ ColumnLayout {
 
   property string title: ""
   property string footer: ""
+  // Explains the whole group (ⓘ next to the title).
+  property string help: ""
   default property alias rows: body.data
   // Optional control shown at the right of the title (e.g. a filter).
   property alias headerExtra: extra.data
@@ -20,6 +23,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Layout.leftMargin: 4
     Text {
+      Layout.maximumWidth: implicitWidth
       Layout.fillWidth: true
       text: root.title
       color: Theme.foreground
@@ -27,6 +31,8 @@ ColumnLayout {
       font.pixelSize: Theme.fontSm + 2
       font.weight: Font.DemiBold
     }
+    HelpTip { text: root.help; title: root.title }
+    Item { Layout.fillWidth: true; visible: extra.children.length > 0 }
     Row { id: extra; spacing: 6 }
   }
 

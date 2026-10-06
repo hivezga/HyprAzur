@@ -261,7 +261,8 @@ function sidebar() {
 }
 
 // Search: pages whose title/keywords match, and rows whose label/keywords match.
-function search(query) {
+// helpFor(anchor) returns a row's help text (from the schema); matches there rank last.
+function search(query, helpFor) {
   var q = query.trim().toLowerCase()
   if (!q) return []
   var words = q.split(/\s+/)
@@ -281,6 +282,7 @@ function search(query) {
     for (var r = 0; r < p.rows.length; r++) {
       var row = p.rows[r]
       if (hits(row[1] + " " + (row[2] || ""))) out.push({ page: id, anchor: row[0], label: row[1], score: rank(row[1], 1), n: out.length })
+      else if (helpFor && hits(String(helpFor(row[0]) || "").replace(/<[^>]*>/g, ""))) out.push({ page: id, anchor: row[0], label: row[1], score: 0, n: out.length })
     }
   }
   out.sort(function (a, b) { return b.score - a.score || a.n - b.n })

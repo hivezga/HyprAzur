@@ -114,6 +114,7 @@ ColumnLayout {
 
   SettingsGroup {
     title: "Environment variables"
+    help: "Named values every app can read at start, e.g. <i>MOZ_ENABLE_WAYLAND=1</i>. Used to turn on app features or work around bugs. They apply at the next login."
     footer: "Exported for the whole session (added to ~/.config/uwsm/env through Settings). Takes effect at the next login."
 
     Repeater {

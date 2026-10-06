@@ -5,8 +5,9 @@ import qs.Commons
 import qs.Components
 import qs.Services
 
-// One row of a SettingsGroup: [chip] title/subtitle ............ [badges] [↺] [control]
+// One row of a SettingsGroup: [chip] title ⓘ/subtitle ............ [badges] [↺] [control]
 // key: the setting this row edits (shows "reset to default" and override badges).
+// help: what the setting does, shown by the ⓘ; defaults to the key's "help" in the schema.
 Item {
   id: row
 
@@ -14,6 +15,7 @@ Item {
   property string subtitle: ""
   property string key: ""
   property string anchor: key
+  property string help: key !== "" ? (Settings.spec(key).help || "") : ""
   property string icon: ""
   property color iconTint: Theme.accent
   property bool resettable: key !== ""
@@ -42,6 +44,9 @@ Item {
     return true
   }
 
+  // Set to force the hairline above this row on/off (rows nested in a sub-layout).
+  property var separator: undefined
+
   function flash() { flashAnim.restart() }
 
   Rectangle {
@@ -63,7 +68,7 @@ Item {
   }
 
   Rectangle {
-    visible: !row.first
+    visible: row.separator !== undefined ? row.separator : !row.first
     anchors.top: parent.top
     anchors.left: parent.left
     anchors.right: parent.right
@@ -98,13 +103,26 @@ Item {
     ColumnLayout {
       Layout.fillWidth: true
       spacing: 1
-      Text {
+      // Title, then the ⓘ right after its text (the title elides first when space is short).
+      Item {
         Layout.fillWidth: true
-        text: row.title
-        color: Theme.foreground
-        elide: Text.ElideRight
-        font.family: Theme.fontFamilyUi
-        font.pixelSize: Theme.fontSm + 2
+        implicitHeight: titleText.implicitHeight
+        Text {
+          id: titleText
+          width: Math.min(implicitWidth, parent.width - (tip.visible ? tip.width + 4 : 0))
+          text: row.title
+          color: Theme.foreground
+          elide: Text.ElideRight
+          font.family: Theme.fontFamilyUi
+          font.pixelSize: Theme.fontSm + 2
+        }
+        HelpTip {
+          id: tip
+          x: titleText.width + 4
+          anchors.verticalCenter: titleText.verticalCenter
+          text: row.help
+          title: row.title
+        }
       }
       Text {
         visible: row.subtitle !== ""

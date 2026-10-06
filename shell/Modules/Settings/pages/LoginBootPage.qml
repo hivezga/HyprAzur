@@ -22,7 +22,12 @@ ColumnLayout {
   property string theme: ""
   property string wallpaper: ""
   property string preview: ""
-  property var faillock: ({})
+  property var faillock: ({})          // what /etc/security/faillock.conf says now
+  property var fl: ({})                // the rules being edited
+  property bool flEdited: false
+  readonly property bool flDirty: JSON.stringify(fl) !== JSON.stringify(faillock)
+  function setFl(k, v) { const n = Object.assign({}, fl); n[k] = v; fl = n; flEdited = true }
+  function minutes(s) { return s % 60 === 0 ? (s / 60) + " min" : s + " s" }
   property bool doSddm: true
   property bool doPlymouth: true
   property bool doLimine: true
@@ -41,7 +46,7 @@ ColumnLayout {
 
   Process {
     id: statusProc
-    command: ["sh", "-c", "cat /var/lib/hyprazur/system.json 2>/dev/null || echo '{}'; echo '---'; plymouth-set-default-theme 2>/dev/null; echo '---'; test -d /usr/share/sddm/themes/hyprazur && echo yes; echo '---'; readlink -f \"$HOME/.local/state/hyprazur/current/background\"; echo '---'; cat \"$HOME/.local/state/hyprazur/current/theme.name\"; echo '---'; grep -E '^\\s*(deny|unlock_time)\\s*=' /etc/security/faillock.conf"]
+    command: ["sh", "-c", "cat /var/lib/hyprazur/system.json 2>/dev/null || echo '{}'; echo '---'; plymouth-set-default-theme 2>/dev/null; echo '---'; test -d /usr/share/sddm/themes/hyprazur && echo yes; echo '---'; readlink -f \"$HOME/.local/state/hyprazur/current/background\"; echo '---'; cat \"$HOME/.local/state/hyprazur/current/theme.name\"; echo '---'; grep -E '^\\s*(deny|unlock_time|fail_interval)\\s*=|^\\s*even_deny_root' /etc/security/faillock.conf"]
     stdout: StdioCollector {
       onStreamFinished: {
         const parts = text.split("---\n")
@@ -50,12 +55,15 @@ ColumnLayout {
         page.sddmInstalled = (parts[2] || "").trim() === "yes"
         page.wallpaper = (parts[3] || "").trim()
         page.theme = (parts[4] || "").trim()
-        const fl = {}
+        // pam_faillock's built-in defaults, then what faillock.conf sets.
+        const fl = { deny: 3, unlock_time: 600, fail_interval: 900, even_deny_root: false }
         for (const line of (parts[5] || "").split("\n")) {
           const m = line.match(/^\s*(\w+)\s*=\s*(\d+)/)
           if (m) fl[m[1]] = parseInt(m[2])
+          else if (/^\s*even_deny_root/.test(line)) fl.even_deny_root = true
         }
         page.faillock = fl
+        if (!page.flEdited) page.fl = Object.assign({}, fl)
       }
     }
   }
@@ -95,19 +103,69 @@ ColumnLayout {
   }
 
   SettingsGroup {
+    title: "Password attempts"
+    help: "Too many wrong passwords in a row lock your account for a while (<b>pam_faillock</b>), so nobody can guess it by trying thousands of times. Every place you type your password counts: the lock screen, the login screen, <i>sudo</i> in a terminal.<br>While locked, even the right password is refused — wait out the lockout or log in as another admin and run <i>faillock --user NAME --reset</i>."
+    footer: page.flDirty ? "Apply opens a terminal and asks for your password (a snapshot of / is taken first)." : ""
+
+    ChoiceRow {
+      anchor: "login.faillock"
+      title: "Lock the account after"
+      help: "How many wrong passwords in a row are allowed. <b>Never</b> turns lockouts off — convenient, but it lets someone at your computer keep guessing."
+      value: page.fl.deny
+      options: [0, 3, 5, 10, 15, 20].map(n => ({ value: n, label: n === 0 ? "Never" : n + " wrong passwords" }))
+      onChosen: v => page.setFl("deny", v)
+    }
+    ChoiceRow {
+      visible: page.fl.deny !== 0
+      title: "For"
+      help: "How long the account stays locked; after that the counter resets and you can try again."
+      value: page.fl.unlock_time
+      options: [60, 120, 300, 600, 1800, 3600].concat([60, 120, 300, 600, 1800, 3600].indexOf(page.fl.unlock_time) < 0 && page.fl.unlock_time ? [page.fl.unlock_time] : [])
+               .map(n => ({ value: n, label: page.minutes(n) }))
+      onChosen: v => page.setFl("unlock_time", v)
+    }
+    ChoiceRow {
+      visible: page.fl.deny !== 0
+      title: "Counting mistakes over"
+      help: "Wrong passwords only add up if they happen within this window. A typo now and another an hour later don't count together."
+      value: page.fl.fail_interval
+      options: [300, 900, 1800, 3600].concat([300, 900, 1800, 3600].indexOf(page.fl.fail_interval) < 0 && page.fl.fail_interval ? [page.fl.fail_interval] : [])
+               .map(n => ({ value: n, label: "the last " + page.minutes(n) }))
+      onChosen: v => page.setFl("fail_interval", v)
+    }
+    SwitchRow {
+      visible: page.fl.deny !== 0
+      title: "Also lock the root account"
+      help: "Normally root is never locked out, so an administrator can always get in to fix things. Turning this on protects root from guessing too, at the risk of locking yourself out of recovery."
+      checked: !!page.fl.even_deny_root
+      onToggled: c => page.setFl("even_deny_root", c)
+    }
+    SettingsRow {
+      title: page.faillock.deny === 0 ? "Now: never locks" : `Now: ${page.faillock.deny} tries, then a ${page.minutes(page.faillock.unlock_time || 600)} lockout`
+      resettable: false
+      PushButton { visible: page.flDirty; text: "Undo"; onClicked: { page.fl = Object.assign({}, page.faillock); page.flEdited = false } }
+      PushButton {
+        text: "Apply…"
+        primary: true
+        enabled: page.flDirty
+        onClicked: {
+          Cli.term([Paths.root + "/system/apply.sh", "--only", "faillock", "--deny", String(page.fl.deny), "--unlock-time", String(page.fl.unlock_time),
+                    "--fail-interval", String(page.fl.fail_interval), "--even-deny-root", page.fl.even_deny_root ? "yes" : "no"], { hold: true })
+          page.flEdited = false
+          refreshTimer.restart()
+        }
+      }
+    }
+  }
+
+  SettingsGroup {
     title: "System"
     footer: "Each opens a terminal and asks for your password."
 
     ButtonRow {
-      anchor: "login.faillock"
-      title: "Password attempts"
-      subtitle: page.faillock.deny ? `${page.faillock.deny} tries, then a ${Math.round((page.faillock.unlock_time || 600) / 60)}-minute lockout` : "System default: 3 tries, then a 10-minute lockout"
-      buttonText: "Allow 10 tries…"
-      onPressed: Cli.term([Paths.root + "/system/apply.sh", "--only", "faillock"], { hold: true })
-    }
-    ButtonRow {
       title: "CPU scheduler at startup"
-      subtitle: "scx_lavd in Auto mode (latency-focused)"
+      subtitle: "scx_lavd in Auto mode, following the power mode (latency-focused)"
+      help: "Installs HyprAzur's scx_loader config: start <b>scx_lavd</b> at boot, and in Auto mode let it follow your power mode (<i>--autopower</i>). See Power for what each scheduler does."
       buttonText: "Set up…"
       onPressed: Cli.term([Paths.root + "/system/apply.sh", "--only", "scx"], { hold: true })
     }

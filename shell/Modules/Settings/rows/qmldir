@@ -9,3 +9,4 @@ SliderRow 1.0 SliderRow.qml
 StepperRow 1.0 StepperRow.qml
 SwitchRow 1.0 SwitchRow.qml
 TextRow 1.0 TextRow.qml
+PackageRow 1.0 PackageRow.qml

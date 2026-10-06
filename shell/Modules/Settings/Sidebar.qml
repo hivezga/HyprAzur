@@ -15,7 +15,7 @@ Rectangle {
   signal selected(string id, string anchor)
 
   readonly property string query: searchInput.text
-  readonly property var results: Pages.search(query)
+  readonly property var results: Pages.search(query, k => (Config.schema[k] || {}).help || "")
   readonly property bool searching: query.trim() !== ""
   property int highlighted: 0
   property string themeName: ""

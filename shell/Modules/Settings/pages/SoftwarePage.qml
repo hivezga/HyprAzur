@@ -19,6 +19,16 @@ ColumnLayout {
   property var results: []
   property string query: ""
   property string migrateLog: ""
+  property bool showUpdates: false
+  property string openSet: ""          // package set whose contents are listed
+  property var pkgInfo: ({})           // name -> { description, version }
+
+  function loadInfo(names) {
+    const todo = names.filter(n => !(n in pkgInfo))
+    if (!todo.length || infoQuery.running) return
+    infoQuery.command = [Paths.cli, "settings", "pkg-info"].concat(todo.slice(0, 300))
+    infoQuery.running = true
+  }
 
   function refresh() { infoProc.running = true; updProc.running = true }
   Component.onCompleted: refresh()
@@ -33,6 +43,10 @@ ColumnLayout {
     command: [Paths.cli, "settings", "updates"]
     onStarted: page.upd = null
     stdout: StdioCollector { onStreamFinished: { try { page.upd = JSON.parse(text) } catch (e) { page.upd = { repo: 0, aur: 0, packages: [] } } } }
+  }
+  Process {
+    id: infoQuery
+    stdout: StdioCollector { onStreamFinished: { try { page.pkgInfo = Object.assign({}, page.pkgInfo, JSON.parse(text)) } catch (e) {} } }
   }
   Process {
     id: searchProc
@@ -70,10 +84,24 @@ ColumnLayout {
       PushButton { text: "Update…"; primary: true; onClicked: Cli.term([Paths.cli, "update"], { hold: true }) }
     }
     SettingsRow {
-      visible: !!page.upd && page.upd.packages.length > 0
-      title: "Packages"
-      subtitle: page.upd ? page.upd.packages.slice(0, 30).join(", ") + (page.upd.packages.length > 30 ? " …" : "") : ""
+      visible: !!page.upd && (page.upd.items || []).length > 0
+      title: page.showUpdates ? "Hide the list" : "Show what will be updated"
+      subtitle: page.showUpdates || !page.upd ? "" : (page.upd.items || []).slice(0, 8).map(u => u.name).join(", ") + ((page.upd.items || []).length > 8 ? " …" : "")
       resettable: false
+      clickable: true
+      onClicked: { page.showUpdates = !page.showUpdates; if (page.showUpdates) page.loadInfo((page.upd.items || []).map(u => u.name)) }
+      Glyph { text: page.showUpdates ? "󰅃" : "󰅀"; size: Theme.fontMd; color: Theme.foregroundDim }
+    }
+    Repeater {
+      model: page.showUpdates && page.upd ? page.upd.items || [] : []
+      PackageRow {
+        required property var modelData
+        name: modelData.name
+        detail: modelData.old + "  →  " + modelData.new
+        description: (page.pkgInfo[modelData.name] || {}).description || ""
+        badge: modelData.source === "aur" ? "AUR" : (modelData.repo || "repo")
+        badgeTint: modelData.source === "aur" ? Theme.orange : Theme.blue
+      }
     }
   }
 
@@ -93,17 +121,46 @@ ColumnLayout {
     title: "HyprAzur packages"
     Repeater {
       model: Object.keys(page.info.sets)
-      SettingsRow {
+      ColumnLayout {
+        id: setBlock
         required property string modelData
+        required property int index
         readonly property var set: page.info.sets[modelData]
-        anchor: "software.sets"
-        title: ({ core: "Core", desktop: "Desktop", gaming: "Gaming", aur: "From the AUR" })[modelData] || modelData
-        subtitle: set.missing.length ? set.missing.length + " of " + set.total + " missing: " + set.missing.join(", ") : "All " + set.total + " installed"
-        resettable: false
-        PushButton {
-          visible: set.missing.length > 0
-          text: "Install…"
-          onClicked: Cli.term([Paths.cli, "pkg", "install"].concat(set.missing), { hold: true })
+        readonly property bool open: page.openSet === modelData
+        readonly property bool isRow: true
+        Layout.fillWidth: true
+        spacing: 0
+
+        SettingsRow {
+          anchor: "software.sets"
+          separator: setBlock.index > 0
+          title: ({ core: "Core", desktop: "Desktop", gaming: "Gaming", aur: "From the AUR" })[setBlock.modelData] || setBlock.modelData
+          subtitle: setBlock.set.missing.length ? setBlock.set.missing.length + " of " + setBlock.set.total + " missing: " + setBlock.set.missing.join(", ") : "All " + setBlock.set.total + " installed"
+          resettable: false
+          clickable: true
+          onClicked: {
+            page.openSet = setBlock.open ? "" : setBlock.modelData
+            if (!setBlock.open) page.loadInfo(setBlock.set.packages || [])
+          }
+          PushButton {
+            visible: setBlock.set.missing.length > 0
+            text: "Install…"
+            onClicked: Cli.term([Paths.cli, "pkg", "install"].concat(setBlock.set.missing), { hold: true })
+          }
+          Glyph { text: setBlock.open ? "󰅃" : "󰅀"; size: Theme.fontMd; color: Theme.foregroundDim }
+        }
+        Repeater {
+          model: setBlock.open ? setBlock.set.packages || [] : []
+          PackageRow {
+            required property string modelData
+            separator: true
+            readonly property bool missing: setBlock.set.missing.indexOf(modelData) >= 0
+            name: modelData
+            detail: missing ? "not installed" : ((page.pkgInfo[modelData] || {}).version || "")
+            description: (page.pkgInfo[modelData] || {}).description || ""
+            badge: missing ? "missing" : "installed"
+            badgeTint: missing ? Theme.orange : Theme.green
+          }
         }
       }
     }

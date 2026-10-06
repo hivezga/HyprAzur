@@ -5,7 +5,7 @@ import qs.Commons
 import qs.Components
 import qs.Services
 
-// Power profile (CachyOS maps these to sched-ext modes) and session actions.
+// Power mode (power-profiles-daemon; see System Settings > Power for what it changes) and session actions.
 ColumnLayout {
   spacing: Theme.pad
 
@@ -14,19 +14,27 @@ ColumnLayout {
   SectionLabel { text: "Profile" }
   Repeater {
     model: [
-      { profile: PowerProfile.PowerSaver, icon: "󰌪", label: "Power saver", sub: "Quieter, cooler, lower clocks" },
+      { profile: PowerProfile.PowerSaver, icon: "󰌪", label: "Power saver", sub: "Quieter and cooler; CPU boost off" },
       { profile: PowerProfile.Balanced, icon: "󰾅", label: "Balanced", sub: "The everyday default" },
-      { profile: PowerProfile.Performance, icon: "󰓅", label: "Performance", sub: "Max clocks; sched-ext gaming mode" }
+      { profile: PowerProfile.Performance, icon: "󰓅", label: "Performance", sub: "CPU at top clocks as soon as possible" }
     ]
     DeviceRow {
       required property var modelData
-      visible: modelData.profile !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile
+      visible: modelData.profile !== PowerProfile.Performance || Power.hasPerformance
       icon: modelData.icon
       label: modelData.label
       sublabel: modelData.sub
-      current: PowerProfiles.profile === modelData.profile
-      onClicked: PowerProfiles.profile = modelData.profile
+      current: Power.profile === modelData.profile
+      onClicked: Power.set(modelData.profile)
     }
+  }
+  StyledText {
+    visible: Power.error !== ""
+    Layout.fillWidth: true
+    text: Power.error
+    wrapMode: Text.Wrap
+    color: Theme.orange
+    font.pixelSize: Theme.fontSm
   }
 
   SectionLabel { text: "Session"; Layout.topMargin: 4 }

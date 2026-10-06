@@ -1,6 +1,16 @@
 # HyprAzur: sched-ext scheduler started at boot by scx_loader.
 # scx_lavd is latency-focused (built for gaming/interactive desktops).
-# power-profiles-daemon switches modes: Power Saver -> Powersave, Balanced -> Auto,
-# Performance -> Gaming. To compare against plain BORE: `sudo systemctl stop scx_loader`.
+# Auto mode uses --autopower: LAVD follows the power mode (power-profiles-daemon's
+# energy preference): Power saver -> powersave, Balanced -> balanced,
+# Performance -> performance. (scx_loader's own default is --autopilot, which
+# decides from the CPU load instead.) The other modes keep scx_loader's flags.
+# To compare against plain BORE: `sudo systemctl stop scx_loader`.
 default_sched = "scx_lavd"
 default_mode = "Auto"
+
+[scheds.scx_lavd]
+auto_mode = ["--autopower"]
+gaming_mode = ["--performance"]
+lowlatency_mode = ["--performance"]
+powersave_mode = ["--powersave"]
+server_mode = []
