@@ -24,8 +24,12 @@ Scope {
   property string currentTheme: ""
   property string currentWallpaper: ""
 
-  readonly property bool gridMode: mode === "theme" || mode === "wallpaper"
-  readonly property int columns: mode === "wallpaper" ? 3 : 4
+  // Apps show as a grid of big icons until you type; typing switches to a ranked list.
+  readonly property bool appGrid: mode === "apps" && query.trim() === ""
+  readonly property bool gridMode: mode === "theme" || mode === "wallpaper" || appGrid
+  readonly property int columns: mode === "wallpaper" ? 3 : appGrid ? 6 : 4
+  // When it opened: rows and tiles arrive one after another only right after opening.
+  property real openedAt: 0
   readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper)
 
   readonly property var titles: ({
@@ -36,6 +40,7 @@ Scope {
   onOpenChanged: {
     if (open) {
       backStack = []
+      openedAt = Date.now()
       reset()
     }
   }
@@ -110,7 +115,7 @@ Scope {
         const cmd = query.trim().slice(1).trim()
         return cmd ? [{ title: "Run " + cmd, subtitle: "Run in a terminal", icon: "󰆍", run: () => Cli.term(["sh", "-c", cmd], { hold: true }) }] : []
       }
-      return Apps.search(query).slice(0, 60).map(e => ({
+      return Apps.search(query).slice(0, q ? 60 : 120).map(e => ({
         title: e.name,
         subtitle: e.genericName || e.comment || "",
         image: Apps.icon(e),
@@ -258,8 +263,14 @@ Scope {
       Card {
         id: card
         anchors.centerIn: parent
-        width: root.gridMode ? Math.min(parent.width - 80, 980) : 660
-        height: Math.min(parent.height - 120, root.gridMode ? 640 : 560)
+        // Scales with the screen (an ultrawide gets a roomier launcher), within sensible limits.
+        width: Math.min(parent.width - 80, root.mode === "theme" || root.mode === "wallpaper"
+                        ? Math.max(980, parent.width * 0.5) : Math.max(700, Math.min(980, parent.width * 0.3)))
+        // Lists shrink to their results (and grow back), grids use the full height.
+        readonly property real maxHeight: Math.min(parent.height - 120, Math.max(560, parent.height * 0.58))
+        height: root.gridMode ? maxHeight : Math.min(maxHeight, Math.max(300, 172 + list.contentHeight))
+        Behavior on width { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
+        Behavior on height { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
         color: Theme.surfaceStrong
         border.color: Theme.alpha(Theme.accent, 0.25)
 
@@ -338,14 +349,16 @@ Scope {
             highlightMoveDuration: Theme.animFast
             boundsBehavior: Flickable.StopAtBounds
             delegate: LauncherRow {
+              id: r
               width: list.width
               selected: index === root.selected
               onHoveredChanged: if (hovered) root.selected = index
               onClicked: root.activate(index)
+              Arrive { target: r; index: r.index }
             }
           }
 
-          // Grid modes (themes, wallpapers).
+          // Grid modes (apps before you type, themes, wallpapers).
           GridView {
             id: grid
             visible: root.gridMode
@@ -353,17 +366,35 @@ Scope {
             Layout.fillHeight: true
             clip: true
             cellWidth: Math.floor(width / root.columns)
-            cellHeight: Math.floor(cellWidth * 0.62) + 44
+            cellHeight: root.appGrid ? 124 : Math.floor(cellWidth * 0.62) + 44
             model: root.gridMode ? root.items : []
             currentIndex: root.selected
             highlightMoveDuration: Theme.animFast
             boundsBehavior: Flickable.StopAtBounds
-            delegate: LauncherTile {
+            delegate: root.appGrid ? appTile : imageTile
+          }
+          Component {
+            id: appTile
+            LauncherAppTile {
+              id: t
               width: grid.cellWidth
               height: grid.cellHeight
               selected: index === root.selected
               onHoveredChanged: if (hovered) root.selected = index
               onClicked: root.activate(index)
+              Arrive { target: t; index: t.index }
+            }
+          }
+          Component {
+            id: imageTile
+            LauncherTile {
+              id: t
+              width: grid.cellWidth
+              height: grid.cellHeight
+              selected: index === root.selected
+              onHoveredChanged: if (hovered) root.selected = index
+              onClicked: root.activate(index)
+              Arrive { target: t; index: t.index }
             }
           }
 
@@ -396,6 +427,24 @@ Scope {
           }
         }
       }
+    }
+  }
+
+  // Fades a row or tile in, a little after the one before it — only right after
+  // the launcher opens (not on every keystroke).
+  component Arrive: Item {
+    id: arrive
+    required property Item target
+    required property int index
+    Component.onCompleted: {
+      if (Theme.reduceMotion || Date.now() - root.openedAt > 300 || index > 24) return
+      target.opacity = 0
+      anim.start()
+    }
+    SequentialAnimation {
+      id: anim
+      PauseAnimation { duration: Math.min(index, 24) * Theme.stagger }
+      NumberAnimation { target: arrive.target; property: "opacity"; to: 1; duration: Theme.anim; easing.type: Theme.easing }
     }
   }
 
