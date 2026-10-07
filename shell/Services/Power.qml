@@ -15,6 +15,9 @@ Singleton {
   readonly property bool hasPerformance: PowerProfiles.hasPerformanceProfile
   property string error: ""
   readonly property bool switching: setProc.running
+  // Whether the system allows sleep (logind CanSuspend). system/apply.sh turns
+  // it off on NVIDIA desktops; every "Sleep" button and setting hides then.
+  property bool canSuspend: true
 
   // sysfs readout (refresh() re-reads it).
   property var cpu: ({})
@@ -43,7 +46,7 @@ Singleton {
     setProc.running = true
   }
 
-  function refresh() { infoProc.running = true }
+  function refresh() { infoProc.running = true; sleepProc.running = true }
 
   // A failure message in plain words, with what to do about it.
   function explain(raw) {
@@ -93,6 +96,13 @@ Singleton {
         root.cpu = out
       }
     }
+  }
+
+  Process {
+    id: sleepProc
+    command: ["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend"]
+    // `s "yes"`; "challenge" still sleeps after asking. Unknown (no output) keeps it allowed.
+    stdout: StdioCollector { onStreamFinished: { const m = text.match(/"(\w+)"/); if (m) root.canSuspend = m[1] === "yes" || m[1] === "challenge" } }
   }
 
   Component.onCompleted: refresh()

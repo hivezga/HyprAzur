@@ -211,7 +211,7 @@ Kept outside the shell (proven tools):
 | Phase | State | Verified how |
 |---|---|---|
 | 0 Foundations | ✅ | repo, packages, local git, backups in `~/.local/state/hyprazur/backups/` |
-| 1 System baseline | ✅ monitors (180/165 Hz, VRR mode 3) live · ⏳ sched-ext needs `system/apply.sh` · ⏳ suspend test | `hyprctl monitors` |
+| 1 System baseline | ✅ monitors (180/165 Hz, VRR mode 3) live · ✅ scx_lavd via scx_loader · ✅ sleep off on NVIDIA desktops (`apply.sh` step `sleep`; not tested, by choice) | `hyprctl monitors`, `systemctl is-active scx_loader` |
 | 2 Session & Hyprland | ✅ live in the current session · ⏳ uwsm session needs a re-login | `Hyprland --verify-config`, `hyprctl configerrors` |
 | 3 Shell S0–S6 | ✅ bar, notifications, launcher/menu/pickers, panels, OSD, cheatsheet, wallpaper · ✅ lock preview · ⏳ lock authentication (opt-in) | screenshots of every surface, `journalctl --user -u hyprazur-shell` |
 | 4 Theme engine | ✅ 22 themes; Hyprland, kitty, GTK/libadwaita, Qt, btop, fish, starship, hyprlock, MangoHud, shell | live switch to Tokyo Night and back (0.15 s) |
@@ -223,4 +223,4 @@ Kept outside the shell (proven tools):
 | 9 Tune-up (P6–P9) | ✅ help tooltips everywhere, honest Power page (boost/EPP readout, scheduler guide, lavd --autopower), package lists, faillock editor · ✅ Bar 2.0 (any edge, module layout editor, working themed tray, weather/privacy/recording/updates/keyboard modules) · ✅ App Rules, game library, Sound 2.0 (rename/hide/balance/profiles/cards off/boost/EQ) · ✅ Your Account (picture, name, password; lock + login screen) · ⏳ SDDM avatar and faillock rules need `apply.sh` | offscreen renders of every new page, live bar on all four edges, live EQ/WirePlumber round-trips, `hyprctl configerrors` |
 
 Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
-Plymouth splash at boot, Limine menu at boot, suspend/resume, scx_lavd vs BORE in a real game.
+Plymouth splash at boot, Limine menu at boot, scx_lavd vs BORE in a real game.

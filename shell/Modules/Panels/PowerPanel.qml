@@ -43,6 +43,7 @@ ColumnLayout {
     spacing: 6
     Repeater {
       model: [["󰌾", "lock", Theme.foreground], ["󰤄", "suspend", Theme.foreground], ["󰍃", "logout", Theme.foreground], ["󰜉", "reboot", Theme.yellow], ["󰐥", "poweroff", Theme.red]]
+        .filter(b => b[1] !== "suspend" || Power.canSuspend)
       IconButton {
         required property var modelData
         Layout.fillWidth: true

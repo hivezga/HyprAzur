@@ -190,9 +190,10 @@ ColumnLayout {
       options: [
         { value: "menu", label: "Show the power menu" }, { value: "lock", label: "Lock the screen" },
         { value: "suspend", label: "Sleep" }, { value: "poweroff", label: "Shut down" }, { value: "ignore", label: "Do nothing" }
-      ]
+      ].filter(o => o.value !== "suspend" || Power.canSuspend)
     }
     NavRow {
+      visible: Power.canSuspend
       title: "Sleep when idle"
       value: Settings.get("idle.suspendAfter") ? Math.round(Settings.get("idle.suspendAfter") / 60) + " min" : "Never"
       onClicked: page.nav.open("lock", "idle.suspendAfter")

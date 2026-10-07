@@ -517,7 +517,14 @@ power() {
   local shutdown=(systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- hyprshutdown)
   case ${1:-} in
     lock) lock ;;
-    suspend) systemctl suspend ;;
+    suspend)
+      # Off on NVIDIA desktops (system/apply.sh); say so instead of failing silently
+      # when it's reached from the power button or an old keybind.
+      if [[ -f /etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf ]]; then
+        notify "Sleep is turned off" "This computer has an NVIDIA graphics card, where waking up from sleep is unreliable." -i system-suspend
+        die "sleep is turned off on this computer (/etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf)"
+      fi
+      systemctl suspend ;;
     logout) exec "${shutdown[@]}" -t "Logging out…" ;;
     reboot) exec "${shutdown[@]}" -t "Restarting…" -p "systemctl reboot" ;;
     poweroff) exec "${shutdown[@]}" -t "Shutting down…" -p "systemctl poweroff" ;;

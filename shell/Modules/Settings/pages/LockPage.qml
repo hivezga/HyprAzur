@@ -44,6 +44,7 @@ ColumnLayout {
 
   SettingsGroup {
     title: "When the computer is idle"
+    footer: Power.canSuspend ? "" : "Sleep is turned off on this computer: it has an NVIDIA graphics card, where waking up from sleep is unreliable. (Set by system/apply.sh; delete /etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf to allow it.)"
 
     ChoiceRow {
       key: "idle.lockAfter"
@@ -57,10 +58,11 @@ ColumnLayout {
     }
     ChoiceRow {
       key: "idle.suspendAfter"
+      visible: Power.canSuspend
       title: "Sleep after"
       options: page.minutes("idle.suspendAfter", [15, 20, 30, 45, 60, 120, 180], "Never")
     }
-    SwitchRow { key: "idle.lockBeforeSleep"; title: "Lock before sleeping" }
+    SwitchRow { key: "idle.lockBeforeSleep"; title: "Lock before sleeping"; visible: Power.canSuspend }
     SwitchRow {
       anchor: "idle.pause"
       title: "Caffeine: keep the screen awake"

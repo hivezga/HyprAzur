@@ -24,7 +24,7 @@ Scope {
     { key: "O", label: "Log out", icon: "󰍃", cmd: "logout", confirm: true },
     { key: "R", label: "Restart", icon: "󰜉", cmd: "reboot", confirm: true },
     { key: "P", label: "Shut down", icon: "󰐥", cmd: "poweroff", confirm: true, danger: true }
-  ]
+  ].filter(a => a.cmd !== "suspend" || Power.canSuspend)
 
   onOpenChanged: {
     if (open) { closing = false; selected = 0; armed = -1; uptimeFile.reload() }

@@ -167,7 +167,7 @@ Scope {
         { title: "Log out", icon: "󰍃", run: () => Cli.hyprazur(["power", "logout"]) },
         { title: "Restart", icon: "󰜉", run: () => Cli.hyprazur(["power", "reboot"]) },
         { title: "Shut down", icon: "󰐥", danger: true, run: () => Cli.hyprazur(["power", "poweroff"]) }
-      ]
+      ].filter(e => e.title !== "Suspend" || Power.canSuspend)
     } else if (mode === "theme") {
       return themes.filter(t => matches(t.name, q)).map(t => ({
         title: pretty(t.name),

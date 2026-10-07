@@ -3,7 +3,7 @@
 #
 #   ~/HyprAzur/system/apply.sh            apply everything below
 #   ~/HyprAzur/system/apply.sh --dry-run  only print what would change
-#   --only scx,packages,faillock,sddm,plymouth,limine,gaming   just those steps
+#   --only scx,sleep,packages,faillock,sddm,plymouth,limine,gaming   just those steps
 #   --theme <name>       login screen, splash and boot menu in that theme's colors
 #   --wallpaper <file>   ... with this picture as the login/boot background
 #   --deny <n> --unlock-time <s> --fail-interval <s> --even-deny-root yes|no
@@ -106,6 +106,30 @@ run sudo systemctl enable --now scx_loader.service
 # A running loader keeps its old config until restarted.
 (( scx_changed )) && run sudo systemctl restart scx_loader.service
 DONE+=(scx)
+fi
+
+if want sleep; then
+# Sleep follows the hardware: off on desktops with an NVIDIA GPU (resume there is
+# unreliable and untested), allowed everywhere else. Laptops keep it: closing
+# the lid without sleep drains the battery and heats up a bag.
+sleep_conf=/etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf
+nvidia=0 laptop=0
+for d in /sys/bus/pci/devices/*; do
+  [[ $(cat "$d/class" 2>/dev/null) == 0x03* && $(cat "$d/vendor" 2>/dev/null) == 0x10de ]] && nvidia=1
+done
+compgen -G "/sys/class/power_supply/BAT*" >/dev/null && laptop=1
+if (( nvidia && ! laptop )); then
+  step "Sleep: off (NVIDIA GPU on a desktop)"
+  install_file etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf "$sleep_conf"
+else
+  step "Sleep: allowed ($( (( nvidia )) && echo "NVIDIA laptop" || echo "no NVIDIA GPU"))"
+  if [[ -f $sleep_conf ]]; then
+    run sudo rm -f "$sleep_conf"
+  else
+    echo "    nothing to change"
+  fi
+fi
+DONE+=(sleep)
 fi
 
 # ---------------------------------------------------------------- Phase 2 --
