@@ -4,7 +4,8 @@
 #   ./install.sh          copy HyprAzur into ~/.local/share/hyprazur, config stubs once
 #   ./install.sh --dev    symlink everything to this repo (live editing; repo tracks your config)
 #
-# Safe to re-run. Anything it replaces is backed up to
+# Safe to re-run: that's how HyprAzur updates (`hyprazur update` pulls this clone and
+# re-runs it). Anything it replaces is backed up to
 # ~/.local/state/hyprazur/backups/<timestamp>/ first.
 
 set -euo pipefail
@@ -29,33 +30,70 @@ backup() {
   echo "    backed up ~/$rel"
 }
 
+# One line per stub placed in copy mode: "<path>\t<sha256 of the version we last shipped>".
 MANIFEST="$STATE/installed-stubs"
 
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+
+shipped_hash() {
+  # shipped_hash <dest>: the hash recorded for a stub (empty for old hash-less lines); fails if unlisted.
+  awk -F'\t' -v d="$1" '$1 == d { found = 1; h = $2 } END { print h; exit !found }' "$MANIFEST" 2>/dev/null
+}
+
+record_stub() {
+  # record_stub <dest> <hash>
+  local tmp
+  tmp=$(mktemp)
+  awk -F'\t' -v d="$1" '$1 != d' "$MANIFEST" >"$tmp" 2>/dev/null || true
+  printf '%s\t%s\n' "$1" "$2" >>"$tmp"
+  mv "$tmp" "$MANIFEST"
+}
+
 place() {
-  # place <src> <dest>: symlink (dev) or copy-once (copy) a user-facing file.
-  # Copy mode records every stub it places in $MANIFEST; a file listed there is
-  # the user's from then on and is never overwritten. Anything else at that path
-  # (e.g. CachyOS's stock hyprland.lua) is backed up and replaced once.
-  local src=$1 dest=$2
+  # place <src> <dest>: symlink (dev) or copy (copy) a user-facing stub.
+  # Copy mode: a stub listed in $MANIFEST is the user's. When HyprAzur ships a new
+  # version of it, an untouched stub (still what we shipped) is updated; an edited
+  # one is kept, with a note. Anything else at that path (e.g. CachyOS's stock
+  # hyprland.lua) is backed up and replaced once.
+  local src=$1 dest=$2 shipped new rel
   mkdir -p "$(dirname "$dest")"
   if [[ $MODE == dev ]]; then
     [[ -L $dest && $(readlink "$dest") == "$src" ]] && return 0
     backup "$dest"
     ln -s "$src" "$dest"
-  else
-    if [[ -e $dest ]] && grep -qxF "$dest" "$MANIFEST" 2>/dev/null && [[ ! -L $dest ]]; then
-      return 0
-    fi
-    backup "$dest"
-    cp "$src" "$dest"
-    grep -qxF "$dest" "$MANIFEST" 2>/dev/null || echo "$dest" >>"$MANIFEST"
+    return 0
   fi
+  new=$(sum "$src")
+  if [[ -e $dest && ! -L $dest ]] && shipped=$(shipped_hash "$dest"); then
+    [[ $new == "$shipped" ]] && return 0
+    rel=${dest#"$HOME"/}
+    if cmp -s "$src" "$dest"; then
+      :
+    elif [[ -n $shipped && $(sum "$dest") == "$shipped" ]]; then
+      cp "$src" "$dest"
+      echo "    updated ~/$rel"
+    elif [[ -n $shipped ]]; then
+      echo "    kept your ~/$rel; HyprAzur's version changed: diff ~/$rel $TARGET/config/${src#"$REPO/config/"}"
+    fi
+    record_stub "$dest" "$new"
+    return 0
+  fi
+  backup "$dest"
+  cp "$src" "$dest"
+  record_stub "$dest" "$new"
 }
 
 say "Installing HyprAzur ($MODE mode) from $REPO"
 
+# A first install has nothing for migrations to change (see step 7).
+FRESH=0
+[[ -d $STATE/migrations ]] || FRESH=1
+
 # 1. HyprAzur itself -> ~/.local/share/hyprazur
 mkdir -p "$(dirname "$TARGET")" "$STATE"
+# Where `hyprazur update` pulls from, and the commit it last installed.
+printf '%s\n' "$REPO" >"$STATE/source"
+git -C "$REPO" rev-parse HEAD >"$STATE/source-rev" 2>/dev/null || rm -f "$STATE/source-rev"
 if [[ $MODE == dev ]]; then
   if [[ ! -L $TARGET || $(readlink "$TARGET") != "$REPO" ]]; then
     backup "$TARGET"
@@ -64,7 +102,8 @@ if [[ $MODE == dev ]]; then
 else
   [[ -L $TARGET ]] && rm "$TARGET"
   mkdir -p "$TARGET"
-  for dir in bin lib default shell themes migrations packages system; do
+  # config/: the current stubs, to compare yours against.
+  for dir in bin lib default config shell themes migrations packages system; do
     rm -rf "${TARGET:?}/$dir"
     cp -r "$REPO/$dir" "$TARGET/$dir"
   done
@@ -143,11 +182,17 @@ say "System Settings"
 "$HOME/.local/bin/hyprazur" settings import-legacy >/dev/null || true
 "$HOME/.local/bin/hyprazur" settings apply --all >/dev/null || echo "    (couldn't apply settings; run: hyprazur settings apply)"
 
-# 7. Migrations: a fresh install already has everything they would change.
-mkdir -p "$STATE/migrations"
-for m in "$TARGET"/migrations/*.sh; do
-  [[ -e $m ]] && touch "$STATE/migrations/$(basename "$m")"
-done
+# 7. Migrations: a fresh install already has everything they would change; a
+# re-run (an update) runs the new ones.
+if ((FRESH)); then
+  mkdir -p "$STATE/migrations"
+  for m in "$TARGET"/migrations/*.sh; do
+    [[ -e $m ]] && touch "$STATE/migrations/$(basename "$m")"
+  done
+else
+  say "Migrations"
+  "$HOME/.local/bin/hyprazur" migrate || echo "    (a migration failed; it runs again on the next: hyprazur migrate)"
+fi
 
 say "Done."
 [[ -d $BACKUP ]] && echo "    Replaced files were backed up to $BACKUP"

@@ -7,10 +7,13 @@ status is-interactive; or return
 set -l settings $HOME/.local/state/hyprazur/settings/fish.fish
 test -f $settings; and source $settings
 
-# Prompt: starship replaces CachyOS's pure prompt.
+# Prompt: starship replaces CachyOS's pure prompt. Your own ~/.config/starship.toml
+# wins (it skips the theme colors; ~/.config/hyprazur/themed/starship.toml.tpl keeps them).
 if test "$hyprazur_starship" != 0; and command -q starship
-    set -gx STARSHIP_CONFIG $HOME/.local/state/hyprazur/current/theme/starship.toml
-    test -f $STARSHIP_CONFIG; or set -gx STARSHIP_CONFIG $HOME/.local/share/hyprazur/default/starship/starship.toml
+    if not test -f $HOME/.config/starship.toml
+        set -gx STARSHIP_CONFIG $HOME/.local/state/hyprazur/current/theme/starship.toml
+        test -f $STARSHIP_CONFIG; or set -gx STARSHIP_CONFIG $HOME/.local/share/hyprazur/default/starship/starship.toml
+    end
     starship init fish | source
 end
 

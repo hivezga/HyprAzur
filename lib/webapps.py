@@ -22,7 +22,8 @@ from pathlib import Path
 
 HOME = Path.home()
 APPS = HOME / ".local/share/applications"
-DATA = HOME / ".local/share/hyprazur/webapps"
+# Outside ~/.local/share/hyprazur: that's HyprAzur's own code, replaced on every update.
+DATA = HOME / ".local/share/hyprazur-webapps"
 ICONS = DATA / "icons"
 PROFILES = DATA / "profiles"
 PREFIX = "hyprazur-webapp-"

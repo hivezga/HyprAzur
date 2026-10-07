@@ -552,6 +552,7 @@ session() {
 update() {
   # sudo without a terminal counts as a failed login (pam_faillock) and can lock the account.
   [[ -t 0 ]] || die "run 'hyprazur update' in a terminal (it needs your sudo password)"
+  update_hyprazur
   echo "==> Updating system packages (Snapper takes a snapshot automatically)"
   sudo pacman -Syu
   if have yay; then
@@ -561,6 +562,34 @@ update() {
   echo "==> Running HyprAzur migrations"
   migrate
   echo "==> Done."
+}
+
+update_hyprazur() {
+  # Pull the clone install.sh ran from and re-run it: it replaces HyprAzur's own files,
+  # updates config stubs you haven't edited and runs new migrations. Your files stay.
+  local src rev
+  if [[ -L $HYPRAZUR_PATH ]]; then
+    echo "==> HyprAzur runs from $(readlink -f "$HYPRAZUR_PATH") (--dev install): update it with git there"
+    return 0
+  fi
+  src=$(cat "$STATE/source" 2>/dev/null) || true
+  if [[ -z $src || ! -f $src/install.sh ]]; then
+    echo "==> Can't update HyprAzur itself: the folder it was installed from is gone."
+    echo "    Clone it again and run ./install.sh there (your settings and config files stay)."
+    return 0
+  fi
+  if git -C "$src" rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
+    echo "==> Updating HyprAzur from $src"
+    git -C "$src" pull --ff-only --quiet || echo "    couldn't pull (local changes in $src?): installing what's there"
+  fi
+  # Nothing new (same commit, no local edits): skip the reinstall.
+  rev=$(git -C "$src" rev-parse HEAD 2>/dev/null) || rev=""
+  if [[ -n $rev && $rev == "$(cat "$STATE/source-rev" 2>/dev/null)" && -z $(git -C "$src" status --porcelain 2>/dev/null) ]]; then
+    echo "==> HyprAzur is up to date"
+    return 0
+  fi
+  echo "==> Installing the new HyprAzur"
+  "$src/install.sh"
 }
 
 migrate() {
@@ -683,7 +712,7 @@ hyprazur — HyprAzur control
   hardware detect | plan | apply
   brightness +N | -N | N               external monitor brightness (DDC/CI)
   keys [--json]                        list keybindings
-  update                               update system + AUR + run migrations
+  update                               update HyprAzur, system + AUR packages, run migrations
   pkg search|install|remove ...        find, install or remove packages (repos + AUR)
   reload                               reload Hyprland and restart the shell
 EOF

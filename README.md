@@ -89,8 +89,15 @@ Your files load **after** HyprAzur's defaults and System Settings, so they win a
 | `~/.config/uwsm/env` | Session environment variables |
 | `~/.config/hyprazur/settings.json` | Everything System Settings changes (`hyprazur settings get/set/reset`) |
 | `~/.config/hyprazur/themes/<name>/colors.toml` | Your own theme (Omarchy `colors.toml` format) — or make one in Settings > Appearance > Create a theme |
-| `~/.config/hyprazur/themed/*.tpl` | Override a theme template |
+| `~/.config/hyprazur/themed/*.tpl` | Override a theme template (e.g. `starship.toml.tpl`: your prompt, still in theme colors) |
 | `~/.config/kitty/kitty.conf`, `~/.config/fish/` | Terminal and shell |
+| `~/.config/starship.toml` | Your own prompt instead of HyprAzur's (no theme colors) |
+
+`hyprazur update` updates HyprAzur too: it pulls the clone you installed from and re-runs `install.sh`.
+That replaces only HyprAzur's own files in `~/.local/share/hyprazur/`. The config files above are
+copied once. If HyprAzur later improves one you haven't touched, it's updated; if you've edited it,
+it stays as you left it and the update tells you where to compare it with the new version. Web apps
+live in `~/.local/share/hyprazur-webapps/`.
 
 ## Layout
 
