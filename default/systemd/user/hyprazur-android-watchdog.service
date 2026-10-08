@@ -1,0 +1,11 @@
+[Unit]
+Description=HyprAzur Android watchdog (launches the game, repairs Android, ends with the emulator)
+PartOf=hyprazur-android.target
+After=hyprazur-android-emulator.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 %h/.local/share/hyprazur/lib/android.py watchdog
+Restart=on-failure
+RestartSec=5
+Slice=session.slice

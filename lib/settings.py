@@ -912,6 +912,9 @@ class Applier:
         write_if_changed(HOME / ".config/xdg-terminals.list", f"{term}.desktop\n")
         run(["systemctl", "--user", "set-environment", f"TERMINAL={term}"])
 
+    def d_android(self):
+        """Nothing to generate: the Android watchdog reads these when a game starts."""
+
     def d_wireplumber(self):
         if write_if_changed(WIREPLUMBER_CONF, gen_wireplumber(self.flat, self.schema)):
             run(["systemctl", "--user", "try-restart", "wireplumber.service"])
@@ -988,7 +991,7 @@ class Applier:
 
 
 DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
-                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq", "hardware"]
+                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq", "hardware", "android"]
 
 
 def ensure_late_hook() -> None:

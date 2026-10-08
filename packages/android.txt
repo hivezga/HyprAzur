@@ -1,0 +1,4 @@
+# Optional (Android games in the Android emulator). adb for the game and its bots,
+# pixi for the bots' Python environments. Java comes from apply.sh if none is installed.
+android-tools
+pixi

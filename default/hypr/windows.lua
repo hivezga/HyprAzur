@@ -16,6 +16,6 @@ az.window({ tag = "terminal" }, {
   opacity = string.format("%.2f %.2f", opacity.terminalActive or 0.96, opacity.terminalInactive or 0.92),
 })
 
-for _, file in ipairs({ "dialogs", "media", "system", "gaming" }) do
+for _, file in ipairs({ "dialogs", "media", "system", "gaming", "android" }) do
   require("default.hypr.apps." .. file)
 end

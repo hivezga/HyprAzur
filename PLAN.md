@@ -191,6 +191,7 @@ Kept outside the shell (proven tools):
 | D7 | Default theme | ✅ **Everforest** (all Omarchy palettes switchable) |
 | D8 | Undo history for `~` (Snapper doesn't cover it) | ✅ **Local-only git** in this repo (dev install symlinks configs here), no GitHub until the rice is ready |
 | D9 | Monitor layout | ✅ **DP-1 main** (3440×1440@180, workspaces 1–5), **DP-3 right** (2560×1440@165, workspaces 6–10) |
+| D10 | Android games (Android emulator) | ✅ Opt-in. Each game is a profile in `~/.config/hyprazur/android/<id>.json` with optional companions (bots) that run only while it does. `hyprazur-android.target` holds the emulator unit plus the `lib/android.py` watchdog, which restarts Android when it hangs (SurfaceFlinger dump times out), crashes or loses internet, rate-limited; closing the emulator window (clean exit) stops everything. Android Studio's emulator, not Waydroid: on NVIDIA, Waydroid's only GPU path (waydroid-nvidia, Venus) hung SurfaceFlinger on about half of boots. SDK and AVD live in the user's home (`setup-user`, licenses accepted by the user); every boot is cold (`-no-snapshot`), so a hung state is never restored. No root at runtime |
 
 ## 6. Risks & guardrails
 - **NVIDIA + Wayland:**
@@ -221,6 +222,7 @@ Kept outside the shell (proven tools):
 
 | 8 System Settings | ✅ P1–P5: engine (`lib/settings.py`, schema, rollback on Hyprland errors), floating window with search, 22 pages, shortcut editor, display confirm/revert, login/boot theming via `apply.sh --theme` · ⏳ display import and the key recorder need a hands-on test | `python3 -m unittest discover -s lib/tests`, offscreen renders of every page, live `hyprctl getoption`/`configerrors` checks |
 | 9 Tune-up (P6–P9) | ✅ help tooltips everywhere, honest Power page (boost/EPP readout, scheduler guide, lavd --autopower), package lists, faillock editor · ✅ Bar 2.0 (any edge, module layout editor, working themed tray, weather/privacy/recording/updates/keyboard modules) · ✅ App Rules, game library, Sound 2.0 (rename/hide/balance/profiles/cards off/boost/EQ) · ✅ Your Account (picture, name, password; lock + login screen) · ⏳ SDDM avatar and faillock rules need `apply.sh` | offscreen renders of every new page, live bar on all four edges, live EQ/WirePlumber round-trips, `hyprctl configerrors` |
+| 10 Android games | ✅ watchdog/repair state machine (unit tests), units, CLI, web-app `--hidden`, ALAS env (Python 3.7 + av/mxnet fixes) and its GUI via the companion unit · ✅ SDK/AVD on this machine, emulator window rules (float, render unfocused), App Rules match the emulator (`StartupWMClass=Emulator`), reopening right after closing starts over · ⏳ chaos tests | `python3 -m unittest discover -s lib/tests`, companion unit start/stop, Azur Lane launched onto its App Rules workspace |
 
 Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
 Plymouth splash at boot, Limine menu at boot, scx_lavd vs BORE in a real game.

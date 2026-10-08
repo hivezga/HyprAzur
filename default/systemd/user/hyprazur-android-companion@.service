@@ -1,0 +1,14 @@
+[Unit]
+Description=HyprAzur Android companion %i (e.g. a game bot), runs only with its game
+PartOf=hyprazur-android.target
+After=hyprazur-android-emulator.service
+
+[Service]
+Type=exec
+# %i = <game>.<companion>; the command and folder come from ~/.config/hyprazur/android/<game>.json
+ExecStart=/usr/bin/python3 %h/.local/share/hyprazur/lib/android.py companion-exec %i
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=15
+Slice=session.slice

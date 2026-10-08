@@ -3,7 +3,7 @@
 #
 #   ~/HyprAzur/system/apply.sh            apply everything below
 #   ~/HyprAzur/system/apply.sh --dry-run  only print what would change
-#   --only scx,sleep,packages,faillock,sddm,plymouth,limine,gaming   just those steps
+#   --only scx,sleep,packages,faillock,sddm,plymouth,limine,gaming,android   just those steps
 #   --theme <name>       login screen, splash and boot menu in that theme's colors
 #   --wallpaper <file>   ... with this picture as the login/boot background
 #   --deny <n> --unlock-time <s> --fail-interval <s> --even-deny-root yes|no
@@ -15,6 +15,12 @@
 # booting the snapshot from the Limine menu rolls it all back.
 
 set -euo pipefail
+
+if ((EUID == 0)); then
+  # Per-user parts (your groups, settings that name you) would be set up for root instead.
+  echo "Run this as your user, without sudo: it asks for sudo itself." >&2
+  exit 1
+fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
@@ -276,6 +282,28 @@ else
   echo "    skipped"
 fi
 DONE+=(gaming)
+fi
+
+# ---------------------------------------------------------------- Android --
+if want android; then
+step "Android games (optional): what the Android emulator needs"
+mapfile -t android < <(grep -hvE '^\s*(#|$)' "$REPO/packages/android.txt")
+missing=()
+for p in "${android[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
+# Google's SDK tools (sdkmanager, avdmanager) need Java; any installed Java will do.
+command -v java >/dev/null || missing+=(jre-openjdk-headless)
+(( ${#missing[@]} )) && run sudo pacman -S --needed "${missing[@]}"
+# The emulator needs hardware virtualization (/dev/kvm, normally the kvm group).
+if [[ ! -e /dev/kvm ]]; then
+  echo "    /dev/kvm is missing: turn on SVM (AMD) or VT-x (Intel) in the firmware settings"
+elif [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  run sudo usermod -aG kvm "$USER"
+  echo "    added you to the kvm group: log out and back in before starting Android"
+else
+  echo "    /dev/kvm usable"
+fi
+echo "    Next, as your user: hyprazur android setup"
+DONE+=(android)
 fi
 
 # What was applied and in which look, for System Settings > Login & Boot (world-readable).

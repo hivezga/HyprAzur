@@ -6,7 +6,8 @@ browser's --app mode (no tabs or address bar). StartupWMClass matches the
 window Chromium makes, so the bar and launcher show the right icon.
 
 Usage: webapps.py list                                    JSON list of your web apps
-       webapps.py add <name> <url> [--icon <file|url|slug>] [--separate-profile]
+       webapps.py add <name> <url> [--icon <file|url|slug>] [--separate-profile] [--hidden]
+                  (--hidden: not in the launcher; opened by something else, e.g. an Android game's companion)
        webapps.py remove <id> [--keep-data]
        webapps.py browser                                 the browser web apps open in (JSON)
 """
@@ -166,11 +167,11 @@ def entries() -> list:
         get = lambda k: (re.search(rf"^{re.escape(k)}=(.*)$", text, re.M) or [None, ""])[1]
         out.append({"id": f.name[len(PREFIX):-len(".desktop")], "name": get("Name"), "url": get("X-HyprAzur-Url"),
                     "icon": get("Icon"), "separateProfile": get("X-HyprAzur-Profile") == "separate",
-                    "desktop": f.name, "windowClass": get("StartupWMClass")})
+                    "desktop": f.name, "windowClass": get("StartupWMClass"), "hidden": get("NoDisplay") == "true"})
     return out
 
 
-def add(name: str, url: str, icon: str | None = None, separate: bool = False) -> dict:
+def add(name: str, url: str, icon: str | None = None, separate: bool = False, hidden: bool = False) -> dict:
     name = name.strip()
     if not name or "/" in name or len(name) > 60:
         raise ValueError("Give the web app a short name (no slashes)")
@@ -193,6 +194,8 @@ def add(name: str, url: str, icon: str | None = None, separate: bool = False) ->
         f"Icon={desktop_escape(icon_path)}",
         "Terminal=false", "Categories=Network;WebBrowser;", "StartupNotify=true",
     ]
+    if hidden:
+        lines.append("NoDisplay=true")
     cls = window_class(url, b["classPrefix"])
     if cls:
         lines.append(f"StartupWMClass={cls}")
@@ -226,7 +229,7 @@ def main(argv: list[str]) -> int:
             print(json.dumps(browser()))
         elif cmd == "add" and len(args) >= 2:
             icon = args[args.index("--icon") + 1] if "--icon" in args else None
-            print(json.dumps(add(args[0], args[1], icon, "--separate-profile" in args)))
+            print(json.dumps(add(args[0], args[1], icon, "--separate-profile" in args, "--hidden" in args)))
         elif cmd == "remove" and args:
             print(json.dumps(remove(args[0], "--keep-data" in args)))
         else:
