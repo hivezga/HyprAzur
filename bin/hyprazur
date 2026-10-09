@@ -454,8 +454,12 @@ capture() {
   case ${1:-region} in
     region)
       local geo
-      geo=$(slurp -d -b '#00000066' -c '#ffffffcc' -w 2) || exit 0
-      grim -g "$geo" - | satty --filename - --output-filename "$file" --early-exit --copy-command wl-copy --actions-on-enter save-to-clipboard --save-after-copy
+      capture_freeze
+      geo=$(slurp -d -b '#00000066' -c '#ffffffcc' -w 2) || { capture_unfreeze; exit 0; }
+      grim -g "$geo" "$file.tmp.png"
+      capture_unfreeze
+      satty --filename "$file.tmp.png" --output-filename "$file" --early-exit --copy-command wl-copy --actions-on-enter save-to-clipboard --save-after-copy
+      rm -f "$file.tmp.png"
       ;;
     screen)
       local output
@@ -500,14 +504,41 @@ capture() {
       [[ -n $color ]] && notify "Copied $color" "" -i color-select
       ;;
     ocr)
-      local geo text
-      geo=$(slurp -d) || exit 0
-      text=$(grim -g "$geo" - | tesseract stdin - -l eng 2>/dev/null) || die "OCR failed"
+      local geo text langs
+      capture_freeze
+      geo=$(slurp -d) || { capture_unfreeze; exit 0; }
+      # Every installed language (tesseract-data-*), cleaned up for recognition: gray,
+      # stretched contrast, twice the size (small UI text reads much better that way).
+      langs=$(tesseract --list-langs 2>/dev/null | tail -n +2 | grep -vx osd | paste -sd+)
+      text=$(grim -g "$geo" - | { capture_unfreeze; magick - -colorspace Gray -normalize -resize 200% -sharpen 0x1 png:-; } \
+        | tesseract stdin - -l "${langs:-eng}" --psm 6 2>/dev/null) || die "OCR failed"
+      text=$(printf '%s' "$text" | sed -e 's/[[:space:]]*$//' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+      if [[ -z $text ]]; then
+        notify "No text found" "Try a bigger area, or install the language: tesseract-data-<lang>" -i edit-copy
+        exit 0
+      fi
       printf '%s' "$text" | wl-copy
       notify "Text copied" "$(printf '%s' "$text" | head -c 120)" -i edit-copy
       ;;
     *) die "usage: hyprazur capture region|screen|window|record|color|ocr" ;;
   esac
+}
+
+capture_freeze() {
+  # Hold the picture still while you select (video, games): hyprpicker shows a frozen
+  # copy of every screen. System Settings > Screenshots can turn it off.
+  FREEZE_PID=""
+  have hyprpicker || return 0
+  [[ $(settings_py get capture.freeze 2>/dev/null) == false ]] && return 0
+  hyprpicker -r -z >/dev/null 2>&1 &
+  FREEZE_PID=$!
+  sleep 0.12
+}
+
+capture_unfreeze() {
+  [[ -n ${FREEZE_PID:-} ]] && kill "$FREEZE_PID" 2>/dev/null
+  FREEZE_PID=""
+  return 0
 }
 
 # ------------------------------------------------------------ brightness ---

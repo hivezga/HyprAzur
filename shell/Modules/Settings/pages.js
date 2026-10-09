@@ -89,6 +89,7 @@ var pages = {
     title: "Desktop & Windows", icon: "󰖯", chip: "cyan", source: "pages/DesktopPage.qml",
     keywords: "windows tiling gaps borders corners blur shadow animations layout",
     rows: [
+      ["capture.freeze", "Freeze the screen while selecting", "screenshot ocr capture still"],
       ["desktop.gaps.inner", "Gaps between windows", "spacing"],
       ["desktop.gaps.outer", "Gaps at screen edges", "spacing margin"],
       ["desktop.border.size", "Border width", "outline"],

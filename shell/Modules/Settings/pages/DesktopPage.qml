@@ -129,6 +129,15 @@ ColumnLayout {
   }
 
   SettingsGroup {
+    title: "Screenshots"
+    SwitchRow {
+      key: "capture.freeze"
+      title: "Freeze the screen while selecting"
+      subtitle: "PRINT and SUPER + CTRL + PRINT (copy text) hold the picture still while you drag"
+    }
+  }
+
+  SettingsGroup {
     title: "Window groups (tabs)"
 
     SliderRow { key: "desktop.groupbar.height"; title: "Tab bar height" }
