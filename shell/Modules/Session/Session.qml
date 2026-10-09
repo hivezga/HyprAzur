@@ -28,7 +28,7 @@ Scope {
 
   property string onScreen: ""
   onOpenChanged: {
-    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; selected = 0; armed = -1; uptimeFile.reload() }
+    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; updating.running = true; selected = 0; armed = -1; uptimeFile.reload() }
     else { closing = true; closeTimer.restart() }
   }
 
@@ -41,6 +41,14 @@ Scope {
     Quickshell.execDetached(["sh", "-c", `sleep 0.15; "${Paths.cli}" power ${a.cmd}`])
   }
   Timer { id: disarm; interval: 3000; onTriggered: root.armed = -1 }
+
+  // A package update in progress (pacman's lock): say so before anyone restarts.
+  property bool packagesBusy: false
+  Process {
+    id: updating
+    command: ["test", "-e", "/var/lib/pacman/db.lck"]
+    onExited: code => root.packagesBusy = code === 0
+  }
 
   FileView {
     id: uptimeFile
@@ -119,6 +127,14 @@ Scope {
           text: root.uptime + "  ·  " + Account.user
           font.pixelSize: Theme.fontSm + 1
           color: Theme.foregroundDim
+        }
+        StyledText {
+          Layout.alignment: Qt.AlignHCenter
+          Layout.topMargin: 14
+          visible: root.packagesBusy
+          text: "󰏗  Packages are being updated: wait before restarting or shutting down"
+          font.pixelSize: Theme.fontSm + 1
+          color: Theme.orange
         }
 
         RowLayout {

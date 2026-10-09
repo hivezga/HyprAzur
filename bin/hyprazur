@@ -625,6 +625,9 @@ power() {
   # and be killed along with it before ever running the post command.
   local shutdown=(systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- hyprshutdown)
   case ${1:-} in
+    logout|reboot|poweroff) power_guard "$1" || return 0 ;;
+  esac
+  case ${1:-} in
     lock) lock ;;
     suspend)
       # Off on NVIDIA desktops (system/apply.sh); say so instead of failing silently
@@ -639,6 +642,20 @@ power() {
     poweroff) exec "${shutdown[@]}" -t "Shutting down…" -p "systemctl poweroff" ;;
     *) die "usage: hyprazur power lock|suspend|logout|reboot|poweroff" ;;
   esac
+}
+
+power_guard() {
+  # Don't cut a package update short: restarting mid-upgrade can leave the system
+  # unbootable. Asked again within 15 s, go ahead anyway.
+  local marker="${XDG_RUNTIME_DIR:-/tmp}/hyprazur-power-warned"
+  [[ -e /var/lib/pacman/db.lck ]] || return 0
+  if [[ -e $marker ]] && (( $(date +%s) - $(stat -c %Y "$marker") < 15 )); then
+    rm -f "$marker"
+    return 0
+  fi
+  touch "$marker"
+  notify "Packages are being updated" "Wait until the update finishes before you ${1/poweroff/shut down}. Do it again to ${1/poweroff/shut down} anyway." -u critical -i system-software-update
+  return 1
 }
 
 # --------------------------------------------------------------- session ---
