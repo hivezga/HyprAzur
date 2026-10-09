@@ -193,6 +193,7 @@
     "gaming.performanceAuto": { "type": "bool", "default": true, "domains": ["vars"], "help": "While a game is fullscreen, turn off blur, shadows and animations everywhere, and back on when you leave it. Turn it on for good with SUPER + SHIFT + G (that also drops gaps and rounded corners)." },
     "appearance.followWallpaper": { "type": "bool", "default": true, "domains": ["shell"], "help": "Changing the wallpaper re-colors the whole desktop (windows, bar, terminal, apps) to match it, as your theme “Wallpaper”. Picking a theme still gives you that theme's colors, until you change the wallpaper again." },
     "appearance.screenCorners": { "type": "int", "default": 16, "min": 0, "max": 32, "unit": "px", "domains": ["shell"], "help": "Round off the corners of your screens, like a phone or a laptop with a curved display. 0 keeps them square. Hidden while something is fullscreen." },
-    "capture.freeze": { "type": "bool", "default": true, "domains": ["shell"], "help": "While you pick an area for a screenshot or for copying text, the screen holds still (videos and games pause on screen), so you get exactly the frame you saw." }
+    "capture.freeze": { "type": "bool", "default": true, "domains": ["shell"], "help": "While you pick an area for a screenshot or for copying text, the screen holds still (videos and games pause on screen), so you get exactly the frame you saw." },
+    "appearance.wallpaperTransition": { "type": "enum", "default": "grow", "options": ["grow", "fade"], "domains": ["shell"], "help": "How a new wallpaper appears: a circle growing out of the pointer across your screens, or a plain crossfade." }
   }
 }

@@ -67,6 +67,7 @@ var pages = {
       ["appearance.createTheme", "Create a theme", "custom own new colors palette editor from picture wallpaper"],
       ["appearance.accent", "Accent color", "highlight"],
       ["appearance.wallpaper", "Wallpaper", "background desktop picture"],
+      ["appearance.wallpaperTransition", "Wallpaper transition", "animation grow fade"],
       ["appearance.followWallpaper", "Colors from the wallpaper", "material you matugen pywal wallbash dynamic adaptive palette"],
       ["appearance.fonts.ui", "Interface font", "typeface text"],
       ["appearance.fonts.mono", "Monospace font", "terminal code typeface"],

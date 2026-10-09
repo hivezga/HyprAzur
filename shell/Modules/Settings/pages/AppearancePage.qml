@@ -257,6 +257,11 @@ ColumnLayout {
       subtitle: "Pick from this theme's wallpapers or your own"
       onClicked: page.nav.open("wallpaper", "")
     }
+    SegmentedRow {
+      key: "appearance.wallpaperTransition"
+      title: "Wallpaper transition"
+      options: [{ value: "grow", label: "Grow from the pointer" }, { value: "fade", label: "Fade" }]
+    }
     SwitchRow {
       key: "appearance.followWallpaper"
       title: "Colors from the wallpaper"
