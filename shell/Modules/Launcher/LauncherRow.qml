@@ -12,7 +12,8 @@ HoverButton {
   required property int index
   property bool selected: false
 
-  implicitHeight: modelData.subtitle ? 52 : 44
+  readonly property bool hasThumb: !!modelData.thumb
+  implicitHeight: hasThumb ? 76 : modelData.subtitle ? 52 : 44
   radius: Theme.radius
   active: selected
   activeColor: modelData.danger ? Theme.alpha(Theme.red, 0.2) : Theme.alpha(Theme.accent, 0.16)
@@ -35,8 +36,25 @@ HoverButton {
     spacing: 14
 
     Item {
-      Layout.preferredWidth: 30
-      Layout.preferredHeight: 30
+      Layout.preferredWidth: row.hasThumb ? 104 : 30
+      Layout.preferredHeight: row.hasThumb ? 60 : 30
+
+      // A picture from the clipboard history.
+      ClippingRectangle {
+        anchors.fill: parent
+        visible: row.hasThumb && thumb.status === Image.Ready
+        radius: Theme.radiusSm
+        color: Theme.surfaceRaised
+        Image {
+          id: thumb
+          anchors.fill: parent
+          source: row.hasThumb ? "file://" + row.modelData.thumb : ""
+          fillMode: Image.PreserveAspectCrop
+          sourceSize.width: 208
+          asynchronous: true
+          cache: false
+        }
+      }
 
       IconImage {
         anchors.fill: parent
@@ -47,7 +65,7 @@ HoverButton {
       }
       Glyph {
         anchors.centerIn: parent
-        visible: !row.modelData.image && !row.modelData.emoji
+        visible: !row.modelData.image && !row.modelData.emoji && !(row.hasThumb && thumb.status === Image.Ready)
         text: row.modelData.icon || ""
         size: 20
         color: row.modelData.danger ? Theme.red : row.selected ? Theme.accent : Theme.foregroundDim

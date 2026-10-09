@@ -49,13 +49,14 @@ Scope {
       closing = false
       backStack = []
       openedAt = Date.now()
+      keyedAt = openedAt      // rows appearing under a still pointer don't select
       reset()
     } else {
       closing = true
       closeTimer.restart()
     }
   }
-  onModeChanged: if (open) reset()
+  onModeChanged: if (open) { keyedAt = Date.now(); reset() }
   onItemsChanged: if (selected >= items.length) selected = Math.max(0, items.length - 1)
 
   function reset() {
@@ -95,8 +96,27 @@ Scope {
   Process {
     id: clipProc
     command: ["cliphist", "list"]
-    stdout: StdioCollector { onStreamFinished: root.clips = text.split("\n").filter(l => l).slice(0, 200) }
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.clips = text.split("\n").filter(l => l).slice(0, 200)
+        const ids = root.clips.filter(c => c.includes("\t[[ binary data")).map(c => c.split("\t")[0]).filter(id => /^\d+$/.test(id)).slice(0, 40)
+        thumbProc.command = ["sh", "-c", 'mkdir -p "$1" && chmod 700 "$1" && cd "$1" && shift && for id; do [ -s "$id.png" ] || cliphist decode "$id" > "$id.png"; done', "sh", root.thumbDir].concat(ids)
+        thumbProc.running = true
+      }
+    }
   }
+  // Pictures in the history, decoded once into a private folder that's gone at logout.
+  readonly property string thumbDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hyprazur-clipboard"
+  property int thumbsReady: 0
+  Process { id: thumbProc; onExited: root.thumbsReady++ }
+  // Delete forgets the selected copy (cliphist matches the whole listed line).
+  function forgetClip(line) {
+    const id = line.split("\t")[0]
+    if (!/^\d+$/.test(id)) return
+    forgetProc.command = ["sh", "-c", 'cliphist list | grep -m1 "^$1	" | cliphist delete; rm -f "$2/$1.png"', "sh", id, root.thumbDir]
+    forgetProc.running = true
+  }
+  Process { id: forgetProc; onExited: clipProc.running = true }
   FileView {
     path: Quickshell.shellDir + "/assets/emoji.json"
     onLoaded: { try { root.emojis = JSON.parse(text()) } catch (e) { root.emojis = [] } }
@@ -106,6 +126,46 @@ Scope {
 
   function matches(text, q) {
     return !q || text.toLowerCase().includes(q)
+  }
+
+  // Arithmetic without eval: numbers, + - * / % ^, parentheses. null if it isn't a sum.
+  function calculate(text) {
+    const src = text.trim().replace(/^=/, "").replace(/,/g, ".").replace(/×/g, "*").replace(/÷/g, "/")
+    if (!/^[\d\s.+\-*\/%^()]+$/.test(src) || !/\d/.test(src) || !/[+\-*\/%^]/.test(src.replace(/^\s*-/, ""))) return null
+    const tokens = src.match(/\d*\.?\d+|[+\-*\/%^()]/g) || []
+    let pos = 0
+    const peek = () => tokens[pos]
+    const take = () => tokens[pos++]
+    function primary() {
+      const t = take()
+      if (t === "(") { const v = sum(); if (take() !== ")") throw "paren"; return v }
+      if (t === "-") return -primary()
+      if (t === "+") return primary()
+      const n = parseFloat(t)
+      if (isNaN(n)) throw "number"
+      return n
+    }
+    function power() { const b = primary(); return peek() === "^" ? (take(), Math.pow(b, power())) : b }
+    function product() {
+      let v = power()
+      while (peek() === "*" || peek() === "/" || peek() === "%") {
+        const op = take(), r = power()
+        v = op === "*" ? v * r : op === "/" ? v / r : v % r
+      }
+      return v
+    }
+    function sum() {
+      let v = product()
+      while (peek() === "+" || peek() === "-") v = take() === "+" ? v + product() : v - product()
+      return v
+    }
+    try {
+      const v = sum()
+      if (pos !== tokens.length || !isFinite(v)) return null
+      return Math.round(v * 1e10) / 1e10
+    } catch (e) {
+      return null
+    }
   }
 
   function pretty(name) {
@@ -126,12 +186,18 @@ Scope {
         const cmd = query.trim().slice(1).trim()
         return cmd ? [{ title: "Run " + cmd, subtitle: "Run in a terminal", icon: "󰆍", run: () => Cli.term(["sh", "-c", cmd], { hold: true }) }] : []
       }
-      return Apps.search(query).slice(0, q ? 60 : 120).map(e => ({
+      // A sum typed into the search (2*(3+4), 15% of things with *0.15, =1/3): the answer first.
+      const sum = root.calculate(query)
+      const calc = sum === null ? [] : [{
+        title: "= " + sum, subtitle: "Enter copies the result", icon: "󰃬",
+        run: () => Quickshell.execDetached(["wl-copy", String(sum)])
+      }]
+      return calc.concat(Apps.search(query).slice(0, q ? 60 : 120).map(e => ({
         title: e.name,
         subtitle: e.genericName || e.comment || "",
         image: Apps.icon(e),
         run: () => Apps.launch(e)
-      }))
+      })))
     }
 
     if (mode === "menu") {
@@ -208,6 +274,8 @@ Scope {
         return {
           title: isImage ? "Image " + preview.replace(/^\[\[ binary data /, "").replace(/ \]\]$/, "") : preview,
           icon: isImage ? "󰋩" : "󰅍",
+          thumb: isImage && root.thumbsReady >= 0 ? root.thumbDir + "/" + id + ".png" : "",
+          line: c,
           // cliphist ids are numbers; anything else would end up in a shell command.
           run: () => { if (/^\d+$/.test(id)) Cli.sh(`cliphist decode ${id} | wl-copy`) }
         }
@@ -348,6 +416,7 @@ Scope {
               else if (k === Qt.Key_Up || k === Qt.Key_Backtab) root.move(root.gridMode ? -root.columns : -1)
               else if (root.gridMode && k === Qt.Key_Right && search.input.cursorPosition === search.input.text.length) root.move(1)
               else if (root.gridMode && k === Qt.Key_Left && search.input.cursorPosition === 0) root.move(-1)
+              else if (k === Qt.Key_Delete && root.mode === "clipboard" && root.items[root.selected]) root.forgetClip(root.items[root.selected].line)
               else if (k === Qt.Key_PageDown) root.move(8)
               else if (k === Qt.Key_PageUp) root.move(-8)
               else return
@@ -429,7 +498,9 @@ Scope {
             Layout.fillWidth: true
             spacing: Theme.padLg
             Repeater {
-              model: [["↵", root.gridMode && root.mode === "theme" ? "apply" : "open"], ["↑↓", "move"], ["esc", root.backStack.length ? "back" : "close"]]
+              model: [["↵", root.gridMode && root.mode === "theme" ? "apply" : root.mode === "clipboard" ? "paste" : "open"], ["↑↓", "move"]]
+                .concat(root.mode === "clipboard" ? [["del", "forget"]] : [])
+                .concat([["esc", root.backStack.length ? "back" : "close"]])
               RowLayout {
                 required property var modelData
                 spacing: 6
