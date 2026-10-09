@@ -12,6 +12,7 @@ az.def("media.volume-up-fine", "ALT + XF86AudioRaiseVolume", "Volume up (fine)",
 az.def("media.volume-down-fine", "ALT + XF86AudioLowerVolume", "Volume down (fine)", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-", opts)
 az.def("media.mute", "XF86AudioMute", "Mute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", { locked = true })
 az.def("media.mic-mute", "XF86AudioMicMute", "Mute microphone", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", { locked = true })
+az.def("media.mute-window", "SUPER + ALT + M", "Mute the focused window", "hyprazur toggle mute-window")
 
 az.def("media.play", "XF86AudioPlay", "Play/pause", "playerctl play-pause", { locked = true })
 az.def("media.pause", "XF86AudioPause", "Play/pause", "playerctl play-pause", { locked = true })

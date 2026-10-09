@@ -426,7 +426,44 @@ toggle() {
         notify "Performance mode off" "" -i applications-games
       fi
       ;;
-    *) die "usage: hyprazur toggle idle|nightlight|gaps|perf" ;;
+    mute-window)
+      # Mute or unmute just the focused window's sound (its own process and children:
+      # browsers play audio from a child process).
+      local pid result
+      pid=$(hyprctl activewindow -j | python3 -c 'import json,sys; print(json.load(sys.stdin).get("pid", ""))')
+      [[ $pid =~ ^[0-9]+$ ]] || exit 0
+      result=$(pactl -f json list sink-inputs | python3 -c '
+import json, os, subprocess, sys
+root = int(sys.argv[1])
+parents = {}
+for d in os.listdir("/proc"):
+    if d.isdigit():
+        try:
+            parents[int(d)] = int(open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            pass
+def mine(pid):
+    while pid and pid != 1:
+        if pid == root:
+            return True
+        pid = parents.get(pid, 0)
+    return False
+streams = [s for s in json.load(sys.stdin) if mine(int(s["properties"].get("application.process.id", 0) or 0))]
+if not streams:
+    print("none")
+    sys.exit()
+mute = any(not s["mute"] for s in streams)
+for s in streams:
+    subprocess.run(["pactl", "set-sink-input-mute", str(s["index"]), "1" if mute else "0"])
+print("muted" if mute else "unmuted")
+' "$pid")
+      case $result in
+        muted) notify "Window muted" "SUPER + ALT + M again to unmute it" -i audio-volume-muted ;;
+        unmuted) notify "Window unmuted" "" -i audio-volume-high ;;
+        *) notify "This window isn't playing sound" "" -i audio-volume-muted ;;
+      esac
+      ;;
+    *) die "usage: hyprazur toggle idle|nightlight|gaps|perf|mute-window" ;;
   esac
 }
 
@@ -916,7 +953,7 @@ hyprazur — HyprAzur control
   term [--hold] [--class X] [-- cmd]   open your terminal (optionally running a command)
   lock                                 lock the screen
   power lock|suspend|logout|reboot|poweroff
-  toggle idle|nightlight|gaps|perf
+  toggle idle|nightlight|gaps|perf|mute-window
   capture region|screen|window|record|color|ocr
   webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] [--hidden] | remove <id> | open <id>
   android setup | list | status | launch <game> | stop | repair [net|full] | entry <game>
