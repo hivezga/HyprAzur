@@ -7,6 +7,7 @@ import qs.Services
 
 // Power mode (power-profiles-daemon; see System Settings > Power for what it changes) and session actions.
 ColumnLayout {
+  id: root
   spacing: Theme.pad
 
   PanelHeader { icon: "󰓅"; title: "Power" }
@@ -38,23 +39,47 @@ ColumnLayout {
   }
 
   SectionLabel { text: "Session"; Layout.topMargin: 4 }
+  // Log out, restart and shut down ask for a second press, like the session menu.
+  property string armed: ""
+  property string hint: ""
+  Timer { id: disarm; interval: 3000; onTriggered: root.armed = "" }
   RowLayout {
+    id: actions
     Layout.fillWidth: true
     spacing: 6
     Repeater {
-      model: [["󰌾", "lock", Theme.foreground], ["󰤄", "suspend", Theme.foreground], ["󰍃", "logout", Theme.foreground], ["󰜉", "reboot", Theme.yellow], ["󰐥", "poweroff", Theme.red]]
-        .filter(b => b[1] !== "suspend" || Power.canSuspend)
+      model: [
+        { icon: "󰌾", cmd: "lock", label: "Lock", tint: Theme.foreground },
+        { icon: "󰤄", cmd: "suspend", label: "Sleep", tint: Theme.foreground },
+        { icon: "󰍃", cmd: "logout", label: "Log out", tint: Theme.foreground, confirm: true },
+        { icon: "󰜉", cmd: "reboot", label: "Restart", tint: Theme.yellow, confirm: true },
+        { icon: "󰐥", cmd: "poweroff", label: "Shut down", tint: Theme.red, confirm: true }
+      ].filter(b => b.cmd !== "suspend" || Power.canSuspend)
       IconButton {
         required property var modelData
+        readonly property bool isArmed: root.armed === modelData.cmd
         Layout.fillWidth: true
         implicitHeight: 44
         radius: Theme.radius
-        color: hovered ? Theme.surfaceHover : Theme.alpha(Theme.foreground, 0.05)
-        icon: modelData[0]
-        iconColor: modelData[2]
+        color: isArmed ? Theme.alpha(modelData.tint, 0.22) : Theme.alpha(Theme.foreground, 0.05)
+        icon: modelData.icon
+        iconColor: modelData.tint
         iconSize: 20
-        onClicked: { ShellState.panel = ""; Cli.hyprazur(["power", modelData[1]]) }
+        onClicked: {
+          if (modelData.confirm && !isArmed) { root.armed = modelData.cmd; disarm.restart(); return }
+          root.armed = ""
+          ShellState.panel = ""
+          Cli.hyprazur(["power", modelData.cmd])
+        }
+        onHoveredChanged: root.hint = hovered ? modelData.label : (root.hint === modelData.label ? "" : root.hint)
       }
     }
+  }
+  StyledText {
+    Layout.fillWidth: true
+    horizontalAlignment: Text.AlignHCenter
+    text: root.armed ? "Press again to " + ({ logout: "log out", reboot: "restart", poweroff: "shut down" })[root.armed] : root.hint
+    color: root.armed ? Theme.foreground : Theme.textMuted
+    font.pixelSize: Theme.fontSm
   }
 }

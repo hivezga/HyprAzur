@@ -13,8 +13,14 @@ import qs.Services
 PanelWindow {
   id: root
 
-  screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
-  visible: Notifs.popups.length > 0
+  // A chosen screen (System Settings > Notifications), else the one you were using when
+  // the first popup arrived: they stay put while any are showing, not chase the pointer.
+  property string shownOn: ""
+  readonly property bool active: Notifs.popups.length > 0
+  onActiveChanged: shownOn = active ? (Config.get("notifications.monitor") || ShellState.focusedMonitor) : ""
+  screen: Quickshell.screens.find(s => s.name === (shownOn || Config.get("notifications.monitor") || ShellState.focusedMonitor))
+    || Quickshell.screens[0]
+  visible: active
 
   readonly property string position: Config.notifications.position || "top-right"
   readonly property bool atTop: position.startsWith("top")
@@ -24,8 +30,8 @@ PanelWindow {
   margins {
     top: Theme.gap
     bottom: Theme.gap
-    left: Config.bar.floating ? Config.bar.margin : Theme.gap
-    right: Config.bar.floating ? Config.bar.margin : Theme.gap
+    left: Config.bar.floating ? Config.bar.margin : Theme.windowGap
+    right: Config.bar.floating ? Config.bar.margin : Theme.windowGap
   }
   implicitWidth: 380
   implicitHeight: Math.max(1, column.implicitHeight)
@@ -47,7 +53,9 @@ PanelWindow {
     move: Transition { NumberAnimation { properties: "y"; duration: Theme.anim; easing.type: Theme.easing } }
 
     Repeater {
-      model: Notifs.popups
+      // A ScriptModel keeps existing cards (a plain array rebuilt them all, replaying
+      // every slide-in) and lets the Column's move transition run.
+      model: ScriptModel { values: Notifs.popups }
 
       NotificationCard {
         id: card

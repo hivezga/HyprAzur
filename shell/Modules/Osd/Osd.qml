@@ -22,13 +22,19 @@ Scope {
     root.icon = icon
     root.value = value
     root.dim = dim
+    if (!root.shown && !root.closing) root.onScreen = ShellState.focusedMonitor
     root.shown = true
+    root.closing = false
     hideTimer.restart()
   }
 
   // Ignore the initial values PipeWire reports at startup.
   Timer { running: true; interval: 1500; onTriggered: root.ready = true }
-  Timer { id: hideTimer; interval: Config.osd.timeout; onTriggered: root.shown = false }
+  Timer { id: hideTimer; interval: Config.osd.timeout; onTriggered: { root.shown = false; root.closing = true; closeTimer.restart() } }
+  // Fades out before the window goes away; stays on the screen it appeared on meanwhile.
+  property bool closing: false
+  property string onScreen: ""
+  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
 
   Connections {
     target: Audio.sink ? Audio.sink.audio : null
@@ -47,10 +53,10 @@ Scope {
   }
 
   LazyLoader {
-    active: root.shown
+    active: root.shown || root.closing
 
     PanelWindow {
-      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      screen: ShellState.screenNamed(root.onScreen)
       anchors.bottom: true
       margins.bottom: 90
       implicitWidth: 340
@@ -71,9 +77,12 @@ Scope {
         border.color: Theme.border
         opacity: 0
         scale: 0.9
-        Component.onCompleted: { opacity = 1; scale = 1 }
-        Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-        Behavior on scale { NumberAnimation { duration: Theme.anim; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
+        Component.onCompleted: {
+          opacity = Qt.binding(() => root.shown ? 1 : 0)
+          scale = Qt.binding(() => root.shown ? 1 : 0.94)
+        }
+        Behavior on opacity { NumberAnimation { duration: root.shown ? Theme.animFast : Theme.animExit; easing.type: root.shown ? Theme.easing : Theme.easingExit } }
+        Behavior on scale { NumberAnimation { duration: root.shown ? Theme.anim : Theme.animExit; easing.type: root.shown ? Theme.easingEmphasized : Theme.easingExit; easing.overshoot: Theme.overshoot } }
 
         RowLayout {
           anchors.fill: parent

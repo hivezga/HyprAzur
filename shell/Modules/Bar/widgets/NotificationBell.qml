@@ -11,7 +11,7 @@ IconButton {
   icon: Notifs.dnd ? "󰂛" : Notifs.count > 0 ? "󰂚" : "󰂜"
   iconColor: Notifs.dnd ? Theme.foregroundDim : Notifs.count > 0 ? Theme.yellow : Theme.foreground
   active: ShellState.panel === "notifications"
-  implicitWidth: 30; implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28) + 2; implicitHeight: (bar ? bar.inner : 28)
   onClicked: ShellState.togglePanel("notifications")
   onRightClicked: Notifs.toggleDnd()
 

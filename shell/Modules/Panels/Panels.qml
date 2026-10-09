@@ -16,8 +16,9 @@ Scope {
   readonly property string name: ShellState.panel
   // What's on screen: the open panel, or the one fading out after closing.
   property string view: ""
+  property string onScreen: ""
   onNameChanged: {
-    if (name !== "") { view = name; closing.stop() }
+    if (name !== "") { if (view === "") onScreen = ShellState.targetScreenName(); view = name; closing.stop() }
     else if (view !== "") closing.restart()
   }
   Timer { id: closing; interval: Theme.animExit + 20; onTriggered: root.view = "" }
@@ -29,7 +30,7 @@ Scope {
   readonly property string side: Config.bar.position || "top"
   readonly property bool sideBar: side === "left" || side === "right"
   // Gap to the screen edges that aren't the bar's: line up with a floating bar.
-  readonly property int inset: Config.bar.floating ? Config.bar.margin : Theme.gap
+  readonly property int inset: Config.bar.floating ? Config.bar.margin : Theme.windowGap
   readonly property int barEdge: Config.bar.floating ? Config.bar.margin : 0
 
   LazyLoader {
@@ -37,7 +38,7 @@ Scope {
 
     PanelWindow {
       id: window
-      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      screen: ShellState.screenNamed(root.onScreen)
 
       // The bar's reserved space already pushes this surface clear of it (exclusiveZone 0),
       // so the margin on the bar's side is just the gap.

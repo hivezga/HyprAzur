@@ -13,8 +13,8 @@ HoverButton {
   property var bar: null
   readonly property bool vertical: bar ? bar.vertical : false
 
-  implicitWidth: vertical ? 30 : grid.implicitWidth + 18
-  implicitHeight: vertical ? grid.implicitHeight + 14 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : grid.implicitWidth + 18
+  implicitHeight: vertical ? grid.implicitHeight + 14 : (bar ? bar.inner : 28)
   radius: Math.min(width, height) / 2
   active: ["control", "audio", "network", "bluetooth", "power"].indexOf(ShellState.panel) >= 0
   onClicked: ShellState.togglePanel("control")

@@ -86,7 +86,7 @@ Rectangle {
           anchors.fill: parent
           verticalAlignment: Text.AlignVCenter
           text: "Search"
-          color: Theme.muted
+          color: Theme.textMuted
           font: searchInput.font
           visible: !searchInput.text && !searchInput.preeditText
         }

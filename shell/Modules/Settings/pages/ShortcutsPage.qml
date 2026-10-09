@@ -520,7 +520,7 @@ ColumnLayout {
           anchors.centerIn: parent
           visible: !recorder.combo && !recorder.mods
           text: "Waiting for keys…"
-          color: Theme.muted
+          color: Theme.textMuted
           font.family: Theme.fontFamilyUi
           font.pixelSize: Theme.fontMd
         }

@@ -11,8 +11,8 @@ HoverButton {
   property var bar: null
   readonly property bool vertical: bar ? bar.vertical : false
 
-  implicitWidth: vertical ? 30 : grid.implicitWidth + 18
-  implicitHeight: vertical ? grid.implicitHeight + 10 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : grid.implicitWidth + 18
+  implicitHeight: vertical ? grid.implicitHeight + 10 : (bar ? bar.inner : 28)
   active: ShellState.panel === "weather"
   onClicked: ShellState.togglePanel("weather")
 

@@ -41,6 +41,11 @@ ColumnLayout {
       format: v => (v / 1000).toFixed(v % 1000 ? 1 : 0) + " s"
     }
     StepperRow { key: "notifications.maxPopups"; title: "Popups on screen at once"; suffix: "" }
+    ChoiceRow {
+      key: "notifications.monitor"
+      title: "Show popups on"
+      options: [{ value: "", label: "Where you're working" }].concat(Quickshell.screens.map(s => ({ value: s.name, label: s.name + (s.model ? " · " + s.model : "") })))
+    }
     ButtonRow {
       title: "Try it"
       buttonText: "Send a test notification"

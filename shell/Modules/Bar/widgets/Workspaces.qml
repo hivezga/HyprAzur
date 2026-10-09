@@ -21,8 +21,8 @@ Rectangle {
     .filter(w => w.id > 0 && w.monitor && w.monitor.name === monitorName)
     .sort((a, b) => a.id - b.id)
 
-  implicitWidth: vertical ? 28 : grid.implicitWidth + 16
-  implicitHeight: vertical ? grid.implicitHeight + 16 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) : grid.implicitWidth + 16
+  implicitHeight: vertical ? grid.implicitHeight + 16 : (bar ? bar.inner : 28)
   radius: Math.min(width, height) / 2
   color: Theme.alpha(Theme.backgroundDarker, 0.45)
 
@@ -36,7 +36,8 @@ Rectangle {
     columnSpacing: 6
 
     Repeater {
-      model: root.workspaces
+      // Created/removed workspaces animate in and out instead of rebuilding every pill.
+      model: ScriptModel { values: root.workspaces }
 
       Rectangle {
         id: pill

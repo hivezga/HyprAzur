@@ -70,7 +70,7 @@ ColumnLayout {
         StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: root.hour(h.time[modelData]); font.pixelSize: Theme.fontXs; color: Theme.foregroundDim }
         Glyph { Layout.fillWidth: true; text: Weather.glyph(h.weather_code[modelData], h.is_day[modelData]); size: Theme.fontLg; color: Theme.foreground }
         StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: Math.round(h.temperature_2m[modelData]) + "°"; font.pixelSize: Theme.fontSm }
-        StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: (h.precipitation_probability[modelData] || 0) + "%"; font.pixelSize: Theme.fontXs; color: (h.precipitation_probability[modelData] || 0) >= 40 ? Theme.blue : Theme.muted }
+        StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: (h.precipitation_probability[modelData] || 0) + "%"; font.pixelSize: Theme.fontXs; color: (h.precipitation_probability[modelData] || 0) >= 40 ? Theme.blue : Theme.textMuted }
       }
     }
   }
@@ -98,7 +98,7 @@ ColumnLayout {
       Layout.fillWidth: true
       text: Weather.updated ? "Updated " + Qt.formatDateTime(new Date(Weather.updated), "HH:mm") + " · Open-Meteo" : ""
       font.pixelSize: Theme.fontXs
-      color: Theme.muted
+      color: Theme.textMuted
     }
     IconButton { icon: "󰑓"; iconSize: Theme.fontMd; implicitWidth: 28; implicitHeight: 28; onClicked: Weather.refresh() }
   }

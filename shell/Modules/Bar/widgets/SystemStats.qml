@@ -10,8 +10,8 @@ HoverButton {
   id: root
   property var bar: null
   readonly property bool vertical: bar ? bar.vertical : false
-  implicitWidth: vertical ? 30 : grid.implicitWidth + 16
-  implicitHeight: vertical ? grid.implicitHeight + 12 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : grid.implicitWidth + 16
+  implicitHeight: vertical ? grid.implicitHeight + 12 : (bar ? bar.inner : 28)
   onClicked: Cli.term(["btop"], { cls: "hyprazur.btop" })
 
   Component.onCompleted: Stats.users++

@@ -41,7 +41,7 @@ GridLayout {
   columnSpacing: 2
 
   Repeater {
-    model: root.shownItems
+    model: ScriptModel { values: root.shownItems }
     TrayIcon {
       required property SystemTrayItem modelData
       item: modelData
@@ -54,7 +54,7 @@ GridLayout {
   IconButton {
     id: more
     visible: root.overflowItems.length > 0
-    implicitWidth: 22; implicitHeight: 28
+    implicitWidth: 22; implicitHeight: (bar ? bar.inner : 28)
     radius: Theme.radius
     icon: ({ top: "󰅀", bottom: "󰅃", left: "󰅂", right: "󰅁" })[root.bar ? root.bar.position : "top"]
     iconSize: Theme.fontMd

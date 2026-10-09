@@ -10,8 +10,8 @@ HoverButton {
   property var bar: null
   readonly property bool shown: KeyboardLayout.layouts.length > 1
 
-  implicitWidth: Math.max(30, label.implicitWidth + 14)
-  implicitHeight: 28
+  implicitWidth: Math.max((bar ? bar.inner : 28) + 2, label.implicitWidth + 14)
+  implicitHeight: (bar ? bar.inner : 28)
   onClicked: KeyboardLayout.next()
   onRightClicked: ShellState.openSettings("keyboard")
 

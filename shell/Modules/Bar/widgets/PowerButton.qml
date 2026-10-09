@@ -11,7 +11,7 @@ IconButton {
   icon: "󰐥"
   iconColor: Theme.red
   active: ShellState.sessionOpen
-  implicitWidth: 30; implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28) + 2; implicitHeight: (bar ? bar.inner : 28)
   onClicked: ShellState.openSession()
   BarTooltip { bar: root.bar; title: "Power"; text: "Lock, sleep, log out, restart, shut down" }
 }

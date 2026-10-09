@@ -54,15 +54,27 @@ Scope {
   Connections {
     target: ShellState
     function onCheatsheetOpenChanged() {
-      if (ShellState.cheatsheetOpen) { root.query = ""; load.running = true }
+      if (ShellState.cheatsheetOpen) {
+        if (!root.closing) root.onScreen = ShellState.targetScreenName()
+        root.closing = false
+        root.query = ""
+        load.running = true
+      } else {
+        root.closing = true
+        closeTimer.restart()
+      }
     }
   }
+  property string onScreen: ""
+  // Stays up a moment after closing so it can fade out.
+  property bool closing: false
+  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
 
   LazyLoader {
-    active: ShellState.cheatsheetOpen
+    active: ShellState.cheatsheetOpen || root.closing
 
     PanelWindow {
-      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      screen: ShellState.screenNamed(root.onScreen)
       anchors { top: true; bottom: true; left: true; right: true }
       exclusiveZone: -1
       color: "transparent"
@@ -73,11 +85,23 @@ Scope {
       Rectangle {
         anchors.fill: parent
         color: Theme.alpha(Theme.backgroundDarker, 0.4)
+        opacity: 0
+        Component.onCompleted: opacity = Qt.binding(() => ShellState.cheatsheetOpen ? 1 : 0)
+        Behavior on opacity { NumberAnimation { duration: ShellState.cheatsheetOpen ? Theme.anim : Theme.animExit } }
         MouseArea { anchors.fill: parent; onClicked: ShellState.cheatsheetOpen = false }
       }
 
       Card {
         anchors.centerIn: parent
+        // Same entrance and exit as the launcher.
+        opacity: 0
+        scale: 0.96
+        Component.onCompleted: {
+          opacity = Qt.binding(() => ShellState.cheatsheetOpen ? 1 : 0)
+          scale = Qt.binding(() => ShellState.cheatsheetOpen ? 1 : 0.97)
+        }
+        Behavior on opacity { NumberAnimation { duration: ShellState.cheatsheetOpen ? Theme.anim : Theme.animExit; easing.type: ShellState.cheatsheetOpen ? Theme.easing : Theme.easingExit } }
+        Behavior on scale { NumberAnimation { duration: ShellState.cheatsheetOpen ? Theme.animSlow : Theme.animExit; easing.type: ShellState.cheatsheetOpen ? Theme.easingEmphasized : Theme.easingExit; easing.overshoot: Theme.overshoot * 0.6 } }
         width: Math.min(parent.width - 100, 1500)
         height: Math.min(parent.height - 100, 900)
         color: Theme.surfaceStrong

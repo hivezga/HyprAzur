@@ -171,7 +171,7 @@ Item {
       visible: row.resettable && row.isSet
       text: "󰑓"
       size: Theme.fontMd
-      color: resetMouse.containsMouse ? Theme.accent : Theme.muted
+      color: resetMouse.containsMouse ? Theme.accent : Theme.iconMuted
       MouseArea {
         id: resetMouse
         anchors.fill: parent

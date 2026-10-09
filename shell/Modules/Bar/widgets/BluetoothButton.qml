@@ -12,7 +12,7 @@ IconButton {
   icon: Bt.icon
   iconColor: Bt.connected.length ? Theme.blue : Theme.foreground
   active: ShellState.panel === "bluetooth"
-  implicitWidth: 30; implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28) + 2; implicitHeight: (bar ? bar.inner : 28)
   onClicked: ShellState.togglePanel("bluetooth")
   BarTooltip {
     bar: root.bar

@@ -14,7 +14,11 @@ Item {
   required property var lock          // the Lock scope (state + submit())
   property bool showInput: true
 
-  SystemClock { id: clock; precision: SystemClock.Seconds }
+  // Clock, date, blur and brightness follow System Settings > Lock Screen (same as hyprlock).
+  readonly property string timeFormat: ({ "%H:%M": "HH:mm", "%-I:%M": "h:mm", "%-I:%M %p": "h:mm AP", "%H:%M:%S": "HH:mm:ss" })[Config.get("lock.clockFormat")] || "HH:mm"
+  readonly property string dateFormat: ({ "%A, %d %B": "dddd, d MMMM", "%A, %B %-d": "dddd, MMMM d", "%a %d %b %Y": "ddd d MMM yyyy",
+                                          "%Y-%m-%d": "yyyy-MM-dd", "": "" })[Config.get("lock.dateFormat")] ?? "dddd, d MMMM"
+  SystemClock { id: clock; precision: root.timeFormat.includes("ss") ? SystemClock.Seconds : SystemClock.Minutes }
 
   Rectangle { anchors.fill: parent; color: Theme.backgroundDarker }
 
@@ -30,9 +34,9 @@ Item {
     anchors.fill: wallpaper
     source: wallpaper
     blurEnabled: true
-    blur: 1.0
+    blur: Math.min(1, Math.max(0, Number(Config.get("lock.blurPasses") ?? 4)) / 4)
     blurMax: 64
-    brightness: -0.18
+    brightness: (Number(Config.get("lock.brightness") ?? 0.6) - 1) * 0.45
     saturation: 0.1
   }
   Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.backgroundDarker, 0.35) }
@@ -44,14 +48,15 @@ Item {
 
     StyledText {
       Layout.alignment: Qt.AlignHCenter
-      text: Qt.formatTime(clock.date, "HH:mm")
+      text: Qt.formatTime(clock.date, root.timeFormat)
       font.pixelSize: 120
       font.weight: Font.Bold
       color: Theme.foreground
     }
     StyledText {
       Layout.alignment: Qt.AlignHCenter
-      text: Qt.formatDate(clock.date, "dddd, d MMMM")
+      visible: root.dateFormat !== ""
+      text: Qt.formatDate(clock.date, root.dateFormat)
       font.pixelSize: Theme.fontXl
       color: Theme.foregroundDim
     }

@@ -11,8 +11,8 @@ HoverButton {
   property var bar: null
   readonly property var logo: Config.bar.logo || {}
 
-  implicitWidth: bar && bar.vertical ? 28 : 34
-  implicitHeight: 28
+  implicitWidth: bar && bar.vertical ? (bar ? bar.inner : 28) : (bar ? bar.inner : 28) + 6
+  implicitHeight: (bar ? bar.inner : 28)
   active: ShellState.launcherOpen && ShellState.launcherMode === "menu"
   onClicked: ShellState.toggleLauncher("menu")
   onRightClicked: ShellState.toggleLauncher("apps")

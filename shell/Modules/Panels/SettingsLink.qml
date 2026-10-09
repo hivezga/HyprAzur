@@ -12,7 +12,7 @@ HoverButton {
 
   Layout.fillWidth: true
   implicitHeight: 34
-  color: hovered ? Theme.surfaceHover : Theme.alpha(Theme.foreground, 0.05)
+  color: Theme.alpha(Theme.foreground, 0.05)
   onClicked: ShellState.openSettings(root.page)
   Row {
     anchors.centerIn: parent

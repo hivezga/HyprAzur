@@ -12,8 +12,8 @@ HoverButton {
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property bool shown: Updates.count > 0
 
-  implicitWidth: vertical ? 30 : grid.implicitWidth + 14
-  implicitHeight: vertical ? grid.implicitHeight + 10 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : grid.implicitWidth + 14
+  implicitHeight: vertical ? grid.implicitHeight + 10 : (bar ? bar.inner : 28)
   onClicked: ShellState.openSettings("software")
 
   Component.onCompleted: Updates.users++

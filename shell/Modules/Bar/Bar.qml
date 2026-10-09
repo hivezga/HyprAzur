@@ -21,6 +21,8 @@ Variants {
     readonly property bool vertical: position === "left" || position === "right"
     readonly property string monitorName: modelData ? modelData.name : ""
     readonly property int thickness: Config.bar.height
+    // Size of a module across the bar (28 px in the default 36 px bar): pills follow the bar.
+    readonly property int inner: Math.max(18, thickness - 8)
     readonly property int edge: Config.bar.floating ? Config.bar.margin : 0
     readonly property var layout: Modules.clean(Config.bar.layout)
 

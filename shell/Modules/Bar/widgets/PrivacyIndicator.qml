@@ -14,9 +14,9 @@ HoverButton {
   readonly property bool shown: Privacy.any
 
   implicitWidth: vertical ? 26 : grid.implicitWidth + 14
-  implicitHeight: vertical ? grid.implicitHeight + 12 : 24
+  implicitHeight: vertical ? grid.implicitHeight + 12 : (bar ? bar.inner : 28) - 4
   radius: Math.min(width, height) / 2
-  color: Theme.alpha(Privacy.mic ? Theme.orange : Privacy.camera ? Theme.green : Theme.blue, hovered ? 0.3 : 0.18)
+  color: Theme.alpha(Privacy.mic ? Theme.orange : Privacy.camera ? Theme.green : Theme.blue, 0.18)
   onClicked: ShellState.togglePanel("audio")
 
   Component.onCompleted: Privacy.users++

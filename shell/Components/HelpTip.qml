@@ -21,7 +21,7 @@ Item {
     anchors.centerIn: parent
     text: "󰋽"
     size: root.size
-    color: root.hovered || tip.visible ? Theme.accent : Theme.muted
+    color: root.hovered || tip.visible ? Theme.accent : Theme.iconMuted
   }
 
   HoverHandler { id: hover; cursorShape: Qt.WhatsThisCursor }

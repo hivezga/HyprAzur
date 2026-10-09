@@ -129,7 +129,7 @@ Rectangle {
             required property NotificationAction modelData
             Layout.fillWidth: true
             implicitHeight: 28
-            color: hovered ? Theme.alpha(Theme.accent, 0.25) : Theme.alpha(Theme.foreground, 0.07)
+            color: hovered ? Theme.alpha(Theme.accent, 0.18) : Theme.alpha(Theme.foreground, 0.07)
             onClicked: Notifs.invoke(root.notification, modelData)
             StyledText {
               anchors.centerIn: parent

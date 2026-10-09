@@ -9,6 +9,7 @@ Text {
   font.pixelSize: size
   horizontalAlignment: Text.AlignHCenter
   verticalAlignment: Text.AlignVCenter
-  renderType: Text.NativeRendering
+  // Qt's own renderer: native (hinted) glyphs jitter while panels scale in and out.
+  renderType: Text.QtRendering
   Behavior on color { ColorAnimation { duration: Theme.animFast } }
 }

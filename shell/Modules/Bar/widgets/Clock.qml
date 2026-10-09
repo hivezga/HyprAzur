@@ -12,8 +12,8 @@ HoverButton {
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property bool twelve: /h/.test(Config.bar.clockFormat) && !/H/.test(Config.bar.clockFormat)
 
-  implicitWidth: vertical ? 30 : label.implicitWidth + 24
-  implicitHeight: vertical ? label.implicitHeight + 12 : 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : label.implicitWidth + 24
+  implicitHeight: vertical ? label.implicitHeight + 12 : (bar ? bar.inner : 28)
   active: ShellState.panel === "calendar"
   onClicked: ShellState.togglePanel("calendar")
 

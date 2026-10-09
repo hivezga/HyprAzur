@@ -16,8 +16,8 @@ HoverButton {
   property var bar: null
   property bool hiddenHere: false     // shown in the overflow popup
 
-  implicitWidth: 28
-  implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28)
+  implicitHeight: (bar ? bar.inner : 28)
 
   onClicked: m => {
     if (m.button === Qt.MiddleButton) item.secondaryActivate()

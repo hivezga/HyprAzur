@@ -199,7 +199,7 @@ Item {
       Layout.fillWidth: true
       implicitHeight: 44
       radius: Theme.radius + 4
-      color: hovered ? Theme.alpha(Theme.foreground, 0.11) : Theme.alpha(Theme.foreground, 0.065)
+      color: Theme.alpha(Theme.foreground, 0.065)
       onClicked: ShellState.togglePanel("notifications")
       RowLayout {
         anchors.fill: parent

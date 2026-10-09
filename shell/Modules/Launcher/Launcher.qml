@@ -30,6 +30,11 @@ Scope {
   readonly property int columns: mode === "wallpaper" ? 3 : appGrid ? 6 : 4
   // When it opened: rows and tiles arrive one after another only right after opening.
   property real openedAt: 0
+  // Last keystroke: rows that slide under a still pointer (scrolling, typing) must not
+  // steal the selection from the keyboard; only a moving pointer selects.
+  property real keyedAt: 0
+  onQueryChanged: keyedAt = Date.now()
+  function hoverSelect(i) { if (Date.now() - keyedAt > 350) selected = i }
   readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper)
 
   readonly property var titles: ({
@@ -37,8 +42,10 @@ Scope {
     emoji: "Emoji", clipboard: "Clipboard", capture: "Capture", toggles: "Toggles"
   })
 
+  property string onScreen: ""
   onOpenChanged: {
     if (open) {
+      if (!closing) onScreen = ShellState.targetScreenName()
       closing = false
       backStack = []
       openedAt = Date.now()
@@ -248,7 +255,7 @@ Scope {
 
     PanelWindow {
       id: window
-      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      screen: ShellState.screenNamed(root.onScreen)
       anchors { top: true; bottom: true; left: true; right: true }
       exclusiveZone: -1
       color: "transparent"
@@ -332,6 +339,7 @@ Scope {
             Component.onCompleted: input.forceActiveFocus()
 
             input.Keys.onPressed: event => {
+              root.keyedAt = Date.now()
               const k = event.key
               if (k === Qt.Key_Escape) root.back()
               else if (k === Qt.Key_Return || k === Qt.Key_Enter) root.activate(root.selected)
@@ -362,7 +370,7 @@ Scope {
               id: r
               width: list.width
               selected: index === root.selected
-              onHoveredChanged: if (hovered) root.selected = index
+              onHoveredChanged: if (hovered) root.hoverSelect(index)
               onClicked: root.activate(index)
               Arrive { target: r; index: r.index }
             }
@@ -390,7 +398,7 @@ Scope {
               width: grid.cellWidth
               height: grid.cellHeight
               selected: index === root.selected
-              onHoveredChanged: if (hovered) root.selected = index
+              onHoveredChanged: if (hovered) root.hoverSelect(index)
               onClicked: root.activate(index)
               Arrive { target: t; index: t.index }
             }
@@ -402,7 +410,7 @@ Scope {
               width: grid.cellWidth
               height: grid.cellHeight
               selected: index === root.selected
-              onHoveredChanged: if (hovered) root.selected = index
+              onHoveredChanged: if (hovered) root.hoverSelect(index)
               onClicked: root.activate(index)
               Arrive { target: t; index: t.index }
             }
@@ -453,7 +461,7 @@ Scope {
     }
     SequentialAnimation {
       id: anim
-      PauseAnimation { duration: Math.min(index, 24) * Theme.stagger }
+      PauseAnimation { duration: Math.max(0, Math.min(index, 24)) * Theme.stagger }
       NumberAnimation { target: arrive.target; property: "opacity"; to: 1; duration: Theme.anim; easing.type: Theme.easing }
     }
   }

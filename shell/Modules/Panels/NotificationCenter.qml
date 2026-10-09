@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import QtQuick.Layouts
 import qs.Commons
 import qs.Components
@@ -26,12 +27,12 @@ ColumnLayout {
     Layout.bottomMargin: 24
     visible: Notifs.count === 0
     spacing: 6
-    Glyph { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "󰂜"; size: 36; color: Theme.muted }
+    Glyph { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "󰂜"; size: 36; color: Theme.iconMuted }
     StyledText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: "You're all caught up"; color: Theme.foregroundDim }
   }
 
   Repeater {
-    model: Notifs.history
+    model: ScriptModel { values: Notifs.history }
     NotificationCard {
       required property var modelData
       notification: modelData
@@ -43,7 +44,7 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: Notifs.count > 0
     implicitHeight: 34
-    color: hovered ? Theme.alpha(Theme.red, 0.18) : Theme.alpha(Theme.foreground, 0.05)
+    color: hovered ? Theme.alpha(Theme.red, 0.14) : Theme.alpha(Theme.foreground, 0.05)
     onClicked: Notifs.dismissAll()
     StyledText { anchors.centerIn: parent; text: "󰎟  Clear all"; font.pixelSize: Theme.fontSm }
   }

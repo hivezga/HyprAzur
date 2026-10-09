@@ -11,7 +11,7 @@ IconButton {
   icon: Audio.icon(Audio.volume, Audio.muted)
   iconColor: Audio.muted ? Theme.red : Theme.foreground
   active: ShellState.panel === "audio"
-  implicitWidth: 30; implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28) + 2; implicitHeight: (bar ? bar.inner : 28)
   onClicked: ShellState.togglePanel("audio")
   onRightClicked: Audio.toggleMute()
   onScrolled: d => Audio.setVolume(Audio.volume + (d > 0 ? 0.05 : -0.05))

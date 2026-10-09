@@ -44,6 +44,7 @@ var pages = {
       ["notifications.position", "Popup position", "corner"],
       ["notifications.timeout", "Show popups for", "duration timeout"],
       ["notifications.maxPopups", "Popups on screen at once"],
+      ["notifications.monitor", "Show popups on", "monitor screen display"],
       ["osd.timeout", "Volume & brightness indicator", "osd overlay"]
     ]
   },

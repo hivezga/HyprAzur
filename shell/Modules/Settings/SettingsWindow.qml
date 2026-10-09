@@ -53,6 +53,8 @@ Item {
   Shortcut { sequence: "Ctrl+F"; onActivated: sidebar.focusSearch() }
   Shortcut { sequences: ["Ctrl+W", "Ctrl+Q"]; onActivated: root.closeRequested() }
   Shortcut { sequence: "Alt+Left"; onActivated: root.back() }
+  // Escape steps back out of a sub-page, then closes (fields and popups handle it first).
+  Keys.onEscapePressed: info.parent ? back() : closeRequested()
 
   RowLayout {
     anchors.fill: parent

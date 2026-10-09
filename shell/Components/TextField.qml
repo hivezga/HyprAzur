@@ -40,7 +40,7 @@ Rectangle {
       anchors.fill: parent
       verticalAlignment: Text.AlignVCenter
       text: root.placeholder
-      color: Theme.muted
+      color: Theme.textMuted
       font: input.font
       visible: !input.text && !input.preeditText
     }

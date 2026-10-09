@@ -14,12 +14,15 @@ Singleton {
 
   function stop() { Quickshell.execDetached([Paths.cli, "capture", "record"]) }
 
-  Timer {
-    interval: 2000
-    repeat: true
-    running: root.users > 0
-    triggeredOnStart: true
-    onTriggered: if (!proc.running) proc.running = true
+  // `hyprazur capture record` tells the shell when it starts or stops (IPC below). While
+  // recording, a slow check notices if the recorder quits on its own.
+  function refresh() { if (!proc.running) proc.running = true }
+  Component.onCompleted: refresh()
+  Timer { interval: 5000; repeat: true; running: root.recording; onTriggered: root.refresh() }
+  Timer { id: soon; interval: 600; onTriggered: root.refresh() }
+  IpcHandler {
+    target: "recorder"
+    function refresh(): void { soon.restart() }
   }
   Process {
     id: proc

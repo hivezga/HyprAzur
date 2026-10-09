@@ -14,9 +14,9 @@ HoverButton {
   readonly property bool shown: Recorder.recording
   property string elapsed: "0:00"
 
-  implicitWidth: vertical ? 30 : grid.implicitWidth + 16
-  implicitHeight: vertical ? grid.implicitHeight + 10 : 28
-  color: Theme.alpha(Theme.red, hovered ? 0.3 : 0.16)
+  implicitWidth: vertical ? (bar ? bar.inner : 28) + 2 : grid.implicitWidth + 16
+  implicitHeight: vertical ? grid.implicitHeight + 10 : (bar ? bar.inner : 28)
+  color: Theme.alpha(Theme.red, 0.16)
   onClicked: Recorder.stop()
 
   Component.onCompleted: Recorder.users++
@@ -46,7 +46,7 @@ HoverButton {
       width: 8; height: 8; radius: 4
       color: Theme.red
       SequentialAnimation on opacity {
-        running: Recorder.recording
+        running: Recorder.recording && !Theme.reduceMotion
         loops: Animation.Infinite
         NumberAnimation { to: 0.3; duration: 700 }
         NumberAnimation { to: 1; duration: 700 }

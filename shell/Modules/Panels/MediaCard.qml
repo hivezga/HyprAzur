@@ -63,7 +63,7 @@ Rectangle {
         spacing: 2
         StyledText { Layout.fillWidth: true; text: Media.title; font.weight: Font.DemiBold; font.pixelSize: Theme.fontMd }
         StyledText { Layout.fillWidth: true; visible: Media.artist !== ""; text: Media.artist; color: Theme.foregroundDim; font.pixelSize: Theme.fontSm }
-        StyledText { Layout.fillWidth: true; text: Media.player ? Media.player.identity : ""; color: Theme.muted; font.pixelSize: Theme.fontXs }
+        StyledText { Layout.fillWidth: true; text: Media.player ? Media.player.identity : ""; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
       }
     }
 

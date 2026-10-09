@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Services
 
@@ -14,8 +15,15 @@ Rectangle {
   signal scrolled(real delta)
 
   radius: Theme.radius
-  color: active ? activeColor : mouse.pressed ? Theme.surfacePressed : hovered ? Theme.surfaceHover : "transparent"
+  // Set `color` freely (a tinted base): hover and press feedback is a layer on top of it.
+  color: active ? activeColor : "transparent"
   Behavior on color { ColorAnimation { duration: Theme.animFast } }
+  Rectangle {
+    anchors.fill: parent
+    radius: root.radius
+    color: mouse.pressed ? Theme.surfacePressed : root.hovered ? Theme.surfaceHover : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+  }
   // A small give when pressed, settling back on release.
   scale: mouse.pressed ? 0.95 : 1
   Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Theme.easingEmphasized; easing.overshoot: Theme.overshoot } }
@@ -29,6 +37,7 @@ Rectangle {
     onClicked: m => {
       // Panels opened by this click grow out of this button.
       ShellState.clickOrigin = root
+      ShellState.clickScreen = root.QsWindow.window ? root.QsWindow.window.screen : null
       ShellState.clickOriginAt = Date.now()
       m.button === Qt.RightButton ? root.rightClicked() : root.clicked(m)
     }

@@ -59,7 +59,7 @@
     "desktop.groupbar.fontSize": { "type": "int", "min": 6, "max": 20, "unit": "pt", "hypr": "group.groupbar.font_size", "domains": ["hyprland"], "live": true },
 
     "bar.height": { "type": "int", "default": 36, "min": 24, "max": 56, "unit": "px", "domains": ["shell"], "help": "How thick the bar is." },
-    "bar.margin": { "type": "int", "default": 8, "min": 0, "max": 24, "unit": "px", "domains": ["shell"], "help": "Space between a floating bar and the screen edges." },
+    "bar.margin": { "type": "int", "default": 12, "min": 0, "max": 24, "unit": "px", "domains": ["shell"], "help": "Space around a floating bar. The default matches the gap around windows, so the bar, panels and windows line up." },
     "bar.floating": { "type": "bool", "default": true, "domains": ["shell"] },
     "bar.monitors": { "type": "list", "default": [], "domains": ["shell"] },
     "bar.clockFormat": { "type": "string", "default": "ddd d MMM   HH:mm", "domains": ["shell"] },
@@ -188,6 +188,7 @@
     "privacy.clipboard.maxItems": { "type": "int", "default": 750, "min": 20, "max": 5000, "domains": ["clipboard"], "help": "How many copies the history keeps; the oldest go first." },
     "privacy.notifications.images": { "type": "bool", "default": false, "domains": ["shell"], "help": "Show pictures that a notification's text links to. Loading them can tell a website that you saw the notification (and your IP address), so it's off. App icons and attached images always show." },
     "privacy.recording.ask": { "type": "bool", "default": false, "domains": ["shell"], "help": "Screen recordings ask which screen or window to record through the system's screen-sharing dialog, instead of recording the focused screen right away." },
-    "privacy.screencopy.enforce": { "type": "bool", "default": false, "domains": ["hyprland"], "help": "Only programs HyprAzur knows (screenshots, the lock screen, the color picker, the shell, screen sharing) may read your screen; anything else has to ask you first. Hyprland plugins are refused. <b>Takes effect after you log out and back in.</b>" }
+    "privacy.screencopy.enforce": { "type": "bool", "default": false, "domains": ["hyprland"], "help": "Only programs HyprAzur knows (screenshots, the lock screen, the color picker, the shell, screen sharing) may read your screen; anything else has to ask you first. Hyprland plugins are refused. <b>Takes effect after you log out and back in.</b>" },
+    "notifications.monitor": { "type": "string", "default": "", "domains": ["shell"], "help": "Where popups appear. <b>Where you're working</b>: the screen you were using when the first one arrived; they stay there instead of following the pointer." }
   }
 }

@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 
 // Palette, type and motion tokens for the whole shell.
 // Colors come from the active theme's colors.json (written by `hyprazur theme set`)
@@ -39,7 +40,15 @@ Singleton {
   readonly property color surfacePressed: alpha(foreground, 0.14)
   readonly property color border: alpha(foreground, 0.1)
   readonly property color borderStrong: alpha(accent, 0.55)
-  readonly property color onAccent: backgroundDarker
+  // Text and icons drawn on an accent (or other colored) fill: the theme's darkest
+  // background when that reads well, else whichever of text/black/white does.
+  readonly property color onAccent: onColor(accent)
+
+  // ---- Readable variants (WCAG contrast against the shell's surfaces) ------
+  // `muted` is a palette color meant for borders and fills; many themes make it too
+  // faint for words. Use these for secondary text and icons instead.
+  readonly property color textMuted: readable(mix(foregroundDim, background, 0.25), background, 4.5)
+  readonly property color iconMuted: readable(muted, background, 3)
 
   // ---- Type ---------------------------------------------------------------
   // Families and scale follow System Settings > Appearance > Fonts.
@@ -55,9 +64,13 @@ Singleton {
   readonly property int fontHuge: Math.round(64 * fontScale)
 
   // ---- Shape & spacing ----------------------------------------------------
-  readonly property int radiusSm: 6
-  readonly property int radius: 10
-  readonly property int radiusLg: 16
+  // Corners follow the window rounding (Desktop & Windows > Rounded corners), so the
+  // bar, panels and windows share one shape; read live from Hyprland.
+  property int windowRadius: 10
+  property int windowGap: 12
+  readonly property int radiusSm: Math.max(3, Math.round(windowRadius * 0.6))
+  readonly property int radius: windowRadius
+  readonly property int radiusLg: windowRadius + 6
   readonly property int gap: 8
   readonly property int pad: 12
   readonly property int padLg: 18
@@ -78,6 +91,31 @@ Singleton {
   readonly property int easingEmphasized: Easing.OutBack             // arrivals; use with easing.overshoot: Theme.overshoot
   readonly property real overshoot: 0.9                              // gentle (Qt's default is 1.7)
   readonly property int easingExit: Easing.InCubic
+
+  // Relative luminance and contrast ratio (WCAG 2.1).
+  function luminance(c) {
+    const f = x => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+  }
+  function contrast(a, b) {
+    const la = luminance(a) + 0.05, lb = luminance(b) + 0.05
+    return la > lb ? la / lb : lb / la
+  }
+  // `c`, moved toward the foreground (or black/white) until it reaches `ratio` on `bg`.
+  function readable(c, bg, ratio) {
+    if (contrast(c, bg) >= ratio) return c
+    const target = luminance(bg) > 0.4 ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1)
+    for (let t = 0.1; t < 1; t += 0.1) {
+      const m = mix(c, target, t)
+      if (contrast(m, bg) >= ratio) return m
+    }
+    return target
+  }
+  // Ink for a colored fill: the theme's own dark/light ink if it reads, else the better of black/white.
+  function onColor(fill) {
+    for (const ink of [backgroundDarker, foreground]) if (contrast(ink, fill) >= 4.5) return ink
+    return contrast(Qt.rgba(0, 0, 0, 1), fill) >= contrast(Qt.rgba(1, 1, 1, 1), fill) ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1)
+  }
 
   function alpha(c, a) {
     return Qt.rgba(c.r, c.g, c.b, a)
@@ -113,6 +151,10 @@ Singleton {
     set("cyan", "cyan")
     set("blue", "blue")
     set("magenta", "magenta")
+    // Light themes' yellows, greens and cyans often vanish on a pale background: deepen
+    // the shell's copy just enough to read as icons and status text (3:1).
+    for (const name of ["accent", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"])
+      root[name] = readable(root[name], root.background, 3)
   }
 
   function reload() {
@@ -126,6 +168,23 @@ Singleton {
     printErrors: false
     onLoaded: root.apply(text())
     onFileChanged: reload()
+  }
+
+  Process {
+    id: hyprGeometry
+    running: true
+    command: ["sh", "-c", "hyprctl -j getoption decoration:rounding; echo; hyprctl -j getoption general:gaps_out"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const parts = text.split("\n").filter(l => l.trim() !== "")
+        try { root.windowRadius = Math.max(0, Math.min(24, JSON.parse(parts[0]).int)) } catch (e) {}
+        try { root.windowGap = parseInt(String(JSON.parse(parts[1]).css).split(" ")[0]) || 0 } catch (e) {}
+      }
+    }
+  }
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) { if (event.name === "configreloaded") hyprGeometry.running = true }
   }
 
   IpcHandler {

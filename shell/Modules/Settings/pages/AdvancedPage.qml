@@ -75,7 +75,7 @@ ColumnLayout {
           visible: optRow.mine
           text: "󰑓"
           size: Theme.fontMd
-          color: Theme.muted
+          color: Theme.textMuted
           MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: page.setOption(optRow.modelData.name, null) }
         }
         StyledSwitch {

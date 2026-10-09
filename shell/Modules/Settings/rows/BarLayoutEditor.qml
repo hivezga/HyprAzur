@@ -179,7 +179,7 @@ Item {
       Text {
         visible: zoneBox.ids.length === 0
         text: zoneBox.flowing ? "Every module is in the bar." : "Drop modules here"
-        color: Theme.muted
+        color: Theme.textMuted
         font.family: Theme.fontFamilyUi
         font.pixelSize: Theme.fontSm
       }

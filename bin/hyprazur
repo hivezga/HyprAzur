@@ -367,6 +367,7 @@ toggle() {
           systemd-inhibit --what=idle --who=HyprAzur --why="Idle locking turned off" sleep infinity
         notify "Idle locking off" "The screen won't lock or turn off on its own." -i system-lock-screen
       fi
+      shell_ipc caffeine refresh || true
       ;;
     nightlight)
       if pgrep -x hyprsunset >/dev/null; then
@@ -437,6 +438,7 @@ capture() {
       if pgrep -f '^gpu-screen-recorder' >/dev/null; then
         pkill -INT -f '^gpu-screen-recorder'
         notify "Recording saved" "$vdir" -i media-record
+        shell_ipc recorder refresh || true
         exit 0
       fi
       mkdir -p "$vdir"
@@ -452,6 +454,7 @@ capture() {
       fi
       app2unit -- gpu-screen-recorder -w "$target" -f 60 -a default_output -o "$vdir/recording_$stamp.mp4" &
       disown
+      shell_ipc recorder refresh || true
       ;;
     color)
       pkill -x hyprpicker && exit 0

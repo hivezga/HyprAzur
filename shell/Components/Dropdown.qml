@@ -96,7 +96,7 @@ Rectangle {
         placeholder: "Filter…"
         onTextChanged: root.filter = text
         input.Keys.onDownPressed: list.forceActiveFocus()
-        input.Keys.onReturnPressed: if (root.shown.length) { root.activated(root.shown[0].value); popup.close() }
+        input.Keys.onReturnPressed: if (root.shown.length) { root.activated(root.shown[0].value); if (popup) popup.close() }
       }
 
       ListView {
@@ -161,11 +161,11 @@ Rectangle {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: { root.activated(item.modelData.value); popup.close() }
+            onClicked: { root.activated(item.modelData.value); if (popup) popup.close() }
           }
         }
 
-        Keys.onReturnPressed: if (currentIndex >= 0) { root.activated(root.shown[currentIndex].value); popup.close() }
+        Keys.onReturnPressed: if (currentIndex >= 0) { root.activated(root.shown[currentIndex].value); if (popup) popup.close() }
       }
     }
   }

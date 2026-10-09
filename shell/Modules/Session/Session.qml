@@ -26,8 +26,9 @@ Scope {
     { key: "P", label: "Shut down", icon: "󰐥", cmd: "poweroff", confirm: true, danger: true }
   ].filter(a => a.cmd !== "suspend" || Power.canSuspend)
 
+  property string onScreen: ""
   onOpenChanged: {
-    if (open) { closing = false; selected = 0; armed = -1; uptimeFile.reload() }
+    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; selected = 0; armed = -1; uptimeFile.reload() }
     else { closing = true; closeTimer.restart() }
   }
 
@@ -59,7 +60,7 @@ Scope {
 
     PanelWindow {
       id: window
-      screen: Quickshell.screens.find(s => s.name === ShellState.focusedMonitor) || Quickshell.screens[0]
+      screen: ShellState.screenNamed(root.onScreen)
       anchors { top: true; bottom: true; left: true; right: true }
       exclusiveZone: -1
       color: "transparent"
@@ -202,7 +203,7 @@ Scope {
           text: root.armed >= 0 ? root.actions[root.armed].label + " — press again to confirm, Esc to cancel"
                                 : "←/→ choose  ·  Enter or the letter to act  ·  Esc to cancel"
           font.pixelSize: Theme.fontSm
-          color: root.armed >= 0 ? Theme.red : Theme.muted
+          color: root.armed >= 0 ? Theme.red : Theme.textMuted
         }
       }
     }

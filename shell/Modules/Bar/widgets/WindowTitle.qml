@@ -23,8 +23,8 @@ Item {
   readonly property string iconSource: appClass && DesktopEntries.applications.values.length >= 0
     ? Quickshell.iconPath(DesktopEntries.heuristicLookup(appClass)?.icon ?? appClass.toLowerCase(), true) : ""
 
-  implicitWidth: vertical ? 28 : (shown ? row.implicitWidth + 8 : 0)
-  implicitHeight: 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) : (shown ? row.implicitWidth + 8 : 0)
+  implicitHeight: (bar ? bar.inner : 28)
   clip: true
 
   Row {

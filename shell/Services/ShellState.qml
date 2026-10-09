@@ -30,8 +30,18 @@ Singleton {
   property int settingsRequest: 0        // bumps on every open request (re-focus, change page)
   property string themeEditTarget: ""    // theme the theme editor opens ("" = a new theme)
 
-  // Overlays open on the monitor that has focus.
+  // Overlays open on the monitor that has focus, or the one whose bar was just clicked.
   readonly property string focusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+  property var clickScreen: null
+  // Decided once, when an overlay opens: it then stays on that screen instead of
+  // following the pointer to another monitor (focus follows the mouse).
+  function targetScreenName() {
+    return root.clickScreen && Date.now() - root.clickOriginAt < 600 ? root.clickScreen.name : root.focusedMonitor
+  }
+  function screenNamed(name) {
+    return Quickshell.screens.find(s => s.name === name) || Quickshell.screens.find(s => s.name === root.focusedMonitor)
+      || Quickshell.screens[0]
+  }
 
   function openLauncher(mode) {
     // The power picker is the full-screen session menu now.

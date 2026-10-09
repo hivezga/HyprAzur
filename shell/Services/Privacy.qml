@@ -53,7 +53,7 @@ Singleton {
   PwObjectTracker { objects: root.users > 0 ? root.captureStreams.concat(root.videoConsumers.map(l => l.target)) : [] }
 
   Timer {
-    interval: 4000
+    interval: 8000
     repeat: true
     running: root.users > 0
     triggeredOnStart: true
@@ -61,7 +61,8 @@ Singleton {
   }
   Process {
     id: camProc
-    command: ["sh", "-c", "pids=$(fuser /dev/video* 2>/dev/null | tr -s ' ' ','); [ -n \"$pids\" ] && ps -o comm= -p \"${pids#,}\" 2>/dev/null; true"]
+    // Nothing to do (and no fuser walk over every process) without a V4L2 camera.
+    command: ["sh", "-c", "[ -e /dev/video0 ] || exit 0; pids=$(fuser /dev/video* 2>/dev/null | tr -s ' ' ','); [ -n \"$pids\" ] && ps -o comm= -p \"${pids#,}\" 2>/dev/null; true"]
     stdout: StdioCollector {
       onStreamFinished: root.v4l2Apps = [...new Set(text.split("\n").map(s => s.trim()).filter(s => s && !/^(pipewire|wireplumber)$/.test(s)))]
     }

@@ -11,7 +11,7 @@ IconButton {
   icon: Net.icon
   iconColor: Net.online ? Theme.foreground : Theme.red
   active: ShellState.panel === "network"
-  implicitWidth: 30; implicitHeight: 28
+  implicitWidth: (bar ? bar.inner : 28) + 2; implicitHeight: (bar ? bar.inner : 28)
   onClicked: ShellState.togglePanel("network")
   BarTooltip { bar: root.bar; title: Net.label; text: Net.online ? "Connected" : "No connection" }
 }

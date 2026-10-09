@@ -15,8 +15,9 @@ Loader {
   readonly property var info: Modules.modules[moduleId] || null
   source: info ? Qt.resolvedUrl("widgets/" + info.file) : ""
   readonly property bool shown: status === Loader.Ready && !!item && item.shown !== false
-  visible: shown
-  // Modules that come and go (now playing, privacy, recording…) fade in.
+  // Modules that come and go (now playing, privacy, recording…) fade in and out;
+  // a hidden one takes no space once it has faded.
+  visible: shown || opacity > 0.01
   opacity: shown ? 1 : 0
   Behavior on opacity { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
   asynchronous: false

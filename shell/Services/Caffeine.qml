@@ -28,7 +28,11 @@ Singleton {
     onExited: code => root.active = code === 0
   }
 
-  // The keybinding toggles it outside the shell, so look again now and then.
-  Timer { interval: 5000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
+  // `hyprazur toggle idle` tells the shell (IPC below); a slow check catches anything else.
+  Timer { interval: 60000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
+  IpcHandler {
+    target: "caffeine"
+    function refresh(): void { recheck.restart() }
+  }
   Timer { id: recheck; interval: 700; onTriggered: root.refresh() }
 }

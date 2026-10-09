@@ -14,8 +14,8 @@ HoverButton {
   readonly property bool shown: Media.active && Media.title !== ""
   readonly property string label: Media.artist ? `${Media.title} · ${Media.artist}` : Media.title
 
-  implicitWidth: vertical ? 28 : row.implicitWidth + 20
-  implicitHeight: 28
+  implicitWidth: vertical ? (bar ? bar.inner : 28) : row.implicitWidth + 20
+  implicitHeight: (bar ? bar.inner : 28)
   onClicked: Media.toggle()
   onRightClicked: Media.next()
   onScrolled: d => d > 0 ? Media.previous() : Media.next()

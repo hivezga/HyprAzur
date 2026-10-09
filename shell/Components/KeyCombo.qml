@@ -50,7 +50,7 @@ Row {
         id: label
         anchors.centerIn: parent
         text: root.pretty(parent.modelData)
-        color: root.dim ? Theme.muted : Theme.foreground
+        color: root.dim ? Theme.textMuted : Theme.foreground
         font.family: Theme.fontFamilyUi
         font.pixelSize: Theme.fontXs + 1
         font.weight: Font.DemiBold
