@@ -139,7 +139,22 @@ class TestGenerators(SettingsTestCase):
     def test_animation_speed_scales_every_leaf(self):
         out = self.s.gen_hyprland({"desktop.animations.speed": 2.0}, self.schema)
         self.assertIn('leaf = "windows"', out)
-        self.assertIn("speed = 2.4", out)  # springy windows: 4.8 / 2
+        self.assertIn("speed = 9.6", out)  # springy windows: 4.8 x 2 (higher is slower, like the shell)
+
+    def test_motion_language_is_shared(self):
+        # The curves Hyprland defines are default/motion.json's, and every preset uses only those (or springs).
+        motion = json.loads((REPO / "default/motion.json").read_text())
+        lua = (REPO / "default/hypr/looknfeel.lua").read_text()
+        for name, (x1, y1, x2, y2) in motion["curves"].items():
+            self.assertIn(f'hl.curve("{name}", {{ type = "bezier", points = {{ {{ {x1:g}, {y1:g} }}, {{ {x2:g}, {y2:g} }} }} }})', lua)
+        for preset in self.s.ANIMATIONS.values():
+            for leaf, _, kind, curve, _ in preset:
+                if kind == "bezier" and curve != "default":
+                    self.assertIn(curve, motion["curves"], f"{leaf}: {curve}")
+        self.assertEqual(set(motion["styles"]), set(self.schema["desktop.animations.style"]["options"]))
+        # looknfeel.lua's built-in animations are the springy preset.
+        for leaf, speed, kind, curve, style in self.s.ANIMATIONS["springy"]:
+            self.assertRegex(lua, rf'leaf = "{leaf}", enabled = true, speed = {speed:g}, {kind} = "{curve}"')
 
     def test_apply_all_writes_every_file(self):
         result = self.s.apply_domains({}, self.schema, self.s.DOMAIN_ORDER)

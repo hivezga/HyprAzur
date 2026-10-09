@@ -96,16 +96,29 @@ Singleton {
     onFileChanged: reload()
     onLoaded: { try { root.perf = JSON.parse(text()) } catch (e) {} }
   }
-  readonly property real motionScale: reduceMotion ? 0 : Math.max(0.25, Number(Config.get("desktop.animations.speed") || 1))
+  // Style (springy, smooth, snappy, minimal) and Speed drive the shell and Hyprland
+  // alike: default/motion.json holds the shared curves and each style's scale and bounce.
+  readonly property var motion: { try { return JSON.parse(motionFile.text()) } catch (e) { return {} } }
+  readonly property var motionStyle: (motion.styles || {})[Config.get("desktop.animations.style") || "springy"] || { scale: 1, overshoot: 0.9 }
+  readonly property real motionScale: reduceMotion ? 0
+    : Math.max(0.25, Number(Config.get("desktop.animations.speed") || 1)) * Number(motionStyle.scale || 1)
   readonly property int animFast: Math.round(140 * motionScale)
   readonly property int anim: Math.round(260 * motionScale)
   readonly property int animSlow: Math.round(420 * motionScale)
   readonly property int animExit: Math.round(180 * motionScale)      // leaving is quicker than arriving
   readonly property int stagger: Math.round(22 * motionScale)        // delay between list items appearing
-  readonly property int easing: Easing.OutCubic                      // everyday moves and fades
-  readonly property int easingEmphasized: Easing.OutBack             // arrivals; use with easing.overshoot: Theme.overshoot
-  readonly property real overshoot: 0.9                              // gentle (Qt's default is 1.7)
-  readonly property int easingExit: Easing.InCubic
+  readonly property int easing: Easing.OutCubic                      // = motion.json azEase: everyday moves and fades
+  // Arrivals (= azArrive): a small bounce in springy/snappy, a plain ease-out in smooth/minimal.
+  // Use with easing.overshoot: Theme.overshoot.
+  readonly property int easingEmphasized: overshoot > 0 ? Easing.OutBack : Easing.OutCubic
+  readonly property real overshoot: Number(motionStyle.overshoot ?? 0.9)   // gentle (Qt's default is 1.7)
+  readonly property int easingExit: Easing.InCubic                   // = azExit: leaving
+  FileView {
+    id: motionFile
+    path: Paths.root + "/default/motion.json"
+    blockLoading: true
+    printErrors: false
+  }
 
   // Relative luminance and contrast ratio (WCAG 2.1).
   function luminance(c) {
