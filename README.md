@@ -128,6 +128,8 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
 
 - Black screen after switching TTYs or waking (NVIDIA): press `SUPER + CTRL + ALT + R` — it works on the
   lock screen too and only forces a redraw. From another TTY: `hyprctl --instance 0 dispatch 'hl.dsp.force_renderer_reload()'`.
+- The lock screen shows a blurred copy of your wallpaper made ahead of time (`hyprazur lock-background`,
+  redone when the wallpaper or the lock settings change), so hyprlock never blurs live.
 - Lock screen crashed ("lock screen died"): press `SUPER + CTRL + ALT + L`, or wait: hyprlock runs as
   `hyprazur-lock.service` and is started again by itself (the session stays locked). From another TTY:
   `systemctl --user restart hyprazur-lock`.

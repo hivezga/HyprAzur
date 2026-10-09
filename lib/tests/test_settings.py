@@ -178,6 +178,18 @@ class TestGenerators(SettingsTestCase):
 
 
 class TestSystemDomains(SettingsTestCase):
+    def test_hyprlock_uses_the_preblurred_wallpaper(self):
+        conf = self.s.gen_hyprlock({"lock.background": "wallpaper"}, self.schema)
+        self.assertIn("blur_passes = 4", conf)          # no blurred copy yet: hyprlock blurs live
+        blurred = self.home / ".local/state/hyprazur/current/lock-background.png"
+        blurred.parent.mkdir(parents=True, exist_ok=True)
+        blurred.write_bytes(b"png")
+        conf = self.s.gen_hyprlock({"lock.background": "wallpaper"}, self.schema)
+        self.assertIn(f"path = {blurred}", conf)
+        self.assertIn("blur_passes = 0", conf)
+        conf = self.s.gen_hyprlock({"lock.background": "screenshot"}, self.schema)
+        self.assertIn("path = screenshot", conf)
+
     def test_hypridle_listeners(self):
         out = self.s.gen_hypridle({"idle.lockAfter": 120, "idle.screenOffAfter": 180, "idle.suspendAfter": 900}, self.schema)
         self.assertIn("timeout = 120", out)

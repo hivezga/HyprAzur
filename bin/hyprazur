@@ -221,7 +221,27 @@ bg_set() {
     hyprctl hyprpaper wallpaper ",$file,cover" >/dev/null 2>&1 || true
   fi
   shell_ipc wallpaper set "$file" || true
+  # The lock screen's blurred copy, in the background (it takes a moment).
+  (lock_background >/dev/null 2>&1 &)
   [[ ${2:-} == --keep-colors ]] || follow_wallpaper "$file"
+}
+
+lock_background() {
+  # A blurred copy of the wallpaper for hyprlock (System Settings > Lock Screen):
+  # hyprlock then shows a plain picture instead of blurring live, which is cheaper and
+  # more dependable right after an NVIDIA resume. Blurred small, then scaled back up.
+  local src out="$CURRENT/lock-background.png" size passes sigma
+  src=$(readlink -f "$CURRENT/background" 2>/dev/null) || return 0
+  [[ -f $src ]] && have magick || return 0
+  size=$(settings_py get lock.blurSize 2>/dev/null || echo 7)
+  passes=$(settings_py get lock.blurPasses 2>/dev/null || echo 4)
+  [[ $size =~ ^[0-9]+$ && $passes =~ ^[0-9]+$ ]] || { size=7; passes=4; }
+  sigma=$(( size * passes / 3 ))
+  if (( passes == 0 )); then
+    magick "${src}[0]" -resize '2560x2560>' "$out.tmp.png"
+  else
+    magick "${src}[0]" -resize 640x640^ -blur "0x$sigma" -resize 2560x2560^ "$out.tmp.png"
+  fi && mv "$out.tmp.png" "$out"
 }
 
 follow_wallpaper() {
@@ -1063,6 +1083,7 @@ case $cmd in
   power) power "$@" ;;
   welcome) welcome ;;
   lockout-status) lockout_status ;;
+  lock-background) lock_background ;;
   update) update ;;
   migrate) migrate "$@" ;;
   pkg) pkg "$@" ;;

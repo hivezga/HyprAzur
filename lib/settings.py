@@ -609,13 +609,19 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
     mon = eff["lock.monitor"]
     font = eff["appearance.fonts.mono"]
     bg = "screenshot" if eff["lock.background"] == "screenshot" else str(STATE / "current/background")
+    # The wallpaper, blurred ahead of time (`hyprazur lock-background`, redone whenever the
+    # wallpaper or these settings change): hyprlock just shows it, no live blur.
+    blurred = STATE / "current/lock-background.png"
+    passes = eff["lock.blurPasses"]
+    if bg != "screenshot" and blurred.is_file():
+        bg, passes = str(blurred), 0
     avatar = eff["lock.avatar"] and FACE.is_file()
     # Vertical positions: clock, date, picture, password field, lockout notice (room for the picture if shown).
     y = {"clock": 200, "date": 105, "field": -100, "lockout": -170} if avatar else {"clock": 160, "date": 60, "field": -40, "lockout": -110}
     blocks = [
         f"# {HEADER}",
         "# Sourced by default/hypr-tools/hyprlock.conf (System Settings > Lock Screen).",
-        "", "background {", "    monitor =", f"    path = {bg}", f"    blur_passes = {eff['lock.blurPasses']}",
+        "", "background {", "    monitor =", f"    path = {bg}", f"    blur_passes = {passes}",
         f"    blur_size = {eff['lock.blurSize']}", f"    brightness = {eff['lock.brightness']}", "    vibrancy = 0.2", "}",
         "", "label {", f"    monitor = {mon}", f'    text = cmd[update:1000] date +"{eff["lock.clockFormat"]}"',
         "    color = $foreground", "    font_size = 110", f"    font_family = {font} ExtraBold",
@@ -979,6 +985,8 @@ class Applier:
         self.note("nightlight")
 
     def d_lock(self):
+        if self.eff["lock.background"] == "wallpaper":
+            run([str(CLI), "lock-background"], timeout=60)
         write_if_changed(OUT / "hyprlock.conf", gen_hyprlock(self.flat, self.schema))
         flag = STATE / "shell-lock"
         if self.eff["lock.engine"] == "shell":
