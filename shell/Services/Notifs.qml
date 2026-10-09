@@ -19,6 +19,20 @@ Singleton {
   // Popups don't expire while the pointer is over them.
   property bool hoverHold: false
 
+  // When each notification arrived (by id), for "5 min ago" in the cards.
+  property var receivedAt: ({})
+  property real now: Date.now()
+  Timer { interval: 30000; repeat: true; running: root.count > 0; onTriggered: root.now = Date.now() }
+  function ago(n) {
+    const t = n ? root.receivedAt[n.id] : 0
+    if (!t) return ""
+    const min = Math.floor((root.now - t) / 60000)
+    if (min < 1) return "now"
+    if (min < 60) return min + " min"
+    const d = new Date(t)
+    return new Date(root.now).toDateString() === d.toDateString() ? Qt.formatTime(d, "HH:mm") : Qt.formatDateTime(d, "ddd HH:mm")
+  }
+
   property var _expiry: ({})
   // Expired popups play their exit animation before they're removed.
   property var leaving: []
@@ -40,6 +54,9 @@ Singleton {
 
     onNotification: notification => {
       notification.tracked = true
+      const at = Object.assign({}, root.receivedAt)
+      at[notification.id] = Date.now()
+      root.receivedAt = at
       if (notification.lastGeneration) return
       if (root.dnd && notification.urgency !== NotificationUrgency.Critical) return
       root.showPopup(notification)

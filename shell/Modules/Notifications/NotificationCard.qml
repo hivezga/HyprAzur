@@ -74,6 +74,12 @@ Rectangle {
           font.pixelSize: Theme.fontXs
           color: Theme.foregroundDim
         }
+        StyledText {
+          text: Notifs.ago(root.notification)
+          visible: text !== ""
+          font.pixelSize: Theme.fontXs
+          color: Theme.textMuted
+        }
         Glyph {
           text: "󰅖"
           size: Theme.fontMd
