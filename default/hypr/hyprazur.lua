@@ -10,6 +10,7 @@ require("default.hypr.input")
 require("default.hypr.windows")
 require("default.hypr.layers")
 require("default.hypr.autostart")
+require("default.hypr.perf")
 
 if _G.hyprazur_default_bindings ~= false then
   require("default.hypr.bindings.tiling")

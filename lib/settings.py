@@ -647,7 +647,8 @@ def gen_late(flat: dict, schema: dict) -> str:
     eff = effective_flat(flat, schema)
     lines = [f"-- {HEADER}", "-- Loaded last (from toggles.lua): the display layout when Settings manages displays,",
              "-- and the keybinding list for System Settings > Shortcuts."]
-    dump = "if az.dump_keybinds then az.dump_keybinds() end"
+    # Performance mode captures the "before" values after your own files ran (default/hypr/perf.lua).
+    dump = "if az.perf_update then az.perf_update() end\nif az.dump_keybinds then az.dump_keybinds() end"
     if not eff["displays.managed"]:
         return "\n".join(lines + [dump]) + "\n"
     for m in eff["displays.monitors"]:

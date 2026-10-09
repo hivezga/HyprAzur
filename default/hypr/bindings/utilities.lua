@@ -48,6 +48,9 @@ az.def("win.opacity", "SUPER + BACKSPACE", "Toggle window transparency", functio
   hl.dispatch(hl.dsp.window.set_prop({ prop = "opaque", value = opaque_windows[key] and "1" or "0" }))
 end)
 az.def("sys.gaps", "SUPER + SHIFT + BACKSPACE", "Toggle workspace gaps", "hyprazur toggle gaps")
+-- No blur, shadows, animations, gaps or rounded corners (default/hypr/perf.lua). Games
+-- that go fullscreen get the same automatically (System Settings > Gaming).
+az.def("sys.perf", "SUPER + SHIFT + G", "Performance mode (more FPS)", function() az.perf_toggle() end)
 
 az.section("Screenshots & recording")
 az.def("cap.region", "PRINT", "Screenshot (region)", "hyprazur capture region")

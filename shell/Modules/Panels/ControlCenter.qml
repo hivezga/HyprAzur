@@ -128,6 +128,22 @@ Item {
         onToggled: cc.nextMode()
         onOpened: cc.detail = "power"
       }
+      QuickTile {
+        icon: "󰊴"
+        title: "Performance"
+        subtitle: Perf.manual ? "On: no blur, shadows or gaps" : Perf.forGame ? "On while the game is fullscreen" : "Off"
+        on: Perf.active
+        onToggled: Perf.toggle()
+      }
+      QuickTile {
+        icon: Config.get("privacy.clipboard.enabled") === false ? "󰅌" : "󰅍"
+        title: "Clipboard history"
+        subtitle: Config.get("privacy.clipboard.enabled") === false ? "Paused" : "Remembering copies"
+        on: Config.get("privacy.clipboard.enabled") !== false
+        hasDetail: true
+        onToggled: Settings.set("privacy.clipboard.enabled", Config.get("privacy.clipboard.enabled") === false)
+        onOpened: { ShellState.panel = ""; ShellState.openSettings("privacy") }
+      }
     }
 
     // Volume (and the output it plays on).

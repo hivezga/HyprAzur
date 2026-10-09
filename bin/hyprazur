@@ -389,7 +389,18 @@ toggle() {
       write_toggles
       in_hyprland && hyprctl reload >/dev/null
       ;;
-    *) die "usage: hyprazur toggle idle|nightlight|gaps" ;;
+    perf)
+      # Performance mode (default/hypr/perf.lua): no blur, shadows, animations, gaps.
+      in_hyprland || die "performance mode needs a running Hyprland"
+      hyprctl eval 'az.perf_toggle()' >/dev/null
+      sleep 0.1
+      if grep -q '"active": true' "${XDG_RUNTIME_DIR:-/tmp}/hyprazur-perf.json" 2>/dev/null; then
+        notify "Performance mode on" "No blur, shadows or animations: more FPS for games." -i applications-games
+      else
+        notify "Performance mode off" "" -i applications-games
+      fi
+      ;;
+    *) die "usage: hyprazur toggle idle|nightlight|gaps|perf" ;;
   esac
 }
 
@@ -819,7 +830,7 @@ hyprazur — HyprAzur control
   term [--hold] [--class X] [-- cmd]   open your terminal (optionally running a command)
   lock                                 lock the screen
   power lock|suspend|logout|reboot|poweroff
-  toggle idle|nightlight|gaps
+  toggle idle|nightlight|gaps|perf
   capture region|screen|window|record|color|ocr
   webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] [--hidden] | remove <id> | open <id>
   android setup | list | status | launch <game> | stop | repair [net|full] | entry <game>

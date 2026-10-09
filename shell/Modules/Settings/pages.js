@@ -287,7 +287,7 @@ var pages = {
     title: "Gaming", icon: "󰊗", chip: "red", source: "pages/GamingPage.qml",
     keywords: "games steam proton tearing latency vrr mangohud overlay fps scanout performance",
     rows: [
-      ["gaming.tearing", "Allow tearing", "immediate latency"], ["gaming.directScanout", "Direct scanout"],
+      ["gaming.performanceAuto", "Performance mode while a game is fullscreen", "game mode fps blur animations efficiency"], ["gaming.tearing", "Allow tearing", "immediate latency"], ["gaming.directScanout", "Direct scanout"],
       ["gaming.immediate", "Games that may tear"], ["gaming.mangohud.position", "MangoHud overlay", "fps counter"],
       ["gaming.mangohud.metrics", "Overlay contents"], ["gaming.mangohud.fpsLimit", "FPS limit", "cap"]
     ]

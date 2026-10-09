@@ -189,6 +189,7 @@
     "privacy.notifications.images": { "type": "bool", "default": false, "domains": ["shell"], "help": "Show pictures that a notification's text links to. Loading them can tell a website that you saw the notification (and your IP address), so it's off. App icons and attached images always show." },
     "privacy.recording.ask": { "type": "bool", "default": false, "domains": ["shell"], "help": "Screen recordings ask which screen or window to record through the system's screen-sharing dialog, instead of recording the focused screen right away." },
     "privacy.screencopy.enforce": { "type": "bool", "default": false, "domains": ["hyprland"], "help": "Only programs HyprAzur knows (screenshots, the lock screen, the color picker, the shell, screen sharing) may read your screen; anything else has to ask you first. Hyprland plugins are refused. <b>Takes effect after you log out and back in.</b>" },
-    "notifications.monitor": { "type": "string", "default": "", "domains": ["shell"], "help": "Where popups appear. <b>Where you're working</b>: the screen you were using when the first one arrived; they stay there instead of following the pointer." }
+    "notifications.monitor": { "type": "string", "default": "", "domains": ["shell"], "help": "Where popups appear. <b>Where you're working</b>: the screen you were using when the first one arrived; they stay there instead of following the pointer." },
+    "gaming.performanceAuto": { "type": "bool", "default": true, "domains": ["vars"], "help": "While a game is fullscreen, turn off blur, shadows and animations everywhere, and back on when you leave it. Turn it on for good with SUPER + SHIFT + G (that also drops gaps and rounded corners)." }
   }
 }

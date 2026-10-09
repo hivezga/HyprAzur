@@ -80,7 +80,16 @@ Singleton {
   // settle softly (a little overshoot only where something "arrives").
   // Desktop & Windows > Animations: off turns shell motion off too, and the
   // speed setting stretches or shortens every duration.
-  readonly property bool reduceMotion: Config.get("desktop.animations.enabled") === false
+  // Performance mode (default/hypr/perf.lua) stills the shell too.
+  readonly property bool reduceMotion: Config.get("desktop.animations.enabled") === false || perf.active === true
+  property var perf: ({})
+  FileView {
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hyprazur-perf.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { root.perf = JSON.parse(text()) } catch (e) {} }
+  }
   readonly property real motionScale: reduceMotion ? 0 : Math.max(0.25, Number(Config.get("desktop.animations.speed") || 1))
   readonly property int animFast: Math.round(140 * motionScale)
   readonly property int anim: Math.round(260 * motionScale)

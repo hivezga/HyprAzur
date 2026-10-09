@@ -103,6 +103,11 @@ ColumnLayout {
     title: "Latency"
     footer: "Tearing lets listed games show frames the moment they're ready (lowest input lag) when fullscreen."
 
+    SwitchRow {
+      key: "gaming.performanceAuto"
+      title: "Performance mode while a game is fullscreen"
+      subtitle: "No blur, shadows or animations until you leave the game. SUPER + SHIFT + G turns it on for good"
+    }
     SwitchRow { key: "gaming.tearing"; title: "Allow tearing for listed games" }
     ChoiceRow {
       key: "gaming.directScanout"
