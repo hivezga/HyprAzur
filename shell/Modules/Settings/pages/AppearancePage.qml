@@ -327,5 +327,10 @@ ColumnLayout {
       title: "Text size"
       percent: true
     }
+    SliderRow {
+      key: "appearance.screenCorners"
+      title: "Rounded screen corners"
+      format: v => v > 0 ? v + " px" : "Off"
+    }
   }
 }

@@ -16,6 +16,7 @@ import "Modules/Wallpaper"
 import "Modules/Settings"
 import "Modules/Session"
 import "Modules/Overview"
+import "Modules/Corners"
 
 // HyprAzur Shell entry point (run by hyprazur-shell.service: qs -p <this dir>).
 ShellRoot {
@@ -31,6 +32,7 @@ ShellRoot {
 
   Background {}
   Bar {}
+  Corners {}
   Popups {}
   Launcher {}
   Panels {}

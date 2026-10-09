@@ -73,7 +73,8 @@ var pages = {
       ["appearance.cursor.theme", "Pointer", "cursor mouse size"],
       ["appearance.iconTheme", "Icons", "icon theme papirus"],
       ["appearance.shell.opacity", "Shell transparency", "bar panels blur translucency"],
-      ["appearance.shell.fontScale", "Shell text size", "scale bigger smaller"]
+      ["appearance.shell.fontScale", "Shell text size", "scale bigger smaller"],
+      ["appearance.screenCorners", "Rounded screen corners", "corners round screen edges"]
     ]
   },
   themeEditor: {
