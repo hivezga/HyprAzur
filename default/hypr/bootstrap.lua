@@ -26,8 +26,8 @@ end
 --   ~/.local/state/?.lua         generated state (hyprazur.current.theme.hyprland)
 --   ~/.config/?.lua              user overrides (hypr.monitors, hypr.bindings, ...)
 --   $HYPRAZUR_PATH/?.lua         HyprAzur defaults (default.hypr.*)
--- The Lua state survives a plain reload, so remember the original path once
--- instead of prepending to an already-prefixed one.
+-- Hyprland 0.56 reloads the config with a fresh Lua state; remembering the original
+-- path still keeps this safe if a reload ever reuses the old state.
 HYPRAZUR_BASE_PACKAGE_PATH = HYPRAZUR_BASE_PACKAGE_PATH or package.path
 -- System Settings checks a change before it goes live by running
 -- `Hyprland --verify-config` with the new generated files staged here.
@@ -40,6 +40,6 @@ package.path = (staged and staged ~= "" and (staged .. "/?.lua;") or "")
 
 HYPRAZUR_PATH = hyprazur
 
--- Opt-out flags the user's hyprland.lua may set; reset every load because the
--- Lua state outlives a reload.
+-- Opt-out flags the user's hyprland.lua may set; reset on every load (in case the
+-- Lua state were ever reused across reloads).
 hyprazur_default_bindings = nil

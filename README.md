@@ -5,8 +5,13 @@ An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks
 - **Hyprland 0.56** with a modular Lua config, spring animations, blur and per-app rules
 - **HyprAzur Shell** — a Quickshell (QML) desktop: bar, launcher & menu, notifications, OSD,
   a control center (quick toggles, volume/brightness, media, sound/network/Bluetooth/power views),
-  calendar and weather panels, session menu, cheatsheet, wallpaper, lock screen — with one calm motion
-  language throughout (off or faster/slower with Desktop & Windows > Animations)
+  calendar and weather panels, session menu, cheatsheet, a workspace overview with live window pictures,
+  wallpaper, lock screen — with one calm motion language throughout (off or faster/slower with
+  Desktop & Windows > Animations)
+- **Colors from the wallpaper** (on by default) or any of the themes; rounded screen corners
+- **Performance mode** for games: blur, shadows and animations go away while a game is fullscreen
+- **Built for NVIDIA**: the right driver variables for your GPU, safe sleep handling, a redraw key for
+  black screens, and a shell that recovers from crashes
 - **22 themes** (Omarchy palettes) applied live everywhere with `hyprazur theme set <name>`
 - **uwsm**-managed session, CachyOS kernel/scheduler/snapshots left in charge
 
@@ -27,7 +32,8 @@ Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 
 | Keys | Action |
 |---|---|
-| `SUPER + SPACE` | App launcher (`>cmd` runs a command) |
+| `SUPER + SPACE` | App launcher (`>cmd` runs a command, `2*(3+4)` calculates) |
+| `SUPER + D` | Workspace overview: live windows; click to go, drag to move |
 | `SUPER + ALT + SPACE` | HyprAzur menu: themes, wallpapers, clipboard, emoji, capture, toggles, update, power |
 | `SUPER + K` | Every keybinding, searchable |
 | `SUPER + RETURN` / `SUPER + SHIFT + B` / `SUPER + SHIFT + F` | Terminal / browser / files |
@@ -36,18 +42,22 @@ Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 | `SUPER + T` / `F` / `G` | Float / fullscreen / group (tabs) |
 | `SUPER + S`, `` SUPER + ` `` | Scratchpad, drop-down terminal |
 | `SUPER + C / V / X / A` | Copy / paste / cut / select all — also in terminals |
-| `SUPER + CTRL + V` / `E` | Clipboard history / emoji |
-| `PRINT` (+`SHIFT`/`CTRL`/`ALT`) | Screenshot region (screen / window / record) |
+| `SUPER + CTRL + V` / `E` | Clipboard history (Delete forgets an entry) / emoji |
+| `PRINT` (+`SHIFT`/`CTRL`/`ALT`) | Screenshot region, on a frozen screen (screen / window / record) |
+| `SUPER + CTRL + PRINT` | Copy text from the screen (OCR) |
+| `SUPER + SHIFT + G` | Performance mode (no blur, shadows, animations, gaps) |
+| `SUPER + ALT + M` | Mute just the focused window |
 | `SUPER + ESCAPE` | Session menu (lock, sleep, log out, restart, shut down; log out/restart/shut down ask for a second press) |
-| `SUPER + CTRL + L` | Lock |
+| `SUPER + CTRL + L` | Lock (`SUPER + CTRL + ALT + L` on the lock screen brings a crashed one back) |
 
 ## The `hyprazur` command
 
 ```
 hyprazur settings [page]                hyprazur settings get|set|reset|apply ...
 hyprazur theme list | set <name>        hyprazur bg next | set <file>
-hyprazur theme save|delete|colors|from-image|add-wallpaper ...   (your own themes)
-hyprazur toggle idle|nightlight|gaps    hyprazur capture region|screen|window|record|color|ocr
+hyprazur theme save|delete|colors|from-image|add-wallpaper|trust ...   (your own themes)
+hyprazur toggle idle|nightlight|gaps|perf|mute-window
+hyprazur capture region|screen|window|record|color|ocr
 hyprazur power lock|suspend|logout|reboot|poweroff
 hyprazur update                         hyprazur pkg search|install|remove ...
 hyprazur term [-- cmd]                  hyprazur keys [--json]
@@ -63,8 +73,10 @@ the bar (any screen edge, drag-and-drop modules: weather, privacy, tray, media, 
 displays and night light, app rules (always open an app on a workspace), sound (device names, hiding,
 balance, card profiles, volume boost, equalizer), keyboard, mouse, shortcuts, lock screen and idle,
 power (what each mode really does, every CPU scheduler explained), default apps, terminal and shell,
-gaming (your Steam/Lutris/Battle.net library with per-game low latency and workspace), software and
-updates, login and boot (password-attempt rules), and every Hyprland option under Advanced.
+gaming (your Steam/Lutris/Battle.net library with per-game low latency and workspace, performance mode),
+privacy & security (clipboard history, which programs may read the screen, recording consent,
+notification images), software and updates, login and boot (password-attempt rules), and every Hyprland
+option under Advanced.
 Graphics & Hardware detects your CPU and GPUs and applies what suits them: the right video/GL
 drivers for NVIDIA, AMD or Intel (and hybrid laptops), GPU video decoding in Chromium browsers
 and web apps, a bigger shader cache, dedicated-GPU offload on laptops, and game launch options.
@@ -93,7 +105,11 @@ Your files load **after** HyprAzur's defaults and System Settings, so they win a
 | `~/.config/kitty/kitty.conf`, `~/.config/fish/` | Terminal and shell |
 | `~/.config/starship.toml` | Your own prompt instead of HyprAzur's (no theme colors) |
 
-`hyprazur update` updates HyprAzur too: it pulls the clone you installed from and re-runs `install.sh`.
+`hyprazur update` updates your packages first (and offers to rebuild Qt plugins after a Qt upgrade),
+then HyprAzur: it fetches the clone you installed from, shows what's new and asks before installing it
+(and refuses if the source changed, until you confirm; `git config hyprazur.requireSigned true` in the
+clone also requires signed commits). A new HyprAzur is checked with `Hyprland --verify-config` and
+swapped in at once, never half-copied.
 That replaces only HyprAzur's own files in `~/.local/share/hyprazur/`. The config files above are
 copied once. If HyprAzur later improves one you haven't touched, it's updated; if you've edited it,
 it stays as you left it and the update tells you where to compare it with the new version. Web apps
@@ -112,11 +128,18 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
 
 - Black screen after switching TTYs or waking (NVIDIA): press `SUPER + CTRL + ALT + R` — it works on the
   lock screen too and only forces a redraw. From another TTY: `hyprctl --instance 0 dispatch 'hl.dsp.force_renderer_reload()'`.
-- Lock screen stuck: from another TTY, `pkill -x hyprlock; hyprctl --instance 0 dispatch 'hl.dsp.exec_cmd("hyprlock")'`
-  replaces it with a fresh one (the session stays locked).
-- Bad Hyprland config: it shows an error bar and adds emergency keys (`SUPER+Q` terminal, `SUPER+M` exit).
-  Check with `Hyprland --verify-config`.
-- Shell misbehaving: `systemctl --user restart hyprazur-shell` · logs: `journalctl --user -u hyprazur-shell`.
+- Lock screen crashed ("lock screen died"): press `SUPER + CTRL + ALT + L`, or wait: hyprlock runs as
+  `hyprazur-lock.service` and is started again by itself (the session stays locked). From another TTY:
+  `systemctl --user restart hyprazur-lock`.
+- A mistake in one of your `~/.config/hypr/*.lua` files is shown on screen and skips only that file.
+  System Settings never writes a file Hyprland rejects (it checks with `Hyprland --verify-config` first).
+- Shell crashed: it restarts by itself; if it keeps crashing, hyprpaper puts the wallpaper back, a notice
+  says so, and pressing any shell key (`SUPER + SPACE`) starts it again (wofi opens meanwhile).
+  By hand: `systemctl --user restart hyprazur-shell` · logs: `journalctl --user -u hyprazur-shell`.
+- After a Qt upgrade the shell may crash until Quickshell is rebuilt for it: `hyprazur update` checks
+  (`qs --private-check-compat`) and tells you.
 - The login screen still offers the plain **Hyprland** session as a fallback; a TTY login always works.
+- Sleep on an NVIDIA desktop is off until you allow it (Lock Screen & Idle > Allow sleep, or
+  `system/apply.sh --only sleep --sleep on`); if the screen stays black after waking, `SUPER + CTRL + ALT + R`.
 - System changes: boot a Snapper snapshot from the Limine menu. Dotfiles: `git log` in this repo;
   files replaced at install are in `~/.local/state/hyprazur/backups/`.
