@@ -10,11 +10,13 @@ dofile(os.getenv("HOME") .. "/.local/share/hyprazur/default/hypr/bootstrap.lua")
 
 require("default.hypr.hyprazur")
 
-require("hypr.monitors")
-require("hypr.input")
-require("hypr.looknfeel")
-require("hypr.bindings")
-require("hypr.autostart")
+-- Each of your files loads on its own: a mistake in one is reported on screen and
+-- skips only that file, not everything after it.
+az.require_user("hypr.monitors")
+az.require_user("hypr.input")
+az.require_user("hypr.looknfeel")
+az.require_user("hypr.bindings")
+az.require_user("hypr.autostart")
 
 -- Runtime toggles (SUPER+SHIFT+BACKSPACE gaps, ...). Keep this last.
 az.require_optional("hyprazur.toggles")

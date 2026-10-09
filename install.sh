@@ -94,6 +94,10 @@ mkdir -p "$(dirname "$TARGET")" "$STATE"
 # Where `hyprazur update` pulls from, and the commit it last installed.
 printf '%s\n' "$REPO" >"$STATE/source"
 git -C "$REPO" rev-parse HEAD >"$STATE/source-rev" 2>/dev/null || rm -f "$STATE/source-rev"
+# The remote it came from: `hyprazur update` asks before trusting a different one.
+if url=$(git -C "$REPO" remote get-url origin 2>/dev/null) && [[ ! -s $STATE/source-remote ]]; then
+  printf '%s\n' "$url" >"$STATE/source-remote"
+fi
 if [[ $MODE == dev ]]; then
   if [[ ! -L $TARGET || $(readlink "$TARGET") != "$REPO" ]]; then
     backup "$TARGET"
@@ -101,12 +105,31 @@ if [[ $MODE == dev ]]; then
   fi
 else
   [[ -L $TARGET ]] && rm "$TARGET"
-  mkdir -p "$TARGET"
+  # Build the new copy next to the old one and swap them in one step: Hyprland and the
+  # shell watch these files, so they must never see a half-copied tree.
+  NEXT="$TARGET.next"
+  rm -rf "${NEXT:?}"
+  mkdir -p "$NEXT"
   # config/: the current stubs, to compare yours against.
   for dir in bin lib default config shell themes migrations packages system; do
-    rm -rf "${TARGET:?}/$dir"
-    cp -r "$REPO/$dir" "$TARGET/$dir"
+    cp -r "$REPO/$dir" "$NEXT/$dir"
   done
+  # Don't install defaults that Hyprland rejects together with your config files.
+  if [[ -d $TARGET && -f $HOME/.config/hypr/hyprland.lua ]] && command -v Hyprland >/dev/null; then
+    if ! HYPRAZUR_PATH="$NEXT" Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua" >"$STATE/verify-config.log" 2>&1 \
+        || ! grep -q "config ok" "$STATE/verify-config.log"; then
+      rm -rf "${NEXT:?}"
+      echo "Hyprland rejects the new HyprAzur defaults with your config; nothing was changed." >&2
+      echo "Details: $STATE/verify-config.log" >&2
+      exit 1
+    fi
+  fi
+  if [[ -d $TARGET ]]; then
+    mv --exchange "$NEXT" "$TARGET" 2>/dev/null || { rm -rf "${TARGET:?}"; mv "$NEXT" "$TARGET"; }
+    rm -rf "${NEXT:?}"
+  else
+    mv "$NEXT" "$TARGET"
+  fi
 fi
 
 # 2. The hyprazur command
@@ -192,6 +215,12 @@ if ((FRESH)); then
 else
   say "Migrations"
   "$HOME/.local/bin/hyprazur" migrate || echo "    (a migration failed; it runs again on the next: hyprazur migrate)"
+fi
+
+# An installed copy doesn't hot-reload (only a --dev checkout does): pick up the new files.
+if [[ $MODE == copy && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hyprctl reload >/dev/null 2>&1 || true
+  systemctl --user try-restart hyprazur-shell.service 2>/dev/null || true
 fi
 
 say "Done."

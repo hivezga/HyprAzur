@@ -30,10 +30,38 @@ function az.launch(command)
   return "app2unit -- " .. command
 end
 
+-- The shell is up when one of its layers exists (its wallpaper layer always does).
+-- Cheap and non-blocking: no process is spawned.
+function az.shell_alive()
+  for _, layer in ipairs(hl.get_layers() or {}) do
+    if type(layer.namespace) == "string" and layer.namespace:sub(1, 9) == "hyprazur-" then
+      return true
+    end
+  end
+  return false
+end
+
+-- A shell shortcut that still does something useful when the shell is down:
+-- it starts the shell again (and the app launcher opens wofi meanwhile).
+local function shell_action(name)
+  local shortcut = hl.dsp.global("hyprazur:" .. name)
+  return function()
+    if az.shell_alive() then
+      hl.dispatch(shortcut)
+      return
+    end
+    hl.dispatch(hl.dsp.exec_cmd("hyprazur session shell-revive"))
+    if name == "launcher" and az.cmd_present("wofi") then
+      hl.dispatch(hl.dsp.exec_cmd("wofi --show drun"))
+    end
+  end
+end
+
 -- Resolve the action forms accepted by az.bind:
 --   "command"            run through the shell
 --   { launch = "cmd" }   launch an app as a systemd scope
---   { shell = "name" }   trigger a HyprAzur Shell global shortcut (no process spawned)
+--   { shell = "name" }   trigger a HyprAzur Shell global shortcut (no process spawned;
+--                        restarts the shell if it's down)
 --   hl.dsp.* / function  passed through untouched
 local function dispatcher_for(action)
   if type(action) == "string" then
@@ -43,7 +71,7 @@ local function dispatcher_for(action)
     return hl.dsp.exec_cmd(az.launch(action.launch))
   end
   if type(action) == "table" and action.shell then
-    return hl.dsp.global("hyprazur:" .. action.shell)
+    return shell_action(action.shell)
   end
   return action
 end
@@ -227,6 +255,17 @@ function az.require_optional(module)
   if package.searchpath(module, package.path) then
     return require(module)
   end
+end
+
+-- Load one of your own config files (~/.config/hypr/*.lua). An error in it is shown
+-- on screen and skips just that file, so the rest of the config still loads.
+function az.require_user(module)
+  local ok, err = pcall(require, module)
+  if not ok then
+    local text = "Your " .. module:gsub("^hypr%.", "") .. ".lua has an error and was skipped: " .. tostring(err)
+    hl.notification.create({ text = text, timeout = 20000 })
+  end
+  return ok
 end
 
 -- Size/position as a fraction of the monitor, for floating-window rules:

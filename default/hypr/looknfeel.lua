@@ -72,10 +72,15 @@ hl.config({
     allow_session_lock_restore = true,
     key_press_enables_dpms = true,
     mouse_move_enables_dpms = true,
+    -- Variable refresh rate only for fullscreen games and video (no desktop flicker on
+    -- NVIDIA). System Settings > Displays changes it; 2 = any fullscreen app.
+    vrr = 3,
   },
 
   cursor = {
     hide_on_key_press = true,
+    -- Below most monitors' VRR floor (~48 Hz) the cursor would make fullscreen VRR stutter.
+    min_refresh_rate = 48,
   },
 
   binds = {

@@ -86,6 +86,18 @@ ColumnLayout {
     onAction: Cli.term([Paths.cli, "pkg", "install", page.plan.vaapi.package], { hold: true })
   }
 
+  // Problems detection found that HyprAzur can't fix by itself (e.g. NVIDIA without modesetting).
+  Repeater {
+    model: page.plan ? (page.plan.warnings || []).filter(w => !page.plan.vaapi.package || !w.includes(page.plan.vaapi.package)) : []
+    Banner {
+      required property string modelData
+      Layout.fillWidth: true
+      icon: "󰀦"
+      tint: Theme.red
+      text: modelData
+    }
+  }
+
   // ---- what HyprAzur does about it -------------------------------------------------
   SettingsGroup {
     title: "Tuned for your hardware"

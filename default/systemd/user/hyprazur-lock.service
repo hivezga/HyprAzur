@@ -1,0 +1,19 @@
+[Unit]
+Description=HyprAzur lock screen (hyprlock)
+Documentation=file:///home/%u/HyprAzur/README.md
+# Its own unit, not a child of hypridle: restarting hypridle (System Settings does)
+# must never take the lock screen down with it.
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/hyprlock
+# hyprlock exits 0 once you unlock. If it crashes instead, start it again: the
+# session stays locked (Hyprland's misc.allow_session_lock_restore lets the new
+# instance take the lock over).
+Restart=on-failure
+RestartSec=0
+Slice=session-graphical.slice

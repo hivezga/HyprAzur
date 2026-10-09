@@ -148,16 +148,16 @@ def feature_settings() -> dict:
 # ----------------------------------------------------------------- profiles --
 
 def validate_profile(game_id: str, data) -> dict:
-    if not ID_RE.match(game_id):
+    if not ID_RE.fullmatch(game_id):
         raise ValueError(f"not a game id: {game_id!r} (lowercase letters, digits, dashes)")
     if not isinstance(data, dict):
         raise ValueError(f"{game_id}: the profile must be a JSON object")
     package = data.get("package")
-    if not isinstance(package, str) or not PKG_RE.match(package):
+    if not isinstance(package, str) or not PKG_RE.fullmatch(package):
         raise ValueError(f"{game_id}: \"package\" must be an Android package name like com.example.game")
     companions = []
     for c in data.get("companions") or []:
-        if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not ID_RE.match(c["id"]):
+        if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not ID_RE.fullmatch(c["id"]):
             raise ValueError(f"{game_id}: each companion needs an \"id\" (lowercase letters, digits, dashes)")
         cmd = c.get("exec")
         if not isinstance(cmd, list) or not cmd or not all(isinstance(a, str) and a for a in cmd):
@@ -166,7 +166,7 @@ def validate_profile(game_id: str, data) -> dict:
         if ready and not HOSTPORT_RE.match(ready):
             raise ValueError(f"{game_id}.{c['id']}: \"ready.tcp\" must look like 127.0.0.1:22267")
         webapp = (c.get("gui") or {}).get("webapp", "")
-        if webapp and not ID_RE.match(webapp):
+        if webapp and not ID_RE.fullmatch(webapp):
             raise ValueError(f"{game_id}.{c['id']}: \"gui.webapp\" must be a web app id")
         companions.append({"id": c["id"], "exec": cmd, "cwd": c.get("cwd") or "~", "ready": ready, "webapp": webapp})
     if len({c["id"] for c in companions}) != len(companions):
@@ -184,7 +184,7 @@ def validate_profile(game_id: str, data) -> dict:
 
 
 def load_profile(game_id: str) -> dict:
-    if not ID_RE.match(game_id):
+    if not ID_RE.fullmatch(game_id):
         raise ValueError(f"not a game id: {game_id!r}")
     path = PROFILES / f"{game_id}.json"
     if not path.is_file():
@@ -211,7 +211,7 @@ def profiles() -> list:
 def read_active() -> str:
     try:
         game = json.loads(ACTIVE.read_text()).get("game", "")
-        return game if ID_RE.match(game) else ""
+        return game if ID_RE.fullmatch(game) else ""
     except (OSError, ValueError, AttributeError):
         return ""
 

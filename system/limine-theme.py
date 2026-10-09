@@ -9,6 +9,7 @@ wallpaper path carries its BLAKE2B hash, which CachyOS's config verification
 """
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -31,7 +32,14 @@ def main() -> int:
 
     colors = dict(EVERFOREST)
     if len(sys.argv) > 2:
-        colors.update(json.loads(Path(sys.argv[2]).read_text()))
+        # Rendered as your user: accept nothing but hex colors (6 or 8 digits, ";"-separated
+        # for palettes), so a tampered file can't add lines (boot entries) to limine.conf.
+        for key, value in json.loads(Path(sys.argv[2]).read_text()).items():
+            if key in EVERFOREST and isinstance(value, str) and \
+                    re.fullmatch(r"[0-9a-fA-F]{6}([0-9a-fA-F]{2})?(;[0-9a-fA-F]{6}([0-9a-fA-F]{2})?)*", value):
+                colors[key] = value
+            else:
+                print(f"limine-theme: ignoring {key!r}: not a color", file=sys.stderr)
     block = f"""{BEGIN}
 wallpaper: boot():/{WALLPAPER_DST.name}#{digest}
 wallpaper_style: stretched

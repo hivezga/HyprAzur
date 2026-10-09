@@ -149,6 +149,25 @@ theme_delete() {
   echo "Deleted theme $name"
 }
 
+theme_trust() {
+  # theme_trust <name>: let one of your themes use its own config files (hyprland.lua,
+  # hyprlock.conf, ...) instead of the rendered ones. Those files can run commands.
+  local name=${1:-} dir files f answer
+  [[ -n $name ]] || die "usage: hyprazur theme trust <name>"
+  dir=$(theme_dir "$name") || die "no theme named '$name'"
+  files=$(python3 "$HYPRAZUR_PATH/lib/theme.py" overrides "$dir" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed")
+  [[ -n $files ]] || { echo "$name has no config files of its own: nothing to trust."; return 0; }
+  echo "$name ships its own config files. They can run commands as you, so only trust"
+  echo "themes from people you trust. Review them first:"
+  while IFS= read -r f; do echo "  $dir/$f"; done <<<"$files"
+  [[ -t 0 ]] || die "run 'hyprazur theme trust $name' in a terminal"
+  read -r -p "Use these files? [y/N] " answer
+  [[ $answer == [yY]* ]] || { echo "Not trusted: $name keeps using the rendered files."; return 0; }
+  touch "$dir/.hyprazur-trusted"
+  [[ $(theme_current) == "$name" ]] && theme_refresh
+  echo "Trusted $name."
+}
+
 theme_add_wallpaper() {
   # theme_add_wallpaper <name> <picture>...: copy pictures into one of your themes.
   local name=${1:-}; shift || true
@@ -311,15 +330,27 @@ lock() {
     shell_ipc lock preview || die "the HyprAzur shell isn't running"
   elif [[ ${1:-} == --now ]]; then
     # Called by hypridle's lock_cmd / logind: actually show the lock screen.
-    if shell_running && [[ -f $STATE/shell-lock ]]; then
-      shell_ipc lock lock || exec hyprlock
-    else
-      pidof hyprlock >/dev/null || exec hyprlock
+    # Privacy & Security > Clipboard history "until the screen locks".
+    if [[ -f $STATE/clipboard-wipe-on-lock ]] && have cliphist; then cliphist wipe 2>/dev/null || true; fi
+    if shell_running && [[ -f $STATE/shell-lock ]] && shell_ipc lock lock; then
+      return 0
     fi
-  else
+    hyprlock_start
+  elif systemctl --user -q is-active hypridle.service; then
     # Route through logind so before-sleep and idle locking share one path.
     loginctl lock-session
+  else
+    # hypridle is down (it runs lock_cmd for logind): lock directly instead of doing nothing.
+    hyprlock_start
   fi
+}
+
+hyprlock_start() {
+  # hyprlock runs as its own unit (default/systemd/user/hyprazur-lock.service), which
+  # starts it again if it crashes while the session is locked.
+  pidof hyprlock >/dev/null && return 0
+  systemctl --user reset-failed hyprazur-lock.service 2>/dev/null || true
+  systemctl --user start --no-block hyprazur-lock.service 2>/dev/null || exec hyprlock
 }
 
 toggle() {
@@ -410,8 +441,15 @@ capture() {
       fi
       mkdir -p "$vdir"
       local target
-      target=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
-      notify "Recording $target" "ALT+PRINT again to stop" -i media-record
+      if [[ $(settings_py get privacy.recording.ask 2>/dev/null) == true ]]; then
+        # Privacy & Security: pick the screen or window in the screen-sharing dialog.
+        target=portal
+        notify "Choose what to record" "ALT+PRINT again to stop" -i media-record
+      else
+        # (gpu-screen-recorder reads the screen through its own KMS helper, without asking.)
+        target=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
+        notify "Recording $target" "ALT+PRINT again to stop" -i media-record
+      fi
       app2unit -- gpu-screen-recorder -w "$target" -f 60 -a default_output -o "$vdir/recording_$stamp.mp4" &
       disown
       ;;
@@ -543,7 +581,21 @@ session() {
       systemctl --user start hyprpolkitagent.service hypridle.service \
         cliphist.service hyprazur-shell.service 2>/dev/null || true
       ;;
-    *) die "usage: hyprazur session fallback" ;;
+    shell-failed)
+      # hyprazur-shell.service gave up (OnFailure=): keep the session usable without it.
+      if [[ $(cat "${XDG_RUNTIME_DIR:-/tmp}/hyprazur-shell-locked" 2>/dev/null) == locked* ]]; then
+        hyprlock_start   # the shell's lock screen was up: hyprlock takes the lock over
+      fi
+      systemctl --user start hyprpaper.service 2>/dev/null || true
+      hyprctl notify 0 20000 "rgb(e67e80)" "HyprAzur Shell stopped (bar, launcher, notifications). Press SUPER + SPACE to restart it, or run: systemctl --user restart hyprazur-shell" >/dev/null 2>&1 || true
+      ;;
+    shell-revive)
+      # A shell keybinding was pressed while the shell is down (default/hypr/helpers.lua).
+      hyprctl notify 1 4000 "rgb(7fbbb3)" "Starting HyprAzur Shell…" >/dev/null 2>&1 || true
+      systemctl --user reset-failed hyprazur-shell.service 2>/dev/null || true
+      systemctl --user start hyprazur-shell.service
+      ;;
+    *) die "usage: hyprazur session fallback|shell-failed|shell-revive" ;;
   esac
 }
 
@@ -552,16 +604,38 @@ session() {
 update() {
   # sudo without a terminal counts as a failed login (pam_faillock) and can lock the account.
   [[ -t 0 ]] || die "run 'hyprazur update' in a terminal (it needs your sudo password)"
-  update_hyprazur
+  # Packages first: a new HyprAzur may need the new Hyprland/Quickshell, never the reverse.
   echo "==> Updating system packages (Snapper takes a snapshot automatically)"
   sudo pacman -Syu
   if have yay; then
     echo "==> Updating AUR packages"
     yay -Sua
   fi
+  qt_rebuilds
+  update_hyprazur
   echo "==> Running HyprAzur migrations"
-  migrate
+  migrate || die "a migration failed (see above); fix it and run: hyprazur migrate"
   echo "==> Done."
+}
+
+qt_rebuilds() {
+  # After a Qt minor upgrade, Qt-private-API packages must be rebuilt or they crash
+  # (the shell; hyprqt6engine is loaded into every Qt app).
+  local report pkgs answer
+  report=$(settings_py qt-check 2>/dev/null) || return 0
+  pkgs=$(python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)["rebuild"]))' <<<"$report")
+  if [[ -n $pkgs ]] && have yay; then
+    echo "==> These AUR packages were built for the previous Qt and need a rebuild: $pkgs"
+    read -r -p "    Rebuild them now? [Y/n] " answer
+    # shellcheck disable=SC2086
+    [[ $answer == [nN]* ]] || yay -S --rebuild $pkgs
+  fi
+  if ! qs --private-check-compat >/dev/null 2>&1; then
+    echo "==> Warning: quickshell was built for an older Qt and may crash until its package"
+    echo "    is rebuilt. That usually arrives with the next update; until then, if the shell"
+    echo "    crashes, install the AUR build instead: yay -S quickshell-git"
+  fi
+  return 0
 }
 
 update_hyprazur() {
@@ -579,8 +653,8 @@ update_hyprazur() {
     return 0
   fi
   if git -C "$src" rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
-    echo "==> Updating HyprAzur from $src"
-    git -C "$src" pull --ff-only --quiet || echo "    couldn't pull (local changes in $src?): installing what's there"
+    echo "==> Checking for a new HyprAzur in $src"
+    update_review "$src" || return 0
   fi
   # Nothing new (same commit, no local edits): skip the reinstall.
   rev=$(git -C "$src" rev-parse HEAD 2>/dev/null) || rev=""
@@ -590,6 +664,37 @@ update_hyprazur() {
   fi
   echo "==> Installing the new HyprAzur"
   "$src/install.sh"
+}
+
+update_review() {
+  # Fetch, check where it comes from, show what changed, and ask before installing it:
+  # the update runs install.sh from the new version, so it must be code you expect.
+  local src=$1 url known incoming answer
+  url=$(git -C "$src" remote get-url "$(git -C "$src" rev-parse --abbrev-ref '@{upstream}' | cut -d/ -f1)" 2>/dev/null || true)
+  known=$(cat "$STATE/source-remote" 2>/dev/null || true)
+  if [[ -n $known && $url != "$known" ]]; then
+    echo "    The update source changed: was $known, now $url."
+    read -r -p "    Trust the new source? [y/N] " answer
+    [[ $answer == [yY]* ]] || { echo "    Not updating HyprAzur."; return 1; }
+  fi
+  git -C "$src" fetch --quiet || { echo "    couldn't fetch updates; installing what's there"; return 0; }
+  incoming=$(git -C "$src" log --oneline --no-decorate 'HEAD..@{upstream}' 2>/dev/null || true)
+  if [[ -z $incoming ]]; then
+    return 0
+  fi
+  echo "    New in HyprAzur:"
+  sed 's/^/      /' <<<"$incoming" | head -n 30
+  # Signed releases: refuse a new version whose commit signature doesn't check out.
+  if [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]] &&
+      ! git -C "$src" verify-commit '@{upstream}' >/dev/null 2>&1; then
+    echo "    The new version isn't signed by a key you trust (hyprazur.requireSigned): not updating."
+    return 1
+  fi
+  read -r -p "    Install it? [Y/n] " answer
+  [[ $answer == [nN]* ]] && { echo "    Not updating HyprAzur."; return 1; }
+  git -C "$src" merge --ff-only --quiet '@{upstream}' || echo "    couldn't fast-forward (local changes in $src?): installing what's there"
+  [[ -n $url ]] && echo "$url" >"$STATE/source-remote"
+  return 0
 }
 
 migrate() {
@@ -607,7 +712,12 @@ migrate() {
     name=$(basename "$m")
     [[ -e $done_dir/$name ]] && continue
     echo "  -> $name"
-    bash "$m" && touch "$done_dir/$name"
+    # In order, and stop at the first failure: later migrations may depend on it.
+    if ! bash "$m"; then
+      echo "  !! $name failed; it runs again next time (hyprazur migrate)" >&2
+      return 1
+    fi
+    touch "$done_dir/$name"
   done
 }
 
@@ -740,7 +850,8 @@ case $cmd in
       delete) shift; theme_delete "${1:-}" ;;
       from-image) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "${1:?usage: hyprazur theme from-image <picture> [dark|light]}" "${2:-dark}" ;;
       add-wallpaper) shift; theme_add_wallpaper "$@" ;;
-      *) die "usage: hyprazur theme list|current|set <name>|refresh|colors [name]|save <name> <json> [--from <theme>] [--apply]|delete <name>|from-image <picture> [dark|light]|add-wallpaper <name> <picture>..." ;;
+      trust) shift; theme_trust "${1:-}" ;;
+      *) die "usage: hyprazur theme list|current|set <name>|refresh|colors [name]|save <name> <json> [--from <theme>] [--apply]|delete <name>|from-image <picture> [dark|light]|add-wallpaper <name> <picture>...|trust <name>" ;;
     esac
     ;;
   hardware)

@@ -3,9 +3,10 @@
 #
 #   ~/HyprAzur/system/apply.sh            apply everything below
 #   ~/HyprAzur/system/apply.sh --dry-run  only print what would change
-#   --only scx,sleep,packages,faillock,sddm,plymouth,limine,gaming,android   just those steps
+#   --only scx,sleep,resolved,packages,faillock,sddm,plymouth,limine,gaming,android   just those steps
 #   --theme <name>       login screen, splash and boot menu in that theme's colors
 #   --wallpaper <file>   ... with this picture as the login/boot background
+#   --sleep on|off|auto  allow sleep on an NVIDIA desktop (remembered; auto = off there)
 #   --deny <n> --unlock-time <s> --fail-interval <s> --even-deny-root yes|no
 #                        password-attempt rules for the faillock step (0 tries = never lock)
 # (System Settings > Login & Boot runs this in a terminal for you.)
@@ -29,17 +30,20 @@ ONLY=""
 THEME=""
 WALLPAPER=""
 FL_DENY="" FL_UNLOCK="" FL_INTERVAL="" FL_ROOT=""
+SLEEP=""
 while (($#)); do
   case $1 in
     --dry-run) DRY=1 ;;
     --only) ONLY=${2:?--only needs a list}; shift ;;
     --theme) THEME=${2:?--theme needs a name}; shift ;;
     --wallpaper) WALLPAPER=${2:?--wallpaper needs a file}; shift ;;
+    --sleep) SLEEP=${2:?--sleep needs on, off or auto}; shift
+      [[ $SLEEP == on || $SLEEP == off || $SLEEP == auto ]] || { echo "apply.sh: --sleep on|off|auto" >&2; exit 2; } ;;
     --deny) FL_DENY=${2:?--deny needs a number}; shift ;;
     --unlock-time) FL_UNLOCK=${2:?--unlock-time needs seconds}; shift ;;
     --fail-interval) FL_INTERVAL=${2:?--fail-interval needs seconds}; shift ;;
     --even-deny-root) FL_ROOT=${2:?--even-deny-root needs yes or no}; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "apply.sh: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -114,25 +118,63 @@ run sudo systemctl enable --now scx_loader.service
 DONE+=(scx)
 fi
 
+if want resolved; then
+step "Name lookups: LLMNR off (it listens on every network and can be spoofed)"
+if systemctl is-active --quiet systemd-resolved.service; then
+  resolved_changed=0
+  cmp -s "$HERE/etc/systemd/resolved.conf.d/10-hyprazur.conf" /etc/systemd/resolved.conf.d/10-hyprazur.conf 2>/dev/null || resolved_changed=1
+  install_file etc/systemd/resolved.conf.d/10-hyprazur.conf /etc/systemd/resolved.conf.d/10-hyprazur.conf
+  (( resolved_changed )) && run sudo systemctl restart systemd-resolved.service
+else
+  echo "    systemd-resolved isn't running: nothing to change"
+fi
+DONE+=(resolved)
+fi
+
 if want sleep; then
-# Sleep follows the hardware: off on desktops with an NVIDIA GPU (resume there is
-# unreliable and untested), allowed everywhere else. Laptops keep it: closing
-# the lid without sleep drains the battery and heats up a bag.
+# Sleep follows the hardware unless you chose (--sleep on|off, remembered in
+# ~/.local/state/hyprazur/sleep-choice): off on desktops whose screens run on an
+# NVIDIA GPU (resume there was never tested), allowed everywhere else. Laptops keep
+# it: closing the lid without sleep drains the battery and heats up a bag.
 sleep_conf=/etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf
+choice_file="$HOME/.local/state/hyprazur/sleep-choice"
+if [[ -n $SLEEP ]]; then
+  if (( ! DRY )); then
+    mkdir -p "$(dirname "$choice_file")"
+    if [[ $SLEEP == auto ]]; then rm -f "$choice_file"; else echo "$SLEEP" >"$choice_file"; fi
+  fi
+else
+  SLEEP=$(cat "$choice_file" 2>/dev/null || echo auto)
+fi
 nvidia=0 laptop=0
 for d in /sys/bus/pci/devices/*; do
-  [[ $(cat "$d/class" 2>/dev/null) == 0x03* && $(cat "$d/vendor" 2>/dev/null) == 0x10de ]] && nvidia=1
+  [[ $(cat "$d/class" 2>/dev/null) == 0x03* ]] || continue
+  # Only the GPU the screens start on counts: a second, compute-only NVIDIA card doesn't.
+  if [[ $(cat "$d/vendor" 2>/dev/null) == 0x10de ]] && [[ ! -f $d/boot_vga || $(cat "$d/boot_vga") == 1 ]]; then
+    nvidia=1
+  fi
 done
 compgen -G "/sys/class/power_supply/BAT*" >/dev/null && laptop=1
-if (( nvidia && ! laptop )); then
-  step "Sleep: off (NVIDIA GPU on a desktop)"
+off=0
+case $SLEEP in
+  off) off=1; why="your choice" ;;
+  on) why="your choice" ;;
+  *) (( nvidia && ! laptop )) && off=1
+     why=$( (( nvidia && ! laptop )) && echo "NVIDIA GPU on a desktop" || { (( nvidia )) && echo "NVIDIA laptop" || echo "no NVIDIA GPU"; }) ;;
+esac
+if (( off )); then
+  step "Sleep: off ($why; allow it with: apply.sh --only sleep --sleep on)"
   install_file etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf "$sleep_conf"
 else
-  step "Sleep: allowed ($( (( nvidia )) && echo "NVIDIA laptop" || echo "no NVIDIA GPU"))"
+  step "Sleep: allowed ($why)"
   if [[ -f $sleep_conf ]]; then
     run sudo rm -f "$sleep_conf"
   else
     echo "    nothing to change"
+  fi
+  if (( nvidia )) && [[ $(grep -s PreserveVideoMemoryAllocations /proc/driver/nvidia/params | awk '{print $2}') != 1 ]]; then
+    echo "    Note: the NVIDIA driver isn't preserving video memory across sleep"
+    echo "    (NVreg_PreserveVideoMemoryAllocations=1); the screen may come back corrupted."
   fi
 fi
 DONE+=(sleep)
@@ -219,8 +261,14 @@ install_dir() {
     echo "    would install $src -> $dest"
     return 0
   fi
+  # Rendered in your home as your user: copy plain files only, never symlinks (a link
+  # in a root-owned theme directory could point anywhere).
+  if [[ -n $(find "$src" -type l -print -quit) ]]; then
+    echo "    refusing $src: it contains symbolic links" >&2
+    return 1
+  fi
   sudo rm -rf "$dest"
-  sudo cp -r "$src" "$dest"
+  sudo cp -r --no-dereference "$src" "$dest"
   echo "    installed $dest"
 }
 

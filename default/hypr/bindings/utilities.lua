@@ -29,6 +29,8 @@ az.def("notif.dnd", "SUPER + CTRL + comma", "Toggle do-not-disturb", { shell = "
 
 az.section("System")
 az.def("sys.lock", "SUPER + CTRL + L", "Lock screen", "hyprazur lock")
+-- Works on the lock screen too: brings a crashed lock screen back (the session stays locked).
+az.def("sys.relock", "SUPER + CTRL + ALT + L", "Lock screen (restart it if it crashed)", "hyprazur lock --now", { locked = true })
 -- NVIDIA can leave the screen black after a VT switch or wake. This works even
 -- on the lock screen (locked = true) and only forces a redraw.
 az.def("sys.redraw", "SUPER + CTRL + ALT + R", "Redraw screens (black screen fix)", hl.dsp.force_renderer_reload(), { locked = true })

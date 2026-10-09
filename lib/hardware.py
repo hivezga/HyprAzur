@@ -135,7 +135,9 @@ def gpus() -> list:
             # "NVIDIA UNIX Open Kernel Module ..." for the open modules.
             g["openModules"] = "open kernel module" in read(Path("/proc/driver/nvidia/version")).lower()
             g["modeset"] = read(Path("/sys/module/nvidia_drm/parameters/modeset")) == "Y"
-            if g["proprietary"] and shutil.which("nvidia-smi"):
+            # nvidia-smi would wake a runtime-suspended (laptop) GPU just to read its memory size.
+            asleep = read(dev / "power/runtime_status") == "suspended"
+            if g["proprietary"] and not asleep and shutil.which("nvidia-smi"):
                 mib = run_first(["nvidia-smi", f"--id={dev.name.lower()}", "--query-gpu=memory.total", "--format=csv,noheader,nounits"])
                 if mib.isdigit():
                     g["vramGiB"] = round(int(mib) / 1024)
@@ -200,6 +202,10 @@ def browsers() -> list:
     return out
 
 
+def va_present(driver: str) -> bool:
+    return Path(f"/usr/lib/dri/{driver}_drv_video.so").exists()
+
+
 def is_laptop() -> bool:
     return any(Path("/sys/class/power_supply").glob("BAT*"))
 
@@ -213,7 +219,10 @@ def detect() -> dict:
     return {
         "cpu": cpu(), "gpus": gs,
         "display": disp["slot"] if disp else "",
-        "hybrid": len(gs) > 1 and any(g["integrated"] for g in gs),
+        # Hybrid = the screens run on integrated graphics and a stronger GPU is there for
+        # offloading (laptops). A desktop with monitors on its NVIDIA card is not hybrid,
+        # even when the CPU has graphics too (Ryzen 7000+).
+        "hybrid": len(gs) > 1 and bool(disp and disp["integrated"]),
         "offloadGpu": dgpu["slot"] if dgpu else "",
         "laptop": is_laptop(),
         "memoryGiB": round(kb / 2**20),
@@ -243,12 +252,14 @@ def plan(profile: dict | None = None, opts: dict | None = None) -> dict:
     env: dict[str, str] = {}
     why: dict[str, str] = {}
     va_driver, va_package = "", ""
+    warnings: list[str] = []
 
     if o.get("sessionEnv", True) and disp:
         if disp["vendor"] == "nvidia" and disp.get("proprietary"):
             va_driver, va_package = "nvidia", "libva-nvidia-driver"
-            env["LIBVA_DRIVER_NAME"] = "nvidia"
-            why["LIBVA_DRIVER_NAME"] = "Video decoding through NVIDIA's VA-API driver"
+            if va_present("nvidia"):
+                env["LIBVA_DRIVER_NAME"] = "nvidia"
+                why["LIBVA_DRIVER_NAME"] = "Video decoding through NVIDIA's VA-API driver"
             env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
             why["__GLX_VENDOR_LIBRARY_NAME"] = "OpenGL apps use NVIDIA's driver"
         elif disp["vendor"] == "amd":
@@ -263,10 +274,11 @@ def plan(profile: dict | None = None, opts: dict | None = None) -> dict:
                 va_driver, va_package = "i965", "libva-intel-driver"
             env["LIBVA_DRIVER_NAME"] = va_driver
             why["LIBVA_DRIVER_NAME"] = "Video decoding through Intel's media driver"
-        # NVIDIA's VA-API driver talks to the GPU directly on GSP cards (Turing+), via EGL before.
+        # NVIDIA's VA-API driver: the direct backend works from Kepler to Lovelace; its EGL
+        # backend is broken on driver 525 and later (nvidia-vaapi-driver README).
         nv = next((g for g in p["gpus"] if g["vendor"] == "nvidia" and g.get("proprietary")), None)
-        if nv:
-            env["NVD_BACKEND"] = "direct" if nv["gsp"] else "egl"
+        if nv and va_present("nvidia"):
+            env["NVD_BACKEND"] = "direct"
             why["NVD_BACKEND"] = "How NVIDIA's video decoder reaches the GPU"
     if o.get("shaderCache", True):
         if any(g["vendor"] == "nvidia" and g.get("proprietary") for g in p["gpus"]):
@@ -276,7 +288,13 @@ def plan(profile: dict | None = None, opts: dict | None = None) -> dict:
             env["MESA_SHADER_CACHE_MAX_SIZE"] = "12G"
             why["MESA_SHADER_CACHE_MAX_SIZE"] = "12 GB shader cache: fewer recompiles and stutters in games"
 
-    va_installed = not va_driver or Path(f"/usr/lib/dri/{va_driver}_drv_video.so").exists()
+    va_installed = not va_driver or va_present(va_driver)
+    if va_driver and not va_installed:
+        warnings.append(f"Video decoding needs the {va_package} package (not installed).")
+    for g in p["gpus"]:
+        if g["vendor"] == "nvidia" and g.get("proprietary") and not g.get("modeset", True):
+            warnings.append("The NVIDIA driver runs without kernel modesetting (nvidia_drm.modeset=1), "
+                            "which Hyprland needs: add it to your kernel command line.")
 
     # Chromium: NVIDIA's VA-API decoder is off unless asked for (measured on Chromium 154:
     # 1080p60 H.264/VP9/AV1 went from ~40% of a core to ~8%, picture intact).
@@ -306,7 +324,7 @@ def plan(profile: dict | None = None, opts: dict | None = None) -> dict:
             running.append({"command": b["command"], "needsRestart": not has or bool(stale)})
 
     return {
-        "profile": p, "env": env, "envWhy": why,
+        "profile": p, "env": env, "envWhy": why, "warnings": warnings,
         "vaapi": {"driver": va_driver, "package": va_package, "installed": va_installed},
         "browserFeatures": features,
         "runningBrowsers": running,

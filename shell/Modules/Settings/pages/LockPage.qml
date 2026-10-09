@@ -44,7 +44,7 @@ ColumnLayout {
 
   SettingsGroup {
     title: "When the computer is idle"
-    footer: Power.canSuspend ? "" : "Sleep is turned off on this computer: it has an NVIDIA graphics card, where waking up from sleep is unreliable. (Set by system/apply.sh; delete /etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf to allow it.)"
+    footer: Power.canSuspend ? "" : "Sleep is turned off on this computer: its screens run on an NVIDIA graphics card, where waking up from sleep was never tested. The driver is usually ready for it: “Allow sleep” above lets you try it once."
 
     ChoiceRow {
       key: "idle.lockAfter"
@@ -63,6 +63,14 @@ ColumnLayout {
       options: page.minutes("idle.suspendAfter", [15, 20, 30, 45, 60, 120, 180], "Never")
     }
     SwitchRow { key: "idle.lockBeforeSleep"; title: "Lock before sleeping"; visible: Power.canSuspend }
+    ButtonRow {
+      visible: !Power.canSuspend
+      title: "Allow sleep"
+      subtitle: "Opens a terminal (needs your password). Turn it off the same way: system/apply.sh --only sleep --sleep off"
+      help: "Removes HyprAzur's sleep block for NVIDIA desktops and remembers your choice. Test one sleep and wake right away; if the screen stays black after waking, press SUPER + CTRL + ALT + R, and if that doesn't help, turn sleep off again."
+      buttonText: "Allow…"
+      onPressed: Cli.term([Paths.root + "/system/apply.sh", "--only", "sleep", "--sleep", "on"], { hold: true })
+    }
     SwitchRow {
       anchor: "idle.pause"
       title: "Caffeine: keep the screen awake"
@@ -102,7 +110,7 @@ ColumnLayout {
     SliderRow { key: "lock.brightness"; title: "Brightness"; percent: true }
     ChoiceRow {
       key: "lock.monitor"
-      title: "Show the clock and password on"
+      title: "Show the clock on"
       options: [{ value: "", label: "Every screen" }].concat(Quickshell.screens.map(s => ({ value: s.name, label: s.name + (s.model ? " · " + s.model : "") })))
     }
     ButtonRow {

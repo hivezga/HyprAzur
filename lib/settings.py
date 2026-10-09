@@ -21,6 +21,7 @@ Usage (normally through `hyprazur settings ...`):
   settings.py default-apps | set-default <role> <app.desktop> | terminals
   settings.py software | updates | pkg-search <words> | pkg-info <names>   Software page data
   settings.py about                     versions and hardware (About page)
+  settings.py qt-check                  packages that need a rebuild after a Qt upgrade
   settings.py games                     installed games: Steam, Lutris, added folders (Gaming page)
   settings.py account | account-name <name> | account-picture <file|--initials|--remove>   Your Account page
   settings.py import-legacy             merge an old shell.json into settings.json
@@ -93,7 +94,8 @@ def unflatten(flat: dict) -> dict:
     return nested
 
 
-TIME = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+TIME = re.compile(r"([01]?\d|2[0-3]):[0-5]\d")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def check_constraints(flat: dict, schema: dict) -> list[str]:
@@ -106,7 +108,7 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
     if sleep and sleep < 60:
         errors.append("Suspend needs at least a minute of idle time.")
     for key in ("nightlight.start", "nightlight.end"):
-        if not TIME.match(str(eff[key])):
+        if not TIME.fullmatch(str(eff[key])):
             errors.append(f"{key}: use a 24-hour time like 20:30")
     for item in eff["keyboard.layouts"]:
         if not isinstance(item, dict) or not re.fullmatch(r"[a-z]{2,3}(\([^)]*\))?", str(item.get("layout", ""))):
@@ -140,9 +142,11 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
         errors.append("sound.disabledCards: needs card names")
     ws = re.compile(r"^(\d{1,2}|special(:[\w-]+)?|name:[\w -]+)$")
     for r in eff["apps.rules"]:
-        if not isinstance(r, dict) or not isinstance(r.get("match"), str) or not r["match"].strip() or "\n" in r["match"]:
+        if not isinstance(r, dict) or not isinstance(r.get("match"), str) or not r["match"].strip() or CONTROL.search(r["match"]):
             errors.append(f"apps.rules: every rule needs a window class to match: {r!r}")
             continue
+        if any(CONTROL.search(str(r.get(k) or "")) for k in ("name", "title", "workspace", "monitor")):
+            errors.append(f"apps.rules: names and titles must be a single line: {r.get('name') or r['match']}")
         if r.get("workspace") and not ws.match(str(r["workspace"])):
             errors.append(f"apps.rules: not a workspace: {r['workspace']}")
         if r.get("size") and not re.fullmatch(r"\d{2,5}x\d{2,5}", str(r["size"])):
@@ -178,7 +182,7 @@ def validate(key: str, value, spec: dict):
     elif kind == "string":
         if not isinstance(value, str):
             raise ValueError(f"{key}: expected text")
-        if "\n" in value:
+        if CONTROL.search(value):
             raise ValueError(f"{key}: must be a single line")
     elif kind == "enum":
         if value not in spec.get("options", []):
@@ -268,7 +272,10 @@ def lua(value, indent: int = 0) -> str:
     if isinstance(value, float):
         return repr(round(value, 4))
     if isinstance(value, str):
-        escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        # Backslash, quote and every control character (a raw newline or carriage
+        # return would end the string literal) as Lua decimal escapes.
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        escaped = CONTROL.sub(lambda m: f"\\{ord(m.group()):03d}", escaped)
         return f'"{escaped}"'
     if value is None:
         return "nil"
@@ -283,6 +290,11 @@ def lua(value, indent: int = 0) -> str:
             items.append(f"{pad}{name} = {lua(value[k], indent + 1)},")
         return "{\n" + "\n".join(items) + "\n" + "  " * indent + "}"
     raise TypeError(f"can't express {type(value).__name__} in Lua")
+
+
+def lua_comment(text: str) -> str:
+    """Text for a `-- comment` line: control characters (newlines!) would start real code."""
+    return re.sub(r"[\x00-\x1f\x7f]", " ", str(text))
 
 
 def lua_inline(table: dict) -> str:
@@ -473,7 +485,31 @@ def gen_hyprland(flat: dict, schema: dict) -> str:
     if "desktop.animations.style" in flat or "desktop.animations.speed" in flat:
         lines += animation_lines(flat.get("desktop.animations.style", "springy"), flat.get("desktop.animations.speed", 1.0))
     lines += app_rule_lines(eff["apps.rules"])
+    lines += permission_lines(eff)
     return "\n".join(lines) + "\n"
+
+
+# Programs that may read the screen without asking when permissions are enforced
+# (System Settings > Privacy & Security). Hyprland reads these only at startup.
+SCREENCOPY_ALLOWED = [
+    "/usr/bin/grim",                                      # screenshots
+    "/usr/bin/hyprlock",                                  # lock screen (screenshot background)
+    "/usr/bin/hyprpicker",                                # color picker, frozen-screen capture
+    "/usr/bin/quickshell",                                # the shell (workspace overview)
+    "/usr/bin/gpu-screen-recorder",                       # screen recording
+    "/usr/(lib|libexec|lib64)/xdg-desktop-portal-hyprland",  # screen sharing (asks you itself)
+]
+
+
+def permission_lines(eff: dict) -> list[str]:
+    if not eff.get("privacy.screencopy.enforce"):
+        return []
+    lines = ["-- Privacy & Security: only these programs read the screen without asking; no plugins.",
+             "hl.config({ ecosystem = { enforce_permissions = true } })"]
+    for binary in SCREENCOPY_ALLOWED:
+        lines.append(f"hl.permission({lua_inline({'binary': binary, 'type': 'screencopy', 'mode': 'allow'})})")
+    lines.append(f"hl.permission({lua_inline({'binary': '.*', 'type': 'plugin', 'mode': 'deny'})})")
+    return lines
 
 
 def app_rule_lines(rules: list) -> list[str]:
@@ -507,7 +543,7 @@ def app_rule_lines(rules: list) -> list[str]:
         if r.get("noScreenShare"):
             rule["no_screen_share"] = True
         if len(rule) > 1:
-            out.append(f"-- {r.get('name') or r['match']}")
+            out.append(f"-- {lua_comment(r.get('name') or r['match'])}")
             out.append("hl.window_rule(" + lua(rule) + ")")
     return out
 
@@ -516,6 +552,21 @@ def kb_options(eff: dict) -> str:
     parts = [eff["keyboard.capsLock"], eff["keyboard.switchCombo"]]
     parts += [o.strip() for o in re.split(r"[,\s]+", eff["keyboard.extraOptions"]) if o.strip()]
     return ",".join(p for p in parts if p)
+
+
+CLIPHIST_DROPIN = HOME / ".config/systemd/user/cliphist.service.d/10-hyprazur.conf"
+
+
+def gen_cliphist(flat: dict, schema: dict) -> str:
+    """cliphist.service drop-in: history size, paused, cleared when the session ends."""
+    eff = effective_flat(flat, schema)
+    lines = [f"# {HEADER}", "# System Settings > Privacy & Security > Clipboard history.", "[Service]"]
+    if not eff["privacy.clipboard.enabled"]:
+        lines += ["# History is paused: the clipboard watcher doesn't start.", "ExecCondition=/bin/false"]
+    lines += ["ExecStart=", f"ExecStart=/usr/bin/wl-paste --watch cliphist -max-items {int(eff['privacy.clipboard.maxItems'])} store"]
+    if eff["privacy.clipboard.keep"] != "always":
+        lines += ["# Forget everything when the session ends.", "ExecStopPost=-/usr/bin/cliphist wipe"]
+    return "\n".join(lines) + "\n"
 
 
 def gen_hypridle(flat: dict, schema: dict) -> str:
@@ -578,9 +629,11 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
                    f"    position = 0, {y['date']}", "    halign = center", "    valign = center", "}"]
     blocks += [
         "", "# Explains a pam_faillock lockout with a countdown, so it never looks like a wrong password.",
-        "label {", f"    monitor = {mon}", "    text = cmd[update:1000] hyprazur lockout-status", "    color = $red",
+        "label {", f"    monitor = {mon}", "    text = cmd[update:5000] hyprazur lockout-status", "    color = $red",
         "    font_size = 14", f"    font_family = {font}", f"    position = 0, {y['lockout']}", "    halign = center", "    valign = center", "}",
-        "", "input-field {", f"    monitor = {mon}", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
+        # The password field is on every screen: if the chosen one is unplugged (or asleep),
+        # you'd otherwise be typing blind.
+        "", "input-field {", "    monitor =", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
         "    dots_size = 0.22", "    dots_spacing = 0.4", "    outer_color = $accent", "    inner_color = $background_alpha",
         "    font_color = $foreground", "    check_color = $yellow", "    fail_color = $red", "    fade_on_empty = false",
         "    placeholder_text = <i>Password…</i>", "    fail_text = <i>$FAIL</i>", "    fail_timeout = 6000",
@@ -699,7 +752,7 @@ WIREPLUMBER_CONF = HOME / ".config/wireplumber/wireplumber.conf.d/60-hyprazur-de
 
 
 def spa_string(value: str) -> str:
-    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + CONTROL.sub(" ", str(value)).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def gen_wireplumber(flat: dict, schema: dict) -> str:
@@ -814,13 +867,41 @@ class Applier:
     def write_lua(self, name: str, text: str) -> None:
         path = OUT / name
         existed = path.exists()
+        if path.exists() and path.read_text() == text:
+            return
+        problem = verify_hyprland({name: text})
+        if problem:
+            # Never hand Hyprland a file it rejects: keep the old one.
+            self.result["errors"].append(problem)
+            self.result["hyprRejected"] = True
+            return
         if write_if_changed(path, text):
             self.hypr_written = True
             self.hypr_created |= not existed
 
     # One method per domain -------------------------------------------------
     def d_hyprland(self):
+        path = OUT / "hyprland.lua"
+        before = "enforce_permissions" in (path.read_text() if path.exists() else "")
         self.write_lua("hyprland.lua", gen_hyprland(self.flat, self.schema))
+        if before != bool(self.eff.get("privacy.screencopy.enforce")):
+            # Hyprland reads permission rules only when it starts.
+            self.result["relogin"] = True
+
+    def d_clipboard(self):
+        flag = STATE / "clipboard-wipe-on-lock"
+        if self.eff["privacy.clipboard.keep"] == "lock":
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.touch()
+        else:
+            flag.unlink(missing_ok=True)
+        if write_if_changed(CLIPHIST_DROPIN, gen_cliphist(self.flat, self.schema)):
+            run(["systemctl", "--user", "daemon-reload"])
+            if self.eff["privacy.clipboard.enabled"]:
+                run(["systemctl", "--user", "restart", "cliphist.service"])
+            else:
+                run(["systemctl", "--user", "stop", "cliphist.service"])
+            self.note("clipboard")
 
     def d_vars(self):
         self.write_lua("vars.lua", gen_vars(self.flat, self.schema))
@@ -983,15 +1064,46 @@ class Applier:
         if self.hypr_created or not autoreload:
             hypr_request("reload")
         self.note("hyprland")
-        time.sleep(0.4)
-        errors = [e for e in hypr_config_errors() if "settings/" in e]
-        if errors:
-            self.result["errors"] += errors
-            self.result["hyprRejected"] = True
+        # The reload is asynchronous: give it up to 2 s to report errors from our files.
+        for _ in range(10):
+            time.sleep(0.2)
+            errors = [e for e in hypr_config_errors() if "settings/" in e]
+            if errors:
+                self.result["errors"] += errors
+                self.result["hyprRejected"] = True
+                return
+
+
+USER_ENTRY = HOME / ".config/hypr/hyprland.lua"
+
+
+def verify_hyprland(files: dict) -> str:
+    """Run `Hyprland --verify-config` with generated files (name -> text under
+    hyprazur/settings/) staged ahead of the live ones. "" if Hyprland accepts them."""
+    if not USER_ENTRY.exists() or not shutil.which("Hyprland"):
+        return ""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="hyprazur-verify-") as tmp:
+        stage = Path(tmp) / "hyprazur/settings"
+        stage.mkdir(parents=True)
+        for name, text in files.items():
+            (stage / name).write_text(text)
+        env = dict(os.environ, HYPRAZUR_VERIFY_STATE=tmp)
+        proc = run(["Hyprland", "--verify-config", "-c", str(USER_ENTRY)], env=env, timeout=20)
+    if proc is None:
+        return ""  # couldn't run the check: fall back to the error check after reloading
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if "config ok" in out:
+        return ""
+    out = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    lines = [l.strip() for l in out.splitlines()
+             if l.strip() and not l.startswith("====") and "DEBUG" not in l and "parsing result" not in l]
+    detail = re.sub(r"\S*hyprazur-verify-[^/\s]*/", "", lines[-1]) if lines else "unknown error"
+    return "Hyprland rejected the change: " + detail
 
 
 DOMAIN_ORDER = ["vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell",
-                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq", "hardware", "android"]
+                "idle", "nightlight", "lock", "fish", "apps", "wireplumber", "eq", "hardware", "android", "clipboard"]
 
 
 def ensure_late_hook() -> None:
@@ -1447,6 +1559,42 @@ def pkg_search(words: list[str]) -> list:
     return (exact + rest)[:60]
 
 
+def qt_check() -> dict:
+    """Qt-built packages that need a rebuild after a Qt minor upgrade (qt6-base 6.11 -> 6.12).
+    Quickshell and AUR Qt plugins (hyprqt6engine) use Qt's private API: until they're rebuilt
+    against the new Qt they can crash, and hyprqt6engine is loaded into every Qt app."""
+    out = {"quickshell": True, "rebuild": [], "qt": ""}
+    proc = run(["qs", "--private-check-compat"], timeout=10)
+    out["quickshell"] = not (proc and proc.returncode == 1)
+    # When did qt6-base last change its minor version?
+    since = ""
+    try:
+        for line in Path("/var/log/pacman.log").read_text(errors="replace").splitlines()[-50000:]:
+            m = re.search(r"^\[([^\]]+)\] \[ALPM\] (?:upgraded|installed) qt6-base \((?:(\d+\.\d+)\S* -> )?(\d+\.\d+)", line)
+            if m and m.group(2) != m.group(3):
+                since, out["qt"] = m.group(1), m.group(3)
+    except OSError:
+        return out
+    if not since:
+        return out
+    try:
+        upgraded = time.mktime(time.strptime(since[:19], "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return out
+    foreign = run(["pacman", "-Qm"], timeout=20)
+    names = [l.split()[0] for l in (foreign.stdout.splitlines() if foreign else []) if l.strip()]
+    info = run(["pacman", "-Qi", *names], timeout=30) if names else None
+    for block in (info.stdout.split("\n\n") if info else []):
+        fields = dict((k.strip(), v.strip()) for k, _, v in (l.partition(":") for l in block.splitlines()) if v)
+        deps = fields.get("Depends On", "").split()
+        if not any(d.split(">")[0].split("=")[0] == "qt6-base" for d in deps):
+            continue
+        built = run(["date", "-d", fields.get("Build Date", ""), "+%s"], timeout=5)
+        if built and built.returncode == 0 and int(built.stdout.strip() or 0) < upgraded:
+            out["rebuild"].append(fields["Name"])
+    return out
+
+
 def first_line(cmd: list[str]) -> str:
     proc = run(cmd, timeout=5)
     return proc.stdout.strip().splitlines()[0].strip() if proc and proc.returncode == 0 and proc.stdout.strip() else ""
@@ -1869,6 +2017,8 @@ def main(argv: list[str]) -> int:
             print(json.dumps(games()))
         elif cmd == "about":
             print(json.dumps(about()))
+        elif cmd == "qt-check":
+            print(json.dumps(qt_check()))
         elif cmd == "import-legacy":
             print(json.dumps(import_legacy()))
         else:

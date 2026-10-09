@@ -31,7 +31,9 @@ Singleton {
     bodySupported: true
     bodyMarkupSupported: true
     bodyHyperlinksSupported: true
-    bodyImagesSupported: true
+    // Pictures linked from a notification's text are fetched from the web: off unless
+    // allowed (System Settings > Privacy & Security). App icons and attached images still show.
+    bodyImagesSupported: Config.get("privacy.notifications.images") === true
     actionsSupported: true
     actionIconsSupported: true
     imageSupported: true

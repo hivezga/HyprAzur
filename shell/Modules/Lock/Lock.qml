@@ -12,7 +12,21 @@ import qs.Commons
 Scope {
   id: root
 
-  property bool locked: false
+  // The lock state outlives this instance: a marker in $XDG_RUNTIME_DIR (gone at
+  // logout/reboot) is read synchronously when the shell is (re)created, so a hot
+  // reload or a crash-restart comes back locked instead of unlocking the session.
+  // (A reloaded WlSessionLock adopts the old lock; locked=false would release it.)
+  property bool locked: lockMarker.text().trim() === "locked"
+  onLockedChanged: {
+    lockMarker.setText(locked ? "locked\n" : "")
+    if (locked) lockoutProc.running = true
+  }
+  FileView {
+    id: lockMarker
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hyprazur-shell-locked"
+    blockLoading: true
+    printErrors: false
+  }
   property string password: ""
   property bool busy: false
   property bool error: false
@@ -26,13 +40,14 @@ Scope {
     command: [Paths.cli, "lockout-status"]
     stdout: StdioCollector { onStreamFinished: root.lockout = text.trim() }
   }
+  // pam_faillock countdown: checked after a failed attempt, then while it lasts.
   Timer {
     interval: 1000
     repeat: true
-    triggeredOnStart: true
-    running: root.locked || root.previewing
+    running: (root.locked || root.previewing) && root.lockout !== ""
     onTriggered: lockoutProc.running = true
   }
+  onPreviewingChanged: if (previewing) lockoutProc.running = true
 
   function submit() {
     if (root.busy || root.password === "") return
@@ -75,6 +90,8 @@ Scope {
 
   WlSessionLock {
     locked: root.locked
+    // Unlocked from outside (the compositor or another locker took over): forget our lock.
+    onLockedChanged: if (!locked && root.locked) root.locked = false
 
     WlSessionLockSurface {
       color: Theme.backgroundDarker

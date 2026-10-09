@@ -25,6 +25,14 @@ def profile(gpus, display, offload="", hybrid=False):
 
 
 class TestPlan(unittest.TestCase):
+    def setUp(self):
+        # Plans don't depend on which VA-API drivers this test machine has.
+        self._va = hardware.va_present
+        hardware.va_present = lambda driver: True
+
+    def tearDown(self):
+        hardware.va_present = self._va
+
     def test_nvidia_desktop(self):
         p = hardware.plan(profile([gpu("a", "nvidia", boot=True)], "a"), ALL_ON)
         self.assertEqual(p["env"]["LIBVA_DRIVER_NAME"], "nvidia")
@@ -34,9 +42,18 @@ class TestPlan(unittest.TestCase):
         self.assertNotIn("MESA_SHADER_CACHE_MAX_SIZE", p["env"])
         self.assertIsNone(p["offload"])
 
-    def test_old_nvidia_uses_egl_backend(self):
+    def test_old_nvidia_uses_direct_backend_too(self):
+        # nvidia-vaapi-driver's EGL backend is broken on driver 525+.
         p = hardware.plan(profile([gpu("a", "nvidia", boot=True, gsp=False)], "a"), ALL_ON)
-        self.assertEqual(p["env"]["NVD_BACKEND"], "egl")
+        self.assertEqual(p["env"]["NVD_BACKEND"], "direct")
+
+    def test_missing_vaapi_driver_sets_no_vaapi_env(self):
+        hardware.va_present = lambda driver: False
+        p = hardware.plan(profile([gpu("a", "nvidia", boot=True)], "a"), ALL_ON)
+        self.assertNotIn("LIBVA_DRIVER_NAME", p["env"])
+        self.assertNotIn("NVD_BACKEND", p["env"])
+        self.assertEqual(p["browserFeatures"], [])
+        self.assertTrue(any("libva-nvidia-driver" in w for w in p["warnings"]))
 
     def test_nouveau_gets_nothing_nvidia_specific(self):
         p = hardware.plan(profile([gpu("a", "nvidia", boot=True, driver="nouveau")], "a"), ALL_ON)

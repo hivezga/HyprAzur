@@ -109,7 +109,22 @@ class TestGenerators(SettingsTestCase):
         self.assertEqual(self.s.lua(True), "true")
         self.assertEqual(self.s.lua(0.5), "0.5")
         self.assertEqual(self.s.lua('a "b" \\ c'), '"a \\"b\\" \\\\ c"')
+        # Control characters can't end the literal (or start a new line of code).
+        self.assertEqual(self.s.lua("a\nb\rc"), '"a\\010b\\013c"')
         self.assertEqual(self.s.lua({"general": {"gaps_in": 4}}), "{\n  general = {\n    gaps_in = 4,\n  },\n}")
+
+    def test_app_rule_names_cannot_inject_lua(self):
+        # A game folder named "X<newline>os.execute(...)" must stay inside the comment.
+        evil = 'X\nos.execute("touch /tmp/pwned")'
+        lines = self.s.app_rule_lines([{"match": "steam_app_1", "name": evil, "workspace": "3"}])
+        self.assertTrue(all(not l.startswith("os.execute") for l in "\n".join(lines).splitlines()))
+        result = self.s.patch({"apps.rules": [{"match": "steam_app_1", "name": evil, "workspace": "3"}]})
+        self.assertFalse(result["ok"])
+        self.assertFalse((self.home / ".config/hyprazur/settings.json").exists())
+
+    def test_strings_with_control_characters_are_refused(self):
+        result = self.s.patch({"appearance.fonts.mono": "Mono\rfont_size 1"})
+        self.assertFalse(result["ok"])
 
     def test_hyprland_only_contains_changed_options(self):
         out = self.s.gen_hyprland({"desktop.gaps.inner": 3, "desktop.blur.enabled": False}, self.schema)

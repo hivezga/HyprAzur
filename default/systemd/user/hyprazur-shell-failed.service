@@ -1,0 +1,9 @@
+[Unit]
+Description=HyprAzur Shell crashed: keep the session usable
+Documentation=file:///home/%u/HyprAzur/README.md
+
+[Service]
+Type=oneshot
+# Re-locks the screen if the shell's lock was up, puts the wallpaper back with
+# hyprpaper and says how to bring the shell back.
+ExecStart=%h/.local/bin/hyprazur session shell-failed

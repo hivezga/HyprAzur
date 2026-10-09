@@ -16,6 +16,7 @@ System Settings tokens (lib/settings.py): {{ font_ui }} {{ font_ui_size }}
 
 Usage: theme.py render <theme_dir> <out_dir> <template_dir>...
        theme.py colors <theme_dir>          (print resolved palette as JSON)
+       theme.py overrides <theme_dir> <template_dir>...   (the theme's own config files, one per line)
        theme.py list <themes_dir>...        (JSON summary of every theme)
        theme.py save <theme_dir> '<json>' [<base_theme_dir>]   (custom theme: colors.toml + preview)
        theme.py from-image <image> [dark|light]                (a palette taken from a picture)
@@ -31,6 +32,13 @@ import tomllib
 from pathlib import Path
 
 HEX = re.compile(r"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
+# One word of a color spec in colors.toml: hex, rgb()/rgba(), another palette key, or a
+# gradient angle ("rgba(26a269ee) accent 45deg"). Anything else is refused: palette values
+# end up inside Hyprland's Lua config, so a theme must never be able to smuggle code in.
+SPEC_WORD = re.compile(r"#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|rgba?\((?:[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?|\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*[\d.]+\s*)?)\)|[a-z][a-z0-9_]*|-?\d+(?:\.\d+)?deg")
+# Files a theme may ship to replace a rendered template. They're code (hyprlock and starship
+# run commands, hyprland.lua is Lua), so only built-in themes and ones you trust use them.
+TRUST_MARK = ".hyprazur-trusted"
 TOKEN = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 
 
@@ -67,9 +75,33 @@ def settings_tokens() -> dict:
         return {}
 
 
+def check_value(key: str, value):
+    """A palette value as safe text, or ValueError (see SPEC_WORD)."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"{key}: not a color")
+    if not isinstance(value, str):
+        return value
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", key):
+        raise ValueError(f"{key}: not a palette key name")
+    words = value.split()
+    if not words or len(value) > 200 or not all(SPEC_WORD.fullmatch(w) for w in words):
+        raise ValueError(f"{key}: not a color: {value!r}")
+    return norm(value)
+
+
+def built_in_themes() -> Path:
+    return Path(__file__).resolve().parent.parent / "themes"
+
+
+def trusted(theme_dir: Path) -> bool:
+    """Built-in themes, and ones you marked with `hyprazur theme trust <name>`."""
+    real = theme_dir.resolve()
+    return real.is_relative_to(built_in_themes().resolve()) or (theme_dir / TRUST_MARK).is_file()
+
+
 def load_palette(theme_dir: Path, with_settings: bool = False) -> dict[str, str]:
     raw = tomllib.loads((theme_dir / "colors.toml").read_text())
-    c = {k: (norm(v) if isinstance(v, str) else v) for k, v in raw.items() if not isinstance(v, dict)}
+    c = {k: check_value(k, v) for k, v in raw.items() if not isinstance(v, dict)}
 
     def default(key, value):
         if key not in c or c[key] in ("", None):
@@ -171,6 +203,7 @@ def resolve(c: dict, expr: str) -> str:
 def render(theme_dir: Path, out_dir: Path, template_dirs: list[Path]) -> None:
     c = load_palette(theme_dir, with_settings=True)
     out_dir.mkdir(parents=True, exist_ok=True)
+    own_files = trusted(theme_dir)
     seen = set()
     # Earlier template dirs win (user overrides first).
     for tdir in template_dirs:
@@ -181,13 +214,19 @@ def render(theme_dir: Path, out_dir: Path, template_dirs: list[Path]) -> None:
             if name in seen:
                 continue
             seen.add(name)
-            if (theme_dir / name).is_file():
-                # A theme's hand-written file beats the template.
+            if own_files and (theme_dir / name).is_file():
+                # A (trusted) theme's hand-written file beats the template.
                 (out_dir / name).write_text((theme_dir / name).read_text())
                 continue
             text = TOKEN.sub(lambda m: resolve(c, m.group(1)), tpl.read_text())
             (out_dir / name).write_text(text)
     (out_dir / "colors.json").write_text(json.dumps(c, indent=2) + "\n")
+
+
+def overrides(theme_dir: Path, template_dirs: list[Path]) -> list[str]:
+    """Files in a theme that would replace rendered templates (what `theme trust` approves)."""
+    names = {t.name[:-4] for d in template_dirs if d.is_dir() for t in d.glob("*.tpl")}
+    return sorted(n for n in names if (theme_dir / n).is_file())
 
 
 def list_json(dirs: list[Path]) -> str:
@@ -334,6 +373,9 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) >= 2 and argv[1] == "list":
         print(list_json([Path(p) for p in argv[2:]]))
+        return 0
+    if len(argv) >= 3 and argv[1] == "overrides":
+        print("\n".join(overrides(Path(argv[2]), [Path(p) for p in argv[3:]])))
         return 0
     if len(argv) == 3 and argv[1] == "colors":
         print(json.dumps(load_palette(Path(argv[2])), indent=2))

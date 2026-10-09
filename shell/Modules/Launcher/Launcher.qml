@@ -201,7 +201,8 @@ Scope {
         return {
           title: isImage ? "Image " + preview.replace(/^\[\[ binary data /, "").replace(/ \]\]$/, "") : preview,
           icon: isImage ? "󰋩" : "󰅍",
-          run: () => Cli.sh(`cliphist decode ${id} | wl-copy`)
+          // cliphist ids are numbers; anything else would end up in a shell command.
+          run: () => { if (/^\d+$/.test(id)) Cli.sh(`cliphist decode ${id} | wl-copy`) }
         }
       })
     }

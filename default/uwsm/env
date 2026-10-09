@@ -10,7 +10,7 @@ export GDK_BACKEND="wayland,x11,*"
 export QT_QPA_PLATFORM="wayland;xcb"
 export QT_QPA_PLATFORMTHEME=hyprqt6engine
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
-export SDL_VIDEODRIVER="wayland,x11"
+# No SDL_VIDEODRIVER: SDL 3 picks Wayland itself, and forcing it breaks games that bundle an old SDL 2.
 export CLUTTER_BACKEND=wayland
 export MOZ_ENABLE_WAYLAND=1
 export ELECTRON_OZONE_PLATFORM_HINT=auto

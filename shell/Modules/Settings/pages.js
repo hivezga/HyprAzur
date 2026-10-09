@@ -10,7 +10,7 @@ var groups = [
   ["network", "bluetooth"],
   ["notifications", "sound"],
   ["appearance", "desktop", "bar", "displays", "apprules"],
-  ["lock", "power", "hardware", "loginboot", "software"],
+  ["lock", "privacy", "power", "hardware", "loginboot", "software"],
   ["keyboard", "shortcuts", "mouse"],
   ["apps", "webapps", "terminal", "gaming"],
   ["advanced", "about"]
@@ -169,6 +169,18 @@ var pages = {
       ["lock.background", "Lock screen background", "blur wallpaper"],
       ["lock.monitor", "Lock screen display"],
       ["lock.engine", "Lock screen program", "hyprlock shell"]
+    ]
+  },
+  privacy: {
+    title: "Privacy & Security", icon: "󰒃", chip: "orange", source: "pages/PrivacyPage.qml",
+    keywords: "privacy security clipboard history passwords cliphist screen capture screencopy permissions plugins recording portal notifications images tracking",
+    rows: [
+      ["privacy.clipboard.enabled", "Remember what you copy", "clipboard history pause"],
+      ["privacy.clipboard.keep", "Keep clipboard history", "wipe clear logout lock"],
+      ["privacy.clipboard.maxItems", "Clipboard history size", "items"],
+      ["privacy.screencopy.enforce", "Only trusted programs can read the screen", "permissions screencopy plugins"],
+      ["privacy.recording.ask", "Ask what to record", "screen recording portal"],
+      ["privacy.notifications.images", "Load pictures linked in notifications", "tracking images"]
     ]
   },
   power: {

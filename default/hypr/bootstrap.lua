@@ -29,7 +29,11 @@ end
 -- The Lua state survives a plain reload, so remember the original path once
 -- instead of prepending to an already-prefixed one.
 HYPRAZUR_BASE_PACKAGE_PATH = HYPRAZUR_BASE_PACKAGE_PATH or package.path
-package.path = home .. "/.local/state/?.lua;"
+-- System Settings checks a change before it goes live by running
+-- `Hyprland --verify-config` with the new generated files staged here.
+local staged = os.getenv("HYPRAZUR_VERIFY_STATE")
+package.path = (staged and staged ~= "" and (staged .. "/?.lua;") or "")
+  .. home .. "/.local/state/?.lua;"
   .. home .. "/.config/?.lua;"
   .. hyprazur .. "/?.lua;"
   .. HYPRAZUR_BASE_PACKAGE_PATH
