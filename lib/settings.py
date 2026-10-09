@@ -638,9 +638,7 @@ def gen_hyprlock(flat: dict, schema: dict) -> str:
         "", "# Explains a pam_faillock lockout with a countdown, so it never looks like a wrong password.",
         "label {", f"    monitor = {mon}", "    text = cmd[update:5000] hyprazur lockout-status", "    color = $red",
         "    font_size = 14", f"    font_family = {font}", f"    position = 0, {y['lockout']}", "    halign = center", "    valign = center", "}",
-        # The password field is on every screen: if the chosen one is unplugged (or asleep),
-        # you'd otherwise be typing blind.
-        "", "input-field {", "    monitor =", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
+        "", "input-field {", f"    monitor = {mon}", "    size = 340, 54", "    outline_thickness = 2", "    rounding = 12",
         "    dots_size = 0.22", "    dots_spacing = 0.4", "    outer_color = $accent", "    inner_color = $background_alpha",
         "    font_color = $foreground", "    check_color = $yellow", "    fail_color = $red", "    fade_on_empty = false",
         "    placeholder_text = <i>Password…</i>", "    fail_text = <i>$FAIL</i>", "    fail_timeout = 6000",

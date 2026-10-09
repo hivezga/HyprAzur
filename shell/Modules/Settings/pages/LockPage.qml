@@ -110,7 +110,7 @@ ColumnLayout {
     SliderRow { key: "lock.brightness"; title: "Brightness"; percent: true }
     ChoiceRow {
       key: "lock.monitor"
-      title: "Show the clock on"
+      title: "Show the clock and password on"
       options: [{ value: "", label: "Every screen" }].concat(Quickshell.screens.map(s => ({ value: s.name, label: s.name + (s.model ? " · " + s.model : "") })))
     }
     ButtonRow {

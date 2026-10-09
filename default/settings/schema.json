@@ -112,7 +112,7 @@
     "idle.lockBeforeSleep": { "type": "bool", "default": true, "domains": ["idle"], "help": "Lock the screen just before the computer sleeps, so it's locked when it wakes up." },
 
     "lock.engine": { "type": "enum", "default": "hyprlock", "options": ["hyprlock", "shell"], "domains": ["lock"], "help": "<b>hyprlock</b> is Hyprland's own, proven lock screen. <b>Shell</b> is HyprAzur's lock (still a preview)." },
-    "lock.monitor": { "type": "string", "default": "", "domains": ["lock"], "help": "Which display shows the clock, date and your picture; the others are just blurred. The password field is on every screen, so you can always unlock." },
+    "lock.monitor": { "type": "string", "default": "", "domains": ["lock"], "help": "Which display shows the clock, date, picture and password field; the others are just blurred. If that display isn't connected, choose “Every screen” (you can still type your password blind and press Enter)." },
     "lock.clockFormat": { "type": "enum", "default": "%H:%M", "options": ["%H:%M", "%-I:%M", "%-I:%M %p", "%H:%M:%S"], "domains": ["lock"] },
     "lock.dateFormat": { "type": "enum", "default": "%A, %d %B", "options": ["%A, %d %B", "%A, %B %-d", "%a %d %b %Y", "%Y-%m-%d", ""], "domains": ["lock"] },
     "lock.background": { "type": "enum", "default": "wallpaper", "options": ["screenshot", "wallpaper"], "domains": ["lock"], "help": "<b>Wallpaper</b>: your wallpaper, blurred. <b>Blurred desktop</b>: a blurred picture of what was on screen — pretty, but anyone at the computer can make out what you were doing." },
