@@ -96,14 +96,17 @@ theme_set() {
 
   theme_render "$dir"
   echo "$name" >"$CURRENT/theme.name"
+  # The theme you picked: wallpaper colors are made in its light/dark mode, with its wallpapers.
+  [[ $name == wallpaper ]] || echo "$name" >"$CURRENT/theme-base"
 
   # Keep the current wallpaper if it belongs to this theme, otherwise use the theme's first.
+  # (A theme you pick keeps its own colors: no wallpaper recoloring here.)
   local bg real_dir
   bg=$(readlink -f "$CURRENT/background" 2>/dev/null || true)
   real_dir=$(readlink -f "$dir")
   if [[ -z $bg || $bg != "$real_dir"/backgrounds/* ]]; then
     bg=$(find "$dir/backgrounds" -maxdepth 1 -type f 2>/dev/null | sort | head -n1 || true)
-    [[ -n $bg ]] && bg_set "$bg"
+    [[ -n $bg ]] && bg_set "$bg" --keep-colors
   fi
 
   theme_apply_apps
@@ -187,7 +190,7 @@ theme_add_wallpaper() {
   for f in "$@"; do
     [[ -f $f ]] && cp -- "$f" "$dir/backgrounds/"
   done
-  if [[ $(theme_current) == "$name" && -n ${f:-} ]]; then bg_set "$dir/backgrounds/$(basename "$f")"; fi
+  if [[ $(theme_current) == "$name" && -n ${f:-} ]]; then bg_set "$dir/backgrounds/$(basename "$f")" --keep-colors; fi
 }
 
 # ------------------------------------------------------------ wallpaper ---
@@ -208,6 +211,7 @@ bg_list() {
 }
 
 bg_set() {
+  # bg_set <file> [--keep-colors]
   local file
   file=$(readlink -f "$1") || die "no such file: $1"
   [[ -f $file ]] || die "no such file: $1"
@@ -217,6 +221,28 @@ bg_set() {
     hyprctl hyprpaper wallpaper ",$file,cover" >/dev/null 2>&1 || true
   fi
   shell_ipc wallpaper set "$file" || true
+  [[ ${2:-} == --keep-colors ]] || follow_wallpaper "$file"
+}
+
+follow_wallpaper() {
+  # Appearance > "Colors from the wallpaper": a new wallpaper re-colors the whole desktop.
+  # The palette is saved as your theme "wallpaper", in the light/dark mode of the theme
+  # you picked last, and borrows that theme's wallpapers for the picker.
+  local file=$1 base base_dir mode palette target="$CONFIG/themes/wallpaper"
+  [[ $(settings_py get appearance.followWallpaper 2>/dev/null) == true ]] || return 0
+  base=$(cat "$CURRENT/theme-base" 2>/dev/null || theme_current)
+  [[ $base == wallpaper ]] && base=everforest
+  base_dir=$(theme_dir "$base") || base_dir=$(theme_dir everforest)
+  mode=$(python3 "$HYPRAZUR_PATH/lib/theme.py" colors "$base_dir" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode","dark"))')
+  palette=$(python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "$file" "$mode") || return 0
+  python3 "$HYPRAZUR_PATH/lib/theme.py" save "$target" "$palette" >/dev/null || return 0
+  # Wallpapers to pick from: the base theme's (a link, refreshed when the base changes).
+  if [[ -d $base_dir/backgrounds ]] && [[ ! -e $target/backgrounds || -L $target/backgrounds ]]; then
+    ln -sfn "$(readlink -f "$base_dir/backgrounds")" "$target/backgrounds"
+  fi
+  theme_render "$target"
+  echo wallpaper >"$CURRENT/theme.name"
+  theme_apply_apps
 }
 
 bg_next() {

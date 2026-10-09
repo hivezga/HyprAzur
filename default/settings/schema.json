@@ -190,6 +190,7 @@
     "privacy.recording.ask": { "type": "bool", "default": false, "domains": ["shell"], "help": "Screen recordings ask which screen or window to record through the system's screen-sharing dialog, instead of recording the focused screen right away." },
     "privacy.screencopy.enforce": { "type": "bool", "default": false, "domains": ["hyprland"], "help": "Only programs HyprAzur knows (screenshots, the lock screen, the color picker, the shell, screen sharing) may read your screen; anything else has to ask you first. Hyprland plugins are refused. <b>Takes effect after you log out and back in.</b>" },
     "notifications.monitor": { "type": "string", "default": "", "domains": ["shell"], "help": "Where popups appear. <b>Where you're working</b>: the screen you were using when the first one arrived; they stay there instead of following the pointer." },
-    "gaming.performanceAuto": { "type": "bool", "default": true, "domains": ["vars"], "help": "While a game is fullscreen, turn off blur, shadows and animations everywhere, and back on when you leave it. Turn it on for good with SUPER + SHIFT + G (that also drops gaps and rounded corners)." }
+    "gaming.performanceAuto": { "type": "bool", "default": true, "domains": ["vars"], "help": "While a game is fullscreen, turn off blur, shadows and animations everywhere, and back on when you leave it. Turn it on for good with SUPER + SHIFT + G (that also drops gaps and rounded corners)." },
+    "appearance.followWallpaper": { "type": "bool", "default": true, "domains": ["shell"], "help": "Changing the wallpaper re-colors the whole desktop (windows, bar, terminal, apps) to match it, as your theme “Wallpaper”. Picking a theme still gives you that theme's colors, until you change the wallpaper again." }
   }
 }

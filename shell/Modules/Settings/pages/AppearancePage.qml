@@ -257,6 +257,11 @@ ColumnLayout {
       subtitle: "Pick from this theme's wallpapers or your own"
       onClicked: page.nav.open("wallpaper", "")
     }
+    SwitchRow {
+      key: "appearance.followWallpaper"
+      title: "Colors from the wallpaper"
+      subtitle: Settings.get("appearance.followWallpaper") ? "A new wallpaper re-colors the desktop to match" : "Wallpapers don't change your theme's colors"
+    }
   }
 
   // ---- Fonts --------------------------------------------------------------------
