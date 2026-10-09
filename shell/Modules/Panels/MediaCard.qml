@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell.Widgets
 import qs.Commons
 import qs.Components
@@ -23,16 +24,30 @@ Rectangle {
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
   }
 
-  // The cover, blurred and faint, behind everything.
+  // A readable version of the cover's color, for the tint and the controls.
+  readonly property color tint: Media.artColor.a > 0 ? Theme.readable(Media.artColor, Theme.background, 3) : Theme.accent
+
+  // The cover, blurred, behind everything, washed with its own color.
   Image {
+    id: backdrop
     anchors.fill: parent
     source: Media.art
     fillMode: Image.PreserveAspectCrop
-    opacity: 0.12
     asynchronous: true
-    sourceSize.width: 64
-    smooth: true
+    sourceSize.width: 160
+    visible: false
   }
+  MultiEffect {
+    anchors.fill: parent
+    source: backdrop
+    visible: Media.art !== ""
+    blurEnabled: true
+    blur: 1
+    blurMax: 48
+    opacity: 0.22
+    saturation: 0.2
+  }
+  Rectangle { anchors.fill: parent; color: Theme.alpha(card.tint, 0.08); radius: card.radius }
 
   ColumnLayout {
     id: col
@@ -63,7 +78,32 @@ Rectangle {
         spacing: 2
         StyledText { Layout.fillWidth: true; text: Media.title; font.weight: Font.DemiBold; font.pixelSize: Theme.fontMd }
         StyledText { Layout.fillWidth: true; visible: Media.artist !== ""; text: Media.artist; color: Theme.foregroundDim; font.pixelSize: Theme.fontSm }
-        StyledText { Layout.fillWidth: true; text: Media.player ? Media.player.identity : ""; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
+        StyledText { Layout.fillWidth: true; visible: Media.players.length < 2; text: Media.player ? Media.player.identity : ""; color: Theme.textMuted; font.pixelSize: Theme.fontXs }
+        // More than one player (a browser tab and Spotify…): pick which one this controls.
+        Flow {
+          Layout.fillWidth: true
+          visible: Media.players.length > 1
+          spacing: 4
+          Repeater {
+            model: Media.players
+            HoverButton {
+              required property var modelData
+              readonly property bool current: modelData === Media.player
+              implicitWidth: chip.implicitWidth + 14
+              implicitHeight: 20
+              radius: 10
+              color: current ? Theme.alpha(card.tint, 0.25) : Theme.alpha(Theme.foreground, 0.06)
+              onClicked: Media.pick(modelData)
+              StyledText {
+                id: chip
+                anchors.centerIn: parent
+                text: (modelData.isPlaying ? "󰐊 " : "") + (modelData.identity || "Player")
+                font.pixelSize: Theme.fontXs
+                color: current ? Theme.foreground : Theme.foregroundDim
+              }
+            }
+          }
+        }
       }
     }
 
@@ -76,7 +116,7 @@ Rectangle {
         Layout.fillWidth: true
         implicitHeight: 16
         value: Media.length > 0 ? Media.position / Media.length : 0
-        fill: Theme.accent
+        fill: card.tint
         onMoved: v => Media.seek(v * Media.length)
       }
       RowLayout {
@@ -94,8 +134,8 @@ Rectangle {
       IconButton {
         icon: Media.playing ? "󰏤" : "󰐊"
         iconSize: Theme.fontXl
-        iconColor: Theme.onAccent
-        color: Theme.accent
+        iconColor: Theme.onColor(card.tint)
+        color: card.tint
         implicitWidth: 48
         implicitHeight: 48
         onClicked: Media.toggle()

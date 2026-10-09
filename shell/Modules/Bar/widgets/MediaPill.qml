@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Widgets
 import qs.Commons
 import qs.Components
 import qs.Services
@@ -25,10 +26,31 @@ HoverButton {
     anchors.centerIn: parent
     spacing: 8
 
-    Glyph {
-      text: Media.playing ? "󰏤" : "󰐊"
-      size: Theme.fontMd
-      color: Theme.green
+    // The cover (when the player has one), with the play state on top.
+    Item {
+      implicitWidth: (root.bar ? root.bar.inner : 28) - 8
+      implicitHeight: implicitWidth
+      ClippingRectangle {
+        anchors.fill: parent
+        radius: width / 2
+        visible: cover.status === Image.Ready
+        color: "transparent"
+        Image {
+          id: cover
+          anchors.fill: parent
+          source: Media.art
+          fillMode: Image.PreserveAspectCrop
+          sourceSize.width: 48
+          asynchronous: true
+        }
+        Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.backgroundDarker, 0.45) }
+      }
+      Glyph {
+        anchors.centerIn: parent
+        text: Media.playing ? "󰏤" : "󰐊"
+        size: cover.status === Image.Ready ? Theme.fontSm : Theme.fontMd
+        color: cover.status === Image.Ready ? Theme.foreground : Theme.green
+      }
     }
     StyledText {
       visible: !root.vertical
