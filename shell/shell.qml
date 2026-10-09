@@ -15,6 +15,7 @@ import "Modules/Lock"
 import "Modules/Wallpaper"
 import "Modules/Settings"
 import "Modules/Session"
+import "Modules/Overview"
 
 // HyprAzur Shell entry point (run by hyprazur-shell.service: qs -p <this dir>).
 ShellRoot {
@@ -39,4 +40,5 @@ ShellRoot {
   Idle {}
   SystemSettings {}
   Session {}
+  Overview {}
 }

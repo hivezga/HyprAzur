@@ -71,6 +71,12 @@ Singleton {
   readonly property int radiusSm: Math.max(3, Math.round(windowRadius * 0.6))
   readonly property int radius: windowRadius
   readonly property int radiusLg: windowRadius + 6
+  // Elevation for floating cards (Card { shadow: true }). Windows that hold one leave
+  // shadowRoom around it.
+  readonly property int shadowBlur: 22
+  readonly property int shadowOffset: 6
+  readonly property int shadowRoom: 28
+  readonly property color shadowColor: Qt.rgba(0, 0, 0, mode === "light" ? 0.16 : 0.42)
   readonly property int gap: 8
   readonly property int pad: 12
   readonly property int padLg: 18

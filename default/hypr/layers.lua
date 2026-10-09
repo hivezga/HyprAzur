@@ -3,9 +3,9 @@
 -- overlay's translucent backdrop (alpha 0.4) stays sharp while its card (0.94) blurs.
 
 hl.layer_rule({ match = { namespace = "^hyprazur-(bar|panel|notifications|osd)$" }, blur = true, ignore_alpha = 0.3 })
-hl.layer_rule({ match = { namespace = "^hyprazur-(launcher|cheatsheet)$" }, blur = true, ignore_alpha = 0.5 })
+hl.layer_rule({ match = { namespace = "^hyprazur-(launcher|cheatsheet|overview)$" }, blur = true, ignore_alpha = 0.5 })
 hl.layer_rule({ match = { namespace = "^hyprazur-wallpaper$" }, no_anim = true })
 -- These animate themselves in QML (grow from the button, slide, fade out): a second,
 -- slower Hyprland fade on top made them feel laggy.
-hl.layer_rule({ match = { namespace = "^hyprazur-(panel|launcher|cheatsheet|osd|notifications|lock-preview)$" }, no_anim = true })
+hl.layer_rule({ match = { namespace = "^hyprazur-(panel|launcher|cheatsheet|overview|osd|notifications|lock-preview)$" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "^selection$" }, no_anim = true })

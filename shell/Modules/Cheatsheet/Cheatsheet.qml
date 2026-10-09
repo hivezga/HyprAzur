@@ -92,6 +92,7 @@ Scope {
       }
 
       Card {
+        shadow: true
         anchors.centerIn: parent
         // Same entrance and exit as the launcher.
         opacity: 0

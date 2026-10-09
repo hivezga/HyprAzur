@@ -19,6 +19,7 @@ Singleton {
   // center at that detail) | calendar | weather | notifications
   property string panel: ""
   property bool cheatsheetOpen: false
+  property bool overviewOpen: false
   // The button last clicked (and when): panels it opens grow out of it.
   property var clickOrigin: null
   property real clickOriginAt: 0
@@ -81,6 +82,11 @@ Singleton {
     root.sessionOpen = true
   }
 
+  function openOverview() {
+    closeAll()
+    root.overviewOpen = true
+  }
+
   function toggleCheatsheet() {
     const next = !root.cheatsheetOpen
     closeAll()
@@ -104,6 +110,7 @@ Singleton {
     root.launcherOpen = false
     root.panel = ""
     root.cheatsheetOpen = false
+    root.overviewOpen = false
   }
 
   readonly property var shortcuts: [
@@ -116,6 +123,7 @@ Singleton {
     { name: "emoji", description: "Emoji picker", run: () => root.toggleLauncher("emoji") },
     { name: "clipboard", description: "Clipboard history", run: () => root.toggleLauncher("clipboard") },
     { name: "cheatsheet", description: "Keybindings", run: () => root.toggleCheatsheet() },
+    { name: "overview", description: "Workspace overview", run: () => root.overviewOpen ? root.overviewOpen = false : root.openOverview() },
     { name: "bar", description: "Toggle bar", run: () => root.barVisible = !root.barVisible },
     { name: "panel-audio", description: "Audio panel", run: () => root.togglePanel("audio") },
     { name: "panel-bluetooth", description: "Bluetooth panel", run: () => root.togglePanel("bluetooth") },

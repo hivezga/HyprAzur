@@ -279,6 +279,7 @@ Scope {
 
       Card {
         id: card
+        shadow: true
         anchors.centerIn: parent
         // Scales with the screen (an ultrawide gets a roomier launcher), within sensible limits.
         width: Math.min(parent.width - 80, root.mode === "theme" || root.mode === "wallpaper"
