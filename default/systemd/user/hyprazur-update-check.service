@@ -1,0 +1,10 @@
+[Unit]
+Description=Say what a package update needs (a restart) or broke (the login screen theme)
+Documentation=file:///home/%u/HyprAzur/README.md
+
+[Service]
+Type=oneshot
+# Waits for the package transaction to finish, then notifies once per reason: after a
+# new NVIDIA driver nothing that uses the GPU starts again until a restart; after a new
+# SDDM or Qt, it test-loads the login theme (SDDM silently falls back to its own).
+ExecStart=%h/.local/bin/hyprazur update-check

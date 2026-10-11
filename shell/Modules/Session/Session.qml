@@ -28,7 +28,7 @@ Scope {
 
   property string onScreen: ""
   onOpenChanged: {
-    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; updating.running = true; selected = 0; armed = -1; uptimeFile.reload() }
+    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; updating.running = true; restartCheck.running = true; selected = 0; armed = -1; uptimeFile.reload() }
     else { closing = true; closeTimer.restart() }
   }
 
@@ -48,6 +48,14 @@ Scope {
     id: updating
     command: ["test", "-e", "/var/lib/pacman/db.lck"]
     onExited: code => root.packagesBusy = code === 0
+  }
+  // An update that only a restart finishes (a new NVIDIA driver, kernel): say why, so
+  // nobody logs out into a session that can't start.
+  property string restartReason: ""
+  Process {
+    id: restartCheck
+    command: [Paths.cli, "restart-needed"]
+    stdout: StdioCollector { onStreamFinished: root.restartReason = text.trim() }
   }
 
   FileView {
@@ -133,6 +141,17 @@ Scope {
           Layout.topMargin: 14
           visible: root.packagesBusy
           text: "󰏗  Packages are being updated: wait before restarting or shutting down"
+          font.pixelSize: Theme.fontSm + 1
+          color: Theme.orange
+        }
+        StyledText {
+          Layout.alignment: Qt.AlignHCenter
+          Layout.maximumWidth: 720
+          Layout.topMargin: 14
+          visible: !root.packagesBusy && root.restartReason !== ""
+          text: "󰜉  " + root.restartReason
+          wrapMode: Text.WordWrap
+          horizontalAlignment: Text.AlignHCenter
           font.pixelSize: Theme.fontSm + 1
           color: Theme.orange
         }

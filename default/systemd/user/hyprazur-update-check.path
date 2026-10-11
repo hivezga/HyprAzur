@@ -1,0 +1,13 @@
+[Unit]
+Description=Check after package updates: restart needed, login screen theme
+Documentation=file:///home/%u/HyprAzur/README.md
+# Whatever runs the update (hyprazur update, pacman, yay, arch-update): pacman's
+# database changes, and hyprazur-update-check.service looks once it's done.
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Path]
+PathChanged=/var/lib/pacman/local
+
+[Install]
+WantedBy=graphical-session.target

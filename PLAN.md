@@ -202,6 +202,13 @@ Kept outside the shell (proven tools):
   - Test VRR per monitor.
   - Test suspend/resume.
   - Use hyprshutdown if SDDM shows a black screen after logout.
+  - An update that replaces the NVIDIA driver breaks every new GPU program until a reboot (`NVRM: API
+    mismatch`; 2026-10-11 it crashed hyprshutdown after it had closed the shell, so Restart stranded the
+    session). So: the SDDM greeter renders in software (`GreeterEnvironment`, pre-blurred background, no
+    effects in Main.qml); `power` leaves directly when hyprshutdown crashes or can't start, and brings the
+    shell back if it's cancelled; `hyprazur-update-check.path` watches pacman's database and, whatever
+    ran the update, says when a restart is needed and test-loads the login theme after a new SDDM/Qt
+    (SDDM silently falls back to its plain theme when ours fails).
 - **Broken config lockout:** validate with `--verify-config` first. Hyprland adds emergency binds on config errors (SUPER+Q terminal, SUPER+M exit). Keep a TTY login, the plain-Hyprland SDDM entry and the Limine snapshot boot as fallbacks.
 - **Snapper rollbacks don't span kernel updates and don't cover `~`.** Snapshot right before each phase, not days earlier; D8 covers `~`.
 - **Omarchy is alpha (4.0.0.alpha).** Pin the mirror commit we borrow from; re-diff when updating `docs/`.

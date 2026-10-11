@@ -141,6 +141,12 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
 - After a Qt upgrade the shell may crash until Quickshell is rebuilt for it: `hyprazur update` checks
   (`qs --private-check-compat`) and tells you.
 - The login screen still offers the plain **Hyprland** session as a fallback; a TTY login always works.
+- After an update with a new NVIDIA driver or kernel, restart (a notice says so, and the session menu
+  too): until then the kernel runs the old driver and every new program that uses the graphics card
+  aborts. Restart and Shut down still work then (without the closing-apps screen); logging out asks
+  first, since a new session can't start. The login screen draws without the GPU, so it always comes
+  up, and after a new SDDM or Qt it's test-loaded and you're told if it no longer works.
+  Check by hand: `hyprazur restart-needed`.
 - Sleep on an NVIDIA desktop is off until you allow it (Lock Screen & Idle > Allow sleep, or
   `system/apply.sh --only sleep --sleep on`); if the screen stays black after waking, `SUPER + CTRL + ALT + R`.
 - System changes: boot a Snapper snapshot from the Limine menu. Dotfiles: `git log` in this repo;

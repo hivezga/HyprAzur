@@ -675,12 +675,6 @@ welcome() {
 # ----------------------------------------------------------------- power ---
 
 power() {
-  # hyprshutdown closes apps gracefully, then exits Hyprland (which ends the
-  # uwsm session too) and optionally runs a command afterwards. It runs in its
-  # own scope: it SIGTERMs layer-shell clients like the shell, and when called
-  # from the shell it would otherwise sit in hyprazur-shell.service's cgroup
-  # and be killed along with it before ever running the post command.
-  local shutdown=(systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- hyprshutdown)
   case ${1:-} in
     logout|reboot|poweroff) power_guard "$1" || return 0 ;;
   esac
@@ -694,25 +688,138 @@ power() {
         die "sleep is turned off on this computer (/etc/systemd/sleep.conf.d/10-hyprazur-nvidia.conf)"
       fi
       systemctl suspend ;;
-    logout) exec "${shutdown[@]}" -t "Logging out…" ;;
-    reboot) exec "${shutdown[@]}" -t "Restarting…" -p "systemctl reboot" ;;
-    poweroff) exec "${shutdown[@]}" -t "Shutting down…" -p "systemctl poweroff" ;;
+    # Leaving runs in its own scope: hyprshutdown SIGTERMs layer-shell clients like the
+    # shell, and when called from the shell everything here would otherwise sit in
+    # hyprazur-shell.service's cgroup and be killed along with it.
+    logout|reboot|poweroff)
+      exec systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- "$0" power --leave "$1" ;;
+    --leave) power_leave "${2:-}" ;;
     *) die "usage: hyprazur power lock|suspend|logout|reboot|poweroff" ;;
   esac
 }
 
+power_leave() {
+  # hyprshutdown closes apps gracefully, then exits Hyprland (which ends the uwsm
+  # session too) and runs the restart/shutdown afterwards. It has already closed the
+  # shell when it crashes, so then do it directly instead of stranding you on an empty
+  # screen. It draws with the GPU and can't start at all after an update replaced the
+  # NVIDIA driver (until a restart): skip it then.
+  local action=$1 label post status=0
+  case $action in
+    logout) label="Logging out…" post="" ;;
+    reboot) label="Restarting…" post="systemctl reboot" ;;
+    poweroff) label="Shutting down…" post="systemctl poweroff" ;;
+    *) die "usage: hyprazur power --leave logout|reboot|poweroff" ;;
+  esac
+  if ! nvidia_changed >/dev/null; then
+    hyprshutdown --no-fork -t "$label" ${post:+-p "$post"} || status=$?
+    if (( status < 128 )); then
+      # Finished, or you pressed Cancel: Hyprland still running means the session stays,
+      # so bring back the shell hyprshutdown closed.
+      hyprctl version >/dev/null 2>&1 && systemctl --user start hyprazur-shell.service
+      return 0
+    fi
+    echo "hyprazur: hyprshutdown crashed (status $status); leaving without it" >&2
+  fi
+  if [[ $action == logout ]]; then
+    if uwsm check is-active >/dev/null 2>&1; then uwsm stop; else hyprctl dispatch 'hl.dsp.exit()'; fi
+  else
+    $post
+  fi
+}
+
 power_guard() {
   # Don't cut a package update short: restarting mid-upgrade can leave the system
-  # unbootable. Asked again within 15 s, go ahead anyway.
-  local marker="${XDG_RUNTIME_DIR:-/tmp}/hyprazur-power-warned"
-  [[ -e /var/lib/pacman/db.lck ]] || return 0
+  # unbootable. Don't log out when only a restart helps: after an update replaced the
+  # NVIDIA driver, a new session can't start until the computer restarts.
+  # Asked again within 15 s, go ahead anyway.
+  local marker="${XDG_RUNTIME_DIR:-/tmp}/hyprazur-power-warned" verb=${1/poweroff/shut down} why
+  if [[ -e /var/lib/pacman/db.lck ]]; then
+    why=("Packages are being updated" "Wait until the update finishes before you $verb. Do it again to $verb anyway." -i system-software-update)
+  elif [[ $1 == logout ]] && nvidia_changed >/dev/null; then
+    why=("Restart instead of logging out" "The graphics driver was updated: a new session can't start until the computer restarts. Log out again to do it anyway." -i system-reboot)
+  else
+    return 0
+  fi
   if [[ -e $marker ]] && (( $(date +%s) - $(stat -c %Y "$marker") < 15 )); then
     rm -f "$marker"
     return 0
   fi
   touch "$marker"
-  notify "Packages are being updated" "Wait until the update finishes before you ${1/poweroff/shut down}. Do it again to ${1/poweroff/shut down} anyway." -u critical -i system-software-update
+  notify "${why[@]:0:2}" -u critical "${why[@]:2}"
   return 1
+}
+
+# --------------------------------------------------------------- restart ---
+
+nvidia_changed() {
+  # Prints "<running> <installed>" when an update replaced the NVIDIA driver under the
+  # kernel module that is still loaded. Until a restart, every new program that uses
+  # the GPU aborts ("NVRM: API mismatch"): the shell, hyprlock, a new session.
+  local loaded installed
+  [[ -r /sys/module/nvidia/version ]] || return 1
+  loaded=$(</sys/module/nvidia/version)
+  installed=$(compgen -G '/usr/lib/libnvidia-glcore.so.*' | head -n1) || return 1
+  installed=${installed##*.so.}
+  [[ -n $installed && $installed != "$loaded" ]] || return 1
+  echo "$loaded $installed"
+}
+
+restart_needed() {
+  # Prints why the computer must restart to finish an update (exit 0), else nothing (exit 1).
+  local v
+  if v=$(nvidia_changed); then
+    echo "The NVIDIA driver was updated (${v% *} → ${v#* }). Programs that use the graphics card, and a new login, won't start until you restart."
+  elif [[ ! -d /usr/lib/modules/$(uname -r) ]]; then
+    echo "The kernel was updated. Restart to use it; until then, newly plugged-in devices may not work."
+  else
+    return 1
+  fi
+}
+
+update_check() {
+  # After a package transaction (hyprazur-update-check.path watches pacman's database,
+  # whatever ran the update): once it has finished, say what the update broke or needs.
+  local i
+  for (( i = 0; i < 900; i++ )); do
+    [[ -e /var/lib/pacman/db.lck ]] || break
+    sleep 1
+  done
+  restart_notice
+  login_check || true
+}
+
+restart_notice() {
+  # Once per reason (until the next restart clears the runtime dir).
+  local seen="${XDG_RUNTIME_DIR:-/tmp}/hyprazur-restart-notified" reason
+  reason=$(restart_needed) || return 0
+  [[ $(cat "$seen" 2>/dev/null) == "$reason" ]] && return 0
+  echo "$reason" >"$seen"
+  notify "Restart to finish the update" "$reason" -u critical -i system-reboot
+}
+
+login_check() {
+  # The installed login theme against the SDDM and Qt just installed. When it doesn't
+  # load, SDDM quietly shows its plain built-in login screen instead, so start the real
+  # greeter offscreen (as SDDM would: no GPU) and read what it logged. Once per version.
+  local theme=/usr/share/sddm/themes/hyprazur stamp="$STATE/login-check" versions pid problems
+  [[ -f $theme/Main.qml ]] && have sddm-greeter-qt6 || return 0
+  versions=$(pacman -Q sddm qt6-base qt6-declarative 2>/dev/null) || return 0
+  [[ $(cat "$stamp" 2>/dev/null) == "$versions" ]] && return 0
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_XCB_GL_INTEGRATION=none \
+    sddm-greeter-qt6 --test-mode --theme "$theme" >/dev/null 2>&1 &
+  pid=$!
+  sleep 4
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  problems=$(journalctl -q -o cat _PID="$pid" 2>/dev/null | grep -E '\.qml:[0-9]+|Fallback to embedded theme' | head -n 4) || true
+  if [[ -n $problems ]]; then
+    notify "The login screen's theme no longer loads" "After this update SDDM shows its plain login screen (logging in still works). Update HyprAzur, then run system/apply.sh --only sddm.
+$problems" -u critical -i dialog-warning
+    return 1
+  fi
+  mkdir -p "$STATE"
+  echo "$versions" >"$stamp"
 }
 
 # --------------------------------------------------------------- session ---
@@ -732,7 +839,11 @@ session() {
         hyprlock_start   # the shell's lock screen was up: hyprlock takes the lock over
       fi
       systemctl --user start hyprpaper.service 2>/dev/null || true
-      hyprctl notify 0 20000 "rgb(e67e80)" "HyprAzur Shell stopped (bar, launcher, notifications). Press SUPER + SPACE to restart it, or run: systemctl --user restart hyprazur-shell" >/dev/null 2>&1 || true
+      if nvidia_changed >/dev/null; then
+        hyprctl notify 0 60000 "rgb(e67e80)" "HyprAzur Shell can't start until you restart: an update replaced the NVIDIA driver. Restart from a terminal: systemctl reboot" >/dev/null 2>&1 || true
+      else
+        hyprctl notify 0 20000 "rgb(e67e80)" "HyprAzur Shell stopped (bar, launcher, notifications). Press SUPER + SPACE to restart it, or run: systemctl --user restart hyprazur-shell" >/dev/null 2>&1 || true
+      fi
       ;;
     shell-revive)
       # A shell keybinding was pressed while the shell is down (default/hypr/helpers.lua).
@@ -750,7 +861,11 @@ session() {
         hyprctl layers 2>/dev/null | grep -q 'namespace: hyprazur-' && return 0
         sleep 0.5
       done
-      hyprctl notify 0 15000 "rgb(e67e80)" "HyprAzur Shell couldn't start. See: journalctl --user -u hyprazur-shell" >/dev/null 2>&1 || true
+      if nvidia_changed >/dev/null; then
+        hyprctl notify 0 30000 "rgb(e67e80)" "HyprAzur Shell can't start until you restart: an update replaced the NVIDIA driver. Restart from a terminal: systemctl reboot" >/dev/null 2>&1 || true
+      else
+        hyprctl notify 0 15000 "rgb(e67e80)" "HyprAzur Shell couldn't start. See: journalctl --user -u hyprazur-shell" >/dev/null 2>&1 || true
+      fi
       ;;
     *) die "usage: hyprazur session fallback|shell-failed|shell-revive" ;;
   esac
@@ -772,7 +887,12 @@ update() {
   update_hyprazur
   echo "==> Running HyprAzur migrations"
   migrate || die "a migration failed (see above); fix it and run: hyprazur migrate"
-  echo "==> Done."
+  local reason
+  if reason=$(restart_needed); then
+    echo "==> Done. Restart now: $reason"
+  else
+    echo "==> Done."
+  fi
 }
 
 qt_rebuilds() {
@@ -982,6 +1102,7 @@ hyprazur — HyprAzur control
   brightness +N | -N | N               external monitor brightness (DDC/CI)
   keys [--json]                        list keybindings
   update                               update HyprAzur, system + AUR packages, run migrations
+  restart-needed                       say why an update needs a restart (exit 1: it doesn't)
   pkg search|install|remove ...        find, install or remove packages (repos + AUR)
   reload                               reload Hyprland and restart the shell
 EOF
@@ -1083,6 +1204,8 @@ case $cmd in
   power) power "$@" ;;
   welcome) welcome ;;
   lockout-status) lockout_status ;;
+  restart-needed) restart_needed ;;
+  update-check) update_check ;;
   lock-background) lock_background ;;
   update) update ;;
   migrate) migrate "$@" ;;

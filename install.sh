@@ -172,7 +172,7 @@ done
 systemctl --user daemon-reload
 # Started by graphical-session.target in the uwsm session.
 systemctl --user enable hyprazur-shell.service hyprpolkitagent.service hypridle.service \
-  cliphist.service 2>&1 | sed 's/^/    /' || true
+  cliphist.service hyprazur-update-check.path 2>&1 | sed 's/^/    /' || true
 # The shell draws the wallpaper now; hyprpaper stays installed as a fallback only.
 systemctl --user disable hyprpaper.service 2>/dev/null || true
 
