@@ -1,4 +1,4 @@
--- Android apps (Waydroid, and the emulator below). Waydroid's screen size is fixed by
+-- Android apps (Waydroid). Its screen size is fixed by
 -- props (System Settings keys android.width/height; lib/android.py sets them), and its
 -- window gets the same size here, so the picture isn't scaled and bots see exactly the
 -- resolution they expect.
@@ -15,13 +15,3 @@ az.window({ class = "^([Ww]aydroid(\\..+)?)$" }, {
   -- anything automating the game (screenshots stop changing).
   render_unfocused = true,
 })
-
--- Android Studio's emulator (`hyprazur android launch`): the game screen ("Android
--- Emulator - <avd>:<port>") and its side toolbar ("Emulator") share the class. Its
--- screen size comes from the AVD (same settings keys), not the window, so no size here:
--- forcing one only stretches the picture. Floating keeps the toolbar beside the screen.
-az.window({ class = "^(Emulator)$" }, {
-  float = true,
-  render_unfocused = true,
-})
-az.window({ class = "^(Emulator)$", title = "^(Android Emulator - .+)$" }, { center = true })

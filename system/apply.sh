@@ -335,22 +335,11 @@ fi
 
 # ---------------------------------------------------------------- Android --
 if want android; then
-step "Android games (optional): what the Android emulator needs"
+step "Android games (optional): adb and the bots' tools"
 mapfile -t android < <(grep -hvE '^\s*(#|$)' "$REPO/packages/android.txt")
 missing=()
 for p in "${android[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
-# Google's SDK tools (sdkmanager, avdmanager) need Java; any installed Java will do.
-command -v java >/dev/null || missing+=(jre-openjdk-headless)
-(( ${#missing[@]} )) && run sudo pacman -S --needed "${missing[@]}"
-# The emulator needs hardware virtualization (/dev/kvm, normally the kvm group).
-if [[ ! -e /dev/kvm ]]; then
-  echo "    /dev/kvm is missing: turn on SVM (AMD) or VT-x (Intel) in the firmware settings"
-elif [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-  run sudo usermod -aG kvm "$USER"
-  echo "    added you to the kvm group: log out and back in before starting Android"
-else
-  echo "    /dev/kvm usable"
-fi
+if (( ${#missing[@]} )); then run sudo pacman -S --needed "${missing[@]}"; else echo "    installed"; fi
 
 step "Android games: Waydroid (Android in a container; on NVIDIA it renders on the CPU)"
 # Copies a repo file with @USER@/@DATA@ filled in, like install_file.

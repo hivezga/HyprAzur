@@ -1097,7 +1097,7 @@ hyprazur — HyprAzur control
   capture region|screen|window|record|color|ocr
   webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] [--hidden] | remove <id> | open <id>
   android setup | list | status | launch <game> | stop | repair [net|full] | entry <game>
-                                       Android games in Waydroid or the emulator (~/.config/hyprazur/android/<game>.json)
+                                       Android games in Waydroid (~/.config/hyprazur/android/<game>.json)
   hardware detect | plan | apply
   brightness +N | -N | N               external monitor brightness (DDC/CI)
   keys [--json]                        list keybindings
@@ -1154,11 +1154,10 @@ case $cmd in
     # hyprazur android setup | list | status | launch <game> | stop | repair [net|full] | entry <game> | setup-user
     case ${1:-status} in
       setup)
-        # Root part (Waydroid and its protections; adb, Java, /dev/kvm for the emulator), then the
-        # user part (Waydroid: first boot; emulator: SDK and the AVD, showing Google's licenses to
-        # accept), then each game's own setup script ("setup" in its profile).
+        # Root part (Waydroid and its protections, adb), then the user part (first boot), then
+        # each game's own setup script ("setup" in its profile).
         "$HYPRAZUR_PATH/system/apply.sh" --only android || exit 1
-        python3 "$HYPRAZUR_PATH/lib/android.py" setup-user "${@:2}" || exit 1
+        python3 "$HYPRAZUR_PATH/lib/android.py" setup-user || exit 1
         for profile in "$CONFIG"/android/*.json; do
           [[ -f $profile ]] || continue
           script=$(python3 -c 'import json,os,sys; print(os.path.expanduser(json.load(open(sys.argv[1])).get("setup") or ""))' "$profile")

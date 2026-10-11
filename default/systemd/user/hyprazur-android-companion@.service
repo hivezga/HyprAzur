@@ -1,7 +1,7 @@
 [Unit]
 Description=HyprAzur Android companion %i (e.g. a game bot), runs only with its game
 PartOf=hyprazur-android.target
-After=hyprazur-android-waydroid.service hyprazur-android-emulator.service
+After=hyprazur-android-waydroid.service
 
 [Service]
 Type=exec

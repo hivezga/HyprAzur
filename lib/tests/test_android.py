@@ -1,7 +1,7 @@
 """Tests for lib/android.py. Run: python3 -m unittest discover -s lib/tests
 
-Pure logic only (profiles, the repair state machine, the AVD config, desktop
-entries) against a throwaway $HOME; nothing talks to the emulator, adb or Hyprland.
+Pure logic only (profiles, the repair state machine, Waydroid's props and window,
+desktop entries) against a throwaway $HOME; nothing talks to Waydroid, adb or Hyprland.
 """
 
 import importlib
@@ -27,8 +27,7 @@ class AndroidTestCase(unittest.TestCase):
         self.home = Path(self.tmp.name)
         self.env = dict(os.environ)
         os.environ.update({"HOME": str(self.home), "HYPRAZUR_PATH": str(REPO), "PATH": str(self.home / "nobin")})
-        for var in ("HYPRLAND_INSTANCE_SIGNATURE", "ANDROID_HOME", "ANDROID_AVD_HOME"):
-            os.environ.pop(var, None)
+        os.environ.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
         sys.path.insert(0, str(REPO / "lib"))
         for mod in ("android", "settings", "webapps"):
             sys.modules.pop(mod, None)
@@ -109,14 +108,14 @@ class TestHealth(AndroidTestCase):
         self.assertIsNone(h.decide(dead, 30))
         self.assertEqual(h.decide(dead, 45), "restart")
 
-    def test_emulator_gone_or_adb_silent_is_dead(self):
+    def test_android_gone_or_adb_silent_is_dead(self):
         for bad in ({"android": False, "androidId": ""}, {"adb": False}):
             h = self.health()
             p = dict(HEALTHY, **bad)
             h.decide(p, 0)
             self.assertEqual(h.decide(p, 15), "restart", bad)
 
-    def test_emulator_restarted_underneath_relaunches(self):
+    def test_android_restarted_underneath_relaunches(self):
         h = self.health()
         self.assertEqual(h.decide(dict(HEALTHY, androidId="s2"), 0), "relaunch")
 
@@ -177,46 +176,6 @@ class TestHealth(AndroidTestCase):
         self.assertTrue(h.allow_restart(100))
 
 
-class TestEmulator(AndroidTestCase):
-    def test_avd_config_merges_and_is_idempotent(self):
-        self.a.AVD_DIR.mkdir(parents=True)
-        ini = self.a.AVD_DIR / "config.ini"
-        ini.write_text("image.sysdir.1=system-images/android-34/google_apis_playstore/x86_64/\n"
-                       "hw.lcd.width=1080\nPlayStore.enabled=true\n")
-        cfg = dict(self.a.DEFAULTS)
-        self.assertTrue(self.a.write_avd_config(cfg))
-        got = self.a.read_ini(ini)
-        self.assertEqual((got["hw.lcd.width"], got["hw.lcd.height"]), ("1280", "720"))
-        self.assertEqual(got["hw.gpu.mode"], "host")
-        self.assertEqual(got["PlayStore.enabled"], "true")             # not ours: kept
-        self.assertEqual(ini.read_text().count("hw.lcd.width="), 1)
-        self.assertFalse(self.a.write_avd_config(cfg))
-        self.assertTrue(self.a.write_avd_config(dict(cfg, width=1920, height=1080)))
-        self.assertEqual(self.a.read_ini(ini)["hw.lcd.width"], "1920")
-
-    def test_cold_boot_on_the_fixed_port(self):
-        args = self.a.emulator_args(self.a.DEFAULTS)
-        self.assertIn("-no-snapshot", args)
-        self.assertEqual(args[args.index("-gpu") + 1], "host")
-        self.assertIn("GuestAngle,VulkanNativeSwapchain", args[args.index("-feature") + 1])  # no host GLX
-        soft = self.a.emulator_args(dict(self.a.DEFAULTS, gpu="software"))
-        self.assertEqual((soft[soft.index("-gpu") + 1], soft[-1]), ("swangle", "-WiFiPacketStream"))
-        self.assertEqual(args[args.index("-port") + 1], "5554")
-        self.assertEqual(self.a.SERIAL, "emulator-5554")
-        self.assertTrue(str(self.a.SDK).startswith(str(self.home)))
-
-    def test_platform_tools_shim_points_at_system_adb(self):
-        bin_dir = self.home / "nobin"
-        bin_dir.mkdir()
-        (bin_dir / "adb").write_text("#!/bin/sh\n")
-        (bin_dir / "adb").chmod(0o755)
-        self.a.platform_tools_shim()
-        adb = self.a.SDK / "platform-tools/adb"
-        self.assertEqual(adb.resolve(), (bin_dir / "adb").resolve())
-        self.a.platform_tools_shim()                                     # idempotent
-        self.assertTrue(adb.is_symlink())
-
-
 class TestOpenGame(AndroidTestCase):
     def supervisor(self, running):
         opened = []
@@ -236,14 +195,6 @@ class TestOpenGame(AndroidTestCase):
         self.assertEqual(opened, [])
 
 
-class TestLeakGuard(AndroidTestCase):
-    def test_counts_the_emulators_open_files(self):
-        self.a.unit_show = lambda unit, *props: {"MainPID": str(os.getpid())}
-        self.assertGreater(self.a.emulator_fds(), 0)
-        self.a.unit_show = lambda unit, *props: {"MainPID": "0"}            # not running
-        self.assertEqual(self.a.emulator_fds(), 0)
-
-
 class TestDesktop(AndroidTestCase):
     def test_entry(self):
         self.write_profile("azurlane", GOOD)
@@ -254,10 +205,6 @@ class TestDesktop(AndroidTestCase):
         self.assertIn("[Desktop Action stop]", text)
         self.assertIn("Icon=applications-games\n", text)
         self.assertIn("StartupWMClass=Waydroid\n", text)               # App Rules matches the window
-        self.a.use_backend("emulator")
-        text = (self.a.APPS / self.a.cmd_entry("azurlane")["desktop"]).read_text()
-        self.assertIn("StartupWMClass=Emulator\n", text)
-        self.a.use_backend("waydroid")
         icon = self.home / "al.png"
         icon.write_bytes(b"png")
         self.write_profile("azurlane", dict(GOOD, icon="~/al.png"))
@@ -266,13 +213,14 @@ class TestDesktop(AndroidTestCase):
 
 
 class TestLaunch(AndroidTestCase):
-    def fake_units(self, emulator):
-        """Session target up; the emulator unit reports `emulator`. Records systemctl verbs."""
+    def fake_units(self, android):
+        """Session target up; Android's unit reports `android`. Records systemctl verbs."""
         calls, up = [], {self.a.TARGET}
         self.a.installed = lambda: True
         self.a.shutil.which = lambda name: "/usr/bin/" + name
         self.a.unit_active = lambda unit: unit in up
-        self.a.unit_show = lambda unit, *props: dict(emulator)
+        self.a.unit_show = lambda unit, *props: dict(android)
+        self.a.show_ui = lambda: calls.append("show")
         self.a.open_game = lambda package: calls.append("open")
         def user_unit(verb, unit, *extra, timeout=60):
             calls.append(verb)
@@ -286,7 +234,7 @@ class TestLaunch(AndroidTestCase):
     def test_reopen_while_running_brings_game_forward(self):
         calls = self.fake_units({"ActiveState": "active", "Result": "success", "Job": ""})
         self.assertTrue(self.a.cmd_launch("azurlane")["already"])
-        self.assertEqual(calls, ["open"])
+        self.assertEqual(calls, ["show", "open"])
 
     def test_reopen_right_after_closing_starts_over(self):
         # Window closed, watchdog hasn't stopped the session yet: a fresh start, not "already up".
@@ -294,7 +242,7 @@ class TestLaunch(AndroidTestCase):
         self.assertNotIn("already", self.a.cmd_launch("azurlane"))
         self.assertEqual(calls, ["stop", "reset-failed", "start"])
 
-    def test_emulator_starting_is_not_ending(self):
+    def test_android_starting_is_not_ending(self):
         self.fake_units({"ActiveState": "inactive", "Result": "success", "Job": "42"})
         self.assertFalse(self.a.session_ending())
         self.fake_units({"ActiveState": "failed", "Result": "exit-code", "Job": ""})
@@ -354,12 +302,8 @@ class TestWaydroid(AndroidTestCase):
 class TestSettings(AndroidTestCase):
     def test_feature_settings_defaults(self):
         cfg = self.a.feature_settings()
-        self.assertEqual((cfg["width"], cfg["height"], cfg["density"]), (1280, 720, 240))
-        self.assertEqual((cfg["memory"], cfg["cores"], cfg["maxRestarts"]), (4096, 4, 3))
-        self.assertEqual(cfg["gpu"], "host")
-        self.assertEqual(cfg["backend"], "waydroid")
-        self.assertEqual(self.a.serial(), "192.168.240.112:5555")
-        self.assertEqual(self.a.android_unit(), "hyprazur-android-waydroid.service")
+        self.assertEqual((cfg["width"], cfg["height"], cfg["maxRestarts"]), (1280, 720, 3))
+        self.assertEqual(self.a.SERIAL, "192.168.240.112:5555")
 
 
 if __name__ == "__main__":
