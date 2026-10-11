@@ -1,6 +1,8 @@
-// HyprAzur SDDM theme (Qt 6). Preview: sddm-greeter-qt6 --test-mode --theme <this dir>
+// HyprAzur SDDM theme (Qt 6). Preview the way SDDM runs it (system/etc/sddm.conf.d):
+//   QT_QUICK_BACKEND=software QT_XCB_GL_INTEGRATION=none sddm-greeter-qt6 --test-mode --theme <this dir>
+// It draws without the GPU, so nothing here may need it (no effects, no shaders): right
+// after an update replaces the NVIDIA driver, a GPU-drawn greeter aborts until a reboot.
 import QtQuick
-import QtQuick.Effects
 
 Rectangle {
   id: root
@@ -52,20 +54,11 @@ Rectangle {
     }
   }
 
+  // Blurred and dimmed when it's made (system/assets/build.py login_background()).
   Image {
-    id: bg
     anchors.fill: parent
     source: config.background || "background.jpg"
     fillMode: Image.PreserveAspectCrop
-    visible: false
-  }
-  MultiEffect {
-    anchors.fill: bg
-    source: bg
-    blurEnabled: true
-    blur: 0.6
-    blurMax: 48
-    brightness: -0.15
   }
 
   // Clock.

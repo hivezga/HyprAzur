@@ -41,7 +41,7 @@ def logo(path, size=320, colors=None):
     img.save(path)
 
 
-def wallpaper(path, size, blur=0, dim=0.75, src=None):
+def wallpaper(path, size, blur=0, dim=0.75, src=None, darken=0):
     img = Image.open(src or DEFAULT_WALLPAPER).convert("RGB")
     # Cover-crop to the target aspect ratio.
     tw, th = size
@@ -52,14 +52,23 @@ def wallpaper(path, size, blur=0, dim=0.75, src=None):
     if blur:
         img = img.filter(ImageFilter.GaussianBlur(blur))
     img = ImageEnhance.Brightness(img).enhance(dim)
+    if darken:
+        img = img.point(lambda v: max(0, v - darken))
     img.save(path, optimize=True)
+
+
+def login_background(path, src=None):
+    """The login screen's wallpaper, blurred and dimmed here: the greeter draws without
+    the GPU (see system/sddm/hyprazur/Main.qml), so it can't blur. Matches the live blur
+    it replaced (MultiEffect blur 0.6 x 48 px, brightness -0.15 on a 3440 px screen)."""
+    wallpaper(path, (2560, 1440), blur=4, dim=0.9, darken=38, src=src)
 
 
 def main():
     logo(HERE / "logo.png")
     wallpaper(HERE / "limine.png", (1920, 1080), blur=0, dim=0.55)
-    wallpaper(HERE / "login.jpg", (2560, 1440), blur=0, dim=0.9)
-    print("wrote", ", ".join(p.name for p in sorted(HERE.glob("*.*")) if p.suffix in (".png", ".jpg")))
+    login_background(HERE.parent / "sddm/hyprazur/background.jpg")
+    print("wrote", ", ".join(p.name for p in sorted(HERE.glob("*.*")) if p.suffix in (".png", ".jpg")), "and the SDDM background")
 
 
 if __name__ == "__main__":

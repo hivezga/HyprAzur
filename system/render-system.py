@@ -51,7 +51,7 @@ def main(argv: list[str]) -> int:
     # SDDM: the QML reads colors and the background from theme.conf.
     sddm = out / "sddm/hyprazur"
     shutil.copytree(HERE / "sddm/hyprazur", sddm)
-    build.wallpaper(sddm / "background.jpg", (2560, 1440), blur=0, dim=0.9, src=wallpaper)
+    build.login_background(sddm / "background.jpg", src=wallpaper)
     build.logo(sddm / "logo.png", colors=c)
     conf = (sddm / "theme.conf").read_text()
     for key, value in {
