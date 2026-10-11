@@ -1,8 +1,9 @@
 [Unit]
-Description=HyprAzur Android game session (emulator + watchdog + companions)
+Description=HyprAzur Android game session (Android + watchdog + companions)
 Documentation=file:///home/%u/HyprAzur/PLAN.md
-# Started by `hyprazur android launch <game>`; stopped when the emulator window closes.
-# The watchdog keeps the emulator up (and repairs it in the right order), so no Upholds=.
-Wants=hyprazur-android-emulator.service hyprazur-android-watchdog.service
+# Started by `hyprazur android launch <game>`; stopped when Android's window closes.
+# The watchdog starts Android (Waydroid or the emulator, android.backend) and keeps it up,
+# repairing it in the right order, so no Upholds= and no Wants= on Android's unit.
+Wants=hyprazur-android-watchdog.service
 PartOf=graphical-session.target
 After=graphical-session.target

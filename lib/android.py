@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HyprAzur Android: Android games (Android Studio's emulator) that start, heal and stop as one.
+"""HyprAzur Android: Android games that start, heal and stop as one.
 
 A game is a profile, ~/.config/hyprazur/android/<id>.json:
 
@@ -7,19 +7,23 @@ A game is a profile, ~/.config/hyprazur/android/<id>.json:
      "companions": [{"id": "alas", "exec": ["~/env/bin/python", "gui.py"], "cwd": "~/AzurLaneAutoScript",
                      "ready": {"tcp": "127.0.0.1:22267"}, "gui": {"webapp": "alas"}}]}
 
-`launch` starts hyprazur-android.target: the emulator (a supervised user unit) and
-this file's watchdog. The watchdog waits for Android, opens the game, starts the
-companions (bots and the like, which only ever run with their game), restarts
-Android when it hangs, crashes or loses internet, and stops everything once you
-close the emulator window.
+Android runs in one of two backends (System Settings key android.backend):
 
-The SDK lives in ~/.local/share/android-sdk, the virtual phone ("AVD") is named
-hyprazur; adb sees it as emulator-5554.
+- waydroid (default): Android in a container (system/apply.sh --only android sets it up).
+  On NVIDIA it draws on the CPU. adb sees it as 192.168.240.112:5555.
+- emulator: Android Studio's emulator, SDK in ~/.local/share/android-sdk, a virtual phone
+  ("AVD") named hyprazur; adb sees it as emulator-5554.
+
+`launch` starts hyprazur-android.target: Android (a supervised user unit) and this file's
+watchdog. The watchdog waits for Android, opens the game, starts the companions (bots and
+the like, which only ever run with their game), restarts Android when it hangs, crashes or
+loses internet, and stops everything once you close Android's window. It is the only thing
+that restarts Android: two restarters fight.
 
 Usage: android.py list | status | launch <id> | stop | repair [net|full]
        android.py entry <id>          launcher entry for the game
-       android.py setup-user [image]  SDK, emulator and the AVD; first boot (run in a terminal:
-                                      Google's licenses are shown for you to accept)
+       android.py setup-user [image]  first boot (emulator: SDK, emulator and the AVD; run in a
+                                      terminal: Google's licenses are shown for you to accept)
        android.py preflight | emulator-exec | watchdog | companion-exec <id>.<companion>   (units)
 """
 
@@ -69,9 +73,23 @@ SERIAL = f"emulator-{PORT}"
 WINDOW_CLASS = "Emulator"
 KVM = Path("/dev/kvm")
 
+WAYDROID_UNIT = "hyprazur-android-waydroid.service"
+WAYDROID_IP = "192.168.240.112"          # Waydroid's fixed address on its waydroid0 bridge
+WAYDROID_SERIAL = f"{WAYDROID_IP}:5555"  # ALAS applies its Waydroid fixes only to an ip:port serial
+WAYDROID_CFG = Path("/var/lib/waydroid/waydroid.cfg")
+WAYDROID_SECCOMP = Path("/var/lib/waydroid/lxc/waydroid/waydroid.seccomp")
+WAYDROID_DATA = HOME / ".local/share/waydroid/data"
+# Android's init sends FS_IOC_SHUTDOWN to /data when it stops; it must never reach a host
+# filesystem (waydroid#2438). system/apply.sh adds this seccomp rule and mounts the data image.
+SHUTDOWN_IOCTL = "0x8004587d"
+# The full UI window, and single apps in multi-window mode ("waydroid.<package>").
+WAYDROID_WINDOW_RE = re.compile(r"^[Ww]aydroid(\..+)?$")
+WINDOW_GONE_CHECKS = 2  # ticks without Waydroid's window (once seen) before it counts as closed
+
 TARGET = "hyprazur-android.target"
 EMULATOR = "hyprazur-android-emulator.service"
 COMPANION = "hyprazur-android-companion@{}.service"
+BACKENDS = ("waydroid", "emulator")
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
@@ -81,8 +99,15 @@ TICK = 5            # seconds between checks that the emulator is still open
 CHECK_EVERY = 3     # health check every CHECK_EVERY ticks
 BOOT_TIMEOUT = 180  # seconds for Android to boot (a cold boot takes ~30-60)
 FIRST_BOOT_TIMEOUT = 600
+OPEN_GRACE = 45     # seconds a companion (bot) gets to open the game itself
+# With GuestAngle, the emulator (37.2/37.3) leaks a VkFence per frame (gfxstream's
+# vkAcquireImageANDROID), an open /dev/nvidia0 on NVIDIA: ~58/s, until the game exits.
+FD_LEAK_LIMIT = 200_000
 DEFAULTS = {"maxRestarts": 3, "windowMinutes": 30, "width": 1280, "height": 720, "density": 240,
-            "memory": 4096, "cores": 4}
+            "memory": 4096, "cores": 4, "gpu": "host", "backend": "waydroid"}
+# android.gpu -> the emulator's -gpu mode. "host" is the graphics card, through Vulkan only (see
+# emulator_args); "software" draws on the CPU (ANGLE over SwiftShader, ~12 cores for Azur Lane).
+GPU_MODES = {"host": "host", "software": "swangle"}
 
 
 # ------------------------------------------------------------------ helpers --
@@ -139,10 +164,43 @@ def feature_settings() -> dict:
                     "windowMinutes": eff["android.repair.windowMinutes"],
                     "width": eff["android.width"], "height": eff["android.height"],
                     "density": eff["android.density"], "memory": eff["android.memory"],
-                    "cores": eff["android.cores"]})
+                    "cores": eff["android.cores"], "gpu": eff["android.gpu"],
+                    "backend": eff["android.backend"]})
     except Exception as exc:  # noqa: BLE001 - a broken settings.json must not stop the game
         log(f"using default Android settings ({exc})")
+    use_backend(out["backend"])
     return out
+
+
+# ----------------------------------------------------------------- backends --
+
+BACKEND = DEFAULTS["backend"]  # set from android.backend by feature_settings()
+
+
+def use_backend(name: str) -> None:
+    global BACKEND
+    BACKEND = name if name in BACKENDS else DEFAULTS["backend"]
+
+
+def waydroid() -> bool:
+    return BACKEND == "waydroid"
+
+
+def android_unit() -> str:
+    return WAYDROID_UNIT if waydroid() else EMULATOR
+
+
+def serial() -> str:
+    return WAYDROID_SERIAL if waydroid() else SERIAL
+
+
+def window_class() -> str:
+    return "Waydroid" if waydroid() else WINDOW_CLASS
+
+
+def root_unit(verb: str) -> bool:
+    """A fixed repair as root (hyprazur-waydroid-helper), allowed by HyprAzur's polkit rule."""
+    return ok(["systemctl", "--no-ask-password", "start", f"hyprazur-waydroid@{verb}.service"], 90)
 
 
 # ----------------------------------------------------------------- profiles --
@@ -219,6 +277,8 @@ def read_active() -> str:
 # ----------------------------------------------------------------- emulator --
 
 def installed() -> bool:
+    if waydroid():
+        return bool(shutil.which("waydroid")) and WAYDROID_CFG.is_file()
     return EMULATOR_BIN.is_file() and (AVD_DIR / "config.ini").is_file()
 
 
@@ -253,7 +313,7 @@ def avd_config(cfg: dict) -> dict:
         "hw.lcd.width": str(cfg["width"]), "hw.lcd.height": str(cfg["height"]),
         "hw.lcd.density": str(cfg["density"]),
         "hw.ramSize": f"{cfg['memory']}M", "hw.cpu.ncore": str(cfg["cores"]),
-        "hw.gpu.enabled": "yes", "hw.gpu.mode": "host",
+        "hw.gpu.enabled": "yes", "hw.gpu.mode": gpu_mode(cfg),
         "hw.keyboard": "yes", "hw.mainKeys": "no", "showDeviceFrame": "no",
         # No virtual mic: otherwise qemu holds a capture stream open on the host's mic for as
         # long as the emulator runs, and the mic-in-use indicator never goes off.
@@ -281,17 +341,33 @@ def write_avd_config(cfg: dict) -> bool:
     return True
 
 
-def emulator_args() -> list[str]:
+def gpu_mode(cfg: dict) -> str:
+    return GPU_MODES.get(cfg.get("gpu"), GPU_MODES[DEFAULTS["gpu"]])
+
+
+def emulator_args(cfg: dict) -> list[str]:
     # -no-snapshot: always a cold boot. A quick-boot snapshot can save a hung Android and
     # bring it back next time, or roll game data back to the snapshot.
     # -WiFiPacketStream: Wi-Fi through the emulator's own virtio network instead of netsimd,
     # which otherwise burns ~2 cores relaying a game's downloads.
-    return [str(EMULATOR_BIN), "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-gpu", "host",
-            "-no-boot-anim", "-netdelay", "none", "-netspeed", "full", "-feature", "-WiFiPacketStream"]
+    # GuestAngle + VulkanNativeSwapchain: Android draws GLES with ANGLE on Vulkan, and the window is a
+    # Vulkan swapchain, so the host GPU is only ever used through Vulkan. The default path translates
+    # GLES to the host's OpenGL (GLX under XWayland), which on NVIDIA segfaulted every 2-4 minutes.
+    # -crash-report-mode never: after a crash, the next start would wait on a consent dialog.
+    features = "-WiFiPacketStream" + (",GuestAngle,VulkanNativeSwapchain" if gpu_mode(cfg) == "host" else "")
+    return [str(EMULATOR_BIN), "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-gpu", gpu_mode(cfg),
+            "-no-boot-anim", "-netdelay", "none", "-netspeed", "full", "-crash-report-mode", "never",
+            "-feature", features]
 
 
 def adb_shell(command: str, timeout: float = 8) -> str | None:
-    r = run(["adb", "-s", SERIAL, "shell", command], timeout)
+    s = serial()
+    r = run(["adb", "-s", s, "shell", command], timeout)
+    if (r is None or r.returncode != 0) and ":" in s:
+        # A network device (Waydroid) drops off adb when Android restarts: connect again. Never
+        # disconnect or kill the server: the bots share it.
+        run(["adb", "connect", s], 5)
+        r = run(["adb", "-s", s, "shell", command], timeout)
     if r is None or r.returncode != 0:
         return None
     return r.stdout.strip()
@@ -307,7 +383,11 @@ def guest_online() -> bool:
 
 
 def net_repair() -> None:
-    """The emulator's network is its own (no host setup to repair): reconnect Android's side."""
+    if waydroid():
+        # Waydroid's network is the host's bridge, NAT and dnsmasq: rebuilt as root.
+        root_unit("net-repair")
+        return
+    # The emulator's network is its own (no host setup to repair): reconnect Android's side.
     adb_shell("cmd connectivity airplane-mode enable; sleep 2; cmd connectivity airplane-mode disable", 15)
 
 
@@ -322,23 +402,34 @@ def stay_awake() -> None:
     adb_shell("svc power stayon true; settings put system screen_off_timeout 2147483647", 10)
 
 
+def emulator_fds() -> int:
+    """How many files the emulator has open (0 if it isn't running)."""
+    pid = unit_show(EMULATOR, "MainPID").get("MainPID", "0")
+    try:
+        return len(os.listdir(f"/proc/{pid}/fd")) if pid.isdigit() and pid != "0" else 0
+    except OSError:
+        return 0
+
+
 def emulator_closed() -> bool:
-    """The emulator exited cleanly: its window was closed (a crash leaves the unit failed or restarting)."""
+    """The emulator exited cleanly: its window was closed (a crash leaves the unit failed)."""
+    if waydroid():
+        return False  # Waydroid's session outlives its window: see WindowWatch
     s = unit_show(EMULATOR, "ActiveState", "Result")
     return s.get("ActiveState") == "inactive" and s.get("Result") == "success"
 
 
 def emulator_gave_up() -> bool:
-    """The emulator crashed and systemd stopped restarting it (start limit hit, or preflight refused)."""
-    return unit_show(EMULATOR, "ActiveState").get("ActiveState") == "failed"
+    """Android's unit failed: crashed, or its preflight refused to start it."""
+    return unit_show(android_unit(), "ActiveState").get("ActiveState") == "failed"
 
 
 def session_ending(wait: float = 35) -> bool:
-    """The session is still up but its emulator is gone (closed, or crashed for good): the watchdog
-    notices within TICK seconds and stops it. Waits out an emulator that's still shutting down."""
+    """The session is still up but Android is gone (closed, or crashed): the watchdog notices
+    within TICK seconds and stops or restarts it. Waits out an Android that's still shutting down."""
     deadline = time.monotonic() + wait
     while True:
-        s = unit_show(EMULATOR, "ActiveState", "Result", "Job")
+        s = unit_show(android_unit(), "ActiveState", "Result", "Job")
         if s.get("Job"):                     # being started (or stopped and restarted): not ending
             return False
         state = s.get("ActiveState")
@@ -385,13 +476,114 @@ def tcp_ready(hostport: str) -> bool:
         return False
 
 
+# ----------------------------------------------------------------- waydroid --
+
+def waydroid_unsafe() -> str:
+    """Why Waydroid must not start, or "": the protections system/apply.sh sets up are missing."""
+    fix = "run ~/HyprAzur/system/apply.sh --only android"
+    if not installed():
+        return f"Waydroid isn't set up: {fix}"
+    if not os.path.ismount(WAYDROID_DATA):
+        return f"Android's data filesystem isn't mounted on {WAYDROID_DATA}: {fix}"
+    try:
+        guarded = SHUTDOWN_IOCTL in WAYDROID_SECCOMP.read_text()
+    except OSError:
+        guarded = False
+    if not guarded:
+        return f"Waydroid's filesystem-shutdown rule is missing: {fix}"
+    return ""
+
+
+def container_restart() -> bool:
+    """Waydroid's container (root; allowed by HyprAzur's polkit rule)."""
+    return ok(["systemctl", "--no-ask-password", "restart", "waydroid-container.service"], 90)
+
+
+def authorize_adb() -> None:
+    """Waydroid's adb asks on screen before letting a computer in, and nobody is there to tap
+    "Allow": put our key in Android's list (as root), then connect again."""
+    if not (WAYDROID_DATA / "misc/adb").is_dir():
+        return  # Android hasn't created its data yet
+    if root_unit("adb-key"):
+        run(["adb", "disconnect", WAYDROID_SERIAL], 5)
+        run(["adb", "connect", WAYDROID_SERIAL], 5)
+
+
+def waydroid_props(cfg: dict) -> dict:
+    return {
+        # Android's screen is exactly this, whatever the window (bots need 1280x720).
+        "persist.waydroid.width": str(cfg["width"]), "persist.waydroid.height": str(cfg["height"]),
+        # One window for the whole of Android (the game and bots expect a full screen).
+        "persist.waydroid.multi_windows": "false",
+        # Waydroid would freeze the container when Android's screen sleeps, which also drops
+        # its network.
+        "persist.waydroid.suspend": "false",
+    }
+
+
+def apply_waydroid_props(cfg: dict) -> bool:
+    """Set the props that differ. True if any did: they apply when the session starts again."""
+    want = waydroid_props(cfg)
+    out = adb_shell("; ".join(f"getprop {k}" for k in want), 10)
+    if out is None:
+        return False
+    current = out.splitlines() + [""] * len(want)
+    changed = False
+    for (key, value), now in zip(want.items(), current):
+        if now.strip() != value:
+            changed = ok(["waydroid", "prop", "set", key, value], 20) or changed
+    return changed
+
+
+def show_ui() -> None:
+    """Waydroid's full UI window; the game draws in it."""
+    try:
+        subprocess.Popen(["waydroid", "show-full-ui"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def hide_waydroid_entry(package: str) -> None:
+    """Waydroid adds a launcher entry per Android app; the game already has HyprAzur's."""
+    path = APPS / f"waydroid.{package}.desktop"
+    try:
+        text = path.read_text()
+    except OSError:
+        return
+    if "\nNoDisplay=true" not in text:
+        path.write_text(text.replace("[Desktop Entry]\n", "[Desktop Entry]\nNoDisplay=true\n", 1))
+
+
+class WindowWatch:
+    """Waydroid's session outlives its window, so closing the window is what says "stop the game":
+    once the window has been seen, it stays gone for WINDOW_GONE_CHECKS ticks. No I/O."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self.seen, self.gone = False, 0
+
+    def closed(self, clients: list | None) -> bool:
+        if clients is None:
+            return False  # Hyprland didn't answer: no verdict
+        if any(WAYDROID_WINDOW_RE.match(c.get("class") or "") for c in clients):
+            self.seen, self.gone = True, 0
+            return False
+        if not self.seen:
+            return False
+        self.gone += 1
+        return self.gone >= WINDOW_GONE_CHECKS
+
+
 # --------------------------------------------------------------- the logic --
 
 class Health:
     """Turns probe results into one repair action. No I/O, so tests drive it with fake probes.
 
-    probe: {"emulator": bool, "emulatorId": str, "adb": bool, "booted": bool, "sf": str,
-            "sfHung": bool, "net": bool|None (None = not checked)}
+    probe: {"android": bool (its unit runs), "androidId": str (that unit's invocation), "adb": bool,
+            "booted": bool, "sf": str, "sfHung": bool, "uiHung": bool, "net": bool|None (None = not checked)}
     actions: net-repair | relaunch | restart | give-up | None
     """
 
@@ -399,7 +591,7 @@ class Health:
         self.max_restarts = max_restarts
         self.window_s = window_s
         self.restarts = deque()
-        self.emulator_id = ""
+        self.android_id = ""
         self.gave_up = False
         self.dead = 0
         self.net_fails = 0
@@ -407,9 +599,9 @@ class Health:
         self.sf_pid = ""
         self.sf_changes = deque()
 
-    def started(self, emulator_id: str, sf_pid: str = "") -> None:
+    def started(self, android_id: str, sf_pid: str = "") -> None:
         """Called after a (re)launch: a new baseline."""
-        self.emulator_id, self.sf_pid = emulator_id, sf_pid
+        self.android_id, self.sf_pid = android_id, sf_pid
         self.dead = self.net_fails = 0
         self.sf_changes.clear()
 
@@ -438,10 +630,10 @@ class Health:
     def decide(self, p: dict, now: float) -> str | None:
         if self.gave_up:
             return None
-        # The emulator crashed and systemd restarted it: Android is back, the game isn't.
-        if p.get("emulator") and p.get("emulatorId") and self.emulator_id and p["emulatorId"] != self.emulator_id:
+        # Android's unit was started again underneath us (e.g. by hand): Android is back, the game isn't.
+        if p.get("android") and p.get("androidId") and self.android_id and p["androidId"] != self.android_id:
             return self._restart("relaunch", now)
-        dead = (not p.get("emulator") or not p.get("adb") or not p.get("booted") or p.get("sfHung")
+        dead = (not p.get("android") or not p.get("adb") or not p.get("booted") or p.get("sfHung") or p.get("uiHung")
                 or self._sf_flapping(p.get("sf", ""), now))
         self.dead = self.dead + 1 if dead else 0
         if self.dead >= 2:
@@ -467,34 +659,73 @@ class Supervisor:
         self.cfg = cfg
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
+        self.window = WindowWatch()
+        self.game_anr = 0
 
     # -- bring-up ---------------------------------------------------------
     def wait_boot(self, deadline: float) -> bool:
+        authorized = False
         while time.monotonic() < deadline:
             if adb_shell("getprop sys.boot_completed", 5) == "1":
                 return True
             if emulator_closed() or emulator_gave_up():
                 return False
+            if waydroid() and not authorized and (WAYDROID_DATA / "misc/adb").is_dir():
+                authorize_adb()
+                authorized = True
             time.sleep(3)
         return False
 
-    def bring_up(self) -> bool:
-        """Emulator running -> Android booted -> game open -> companions. False if Android never booted."""
-        if not unit_active(EMULATOR):
-            user_unit("reset-failed", EMULATOR)
-            user_unit("start", EMULATOR, "--no-block")
+    def start_android(self) -> bool:
+        """Android's unit running and booted; on Waydroid, with its props and its window."""
+        unit = android_unit()
+        if not unit_active(unit):
+            user_unit("reset-failed", unit)
+            user_unit("start", unit, "--no-block")
         if not self.wait_boot(time.monotonic() + BOOT_TIMEOUT):
             return False
+        if waydroid():
+            if apply_waydroid_props(self.cfg):
+                log("Waydroid props changed: starting the session again")
+                user_unit("restart", unit, timeout=60)
+                if not self.wait_boot(time.monotonic() + BOOT_TIMEOUT):
+                    return False
+            # Unity games write their downloads under Android/data and Android/obb.
+            root_unit("media-perms")
+            self.window.reset()
+            show_ui()
+            hide_waydroid_entry(self.p["package"])
+        return True
+
+    def bring_up(self) -> bool:
+        """Android booted -> companions + game open. False if Android never booted."""
+        if not self.start_android():
+            return False
         stay_awake()
-        if not open_game(self.p["package"]):
-            notify(f"{self.p['name']}: couldn't open the game", f"Is {self.p['package']} installed?")
         for c in self.p["companions"]:
             user_unit("restart", COMPANION.format(f"{self.p['id']}.{c['id']}"), "--no-block")
             if c["webapp"]:
                 threading.Thread(target=self.open_gui, args=(c,), daemon=True).start()
+        if self.p["companions"]:
+            threading.Thread(target=self.open_game, args=(OPEN_GRACE,), daemon=True).start()
+        else:
+            self.open_game()
         sf = adb_shell("pidof surfaceflinger") or ""
-        self.health.started(unit_show(EMULATOR, "InvocationID").get("InvocationID", ""), sf)
+        self.health.started(unit_show(android_unit(), "InvocationID").get("InvocationID", ""), sf)
+        self.game_anr = 0
         return True
+
+    def open_game(self, grace: float = 0) -> None:
+        """Open the game, unless a companion opens it within `grace` seconds. A bot opens the game
+        itself and waits out its loading screens; opened under it, the game sits on a loading screen
+        the bot doesn't recognize, and ALAS stops for good ("Game page unknown")."""
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            if self.app_running():
+                return
+            time.sleep(3)
+        if not self.app_running() and not open_game(self.p["package"]):
+            notify(f"{self.p['name']}: couldn't open the game", f"Is {self.p['package']} installed?")
 
     def open_gui(self, c: dict) -> None:
         """Open a companion's web GUI once it answers (and only if it isn't open already)."""
@@ -513,20 +744,26 @@ class Supervisor:
     def stop_companions(self) -> None:
         user_unit("stop", COMPANION.format(f"{self.p['id']}.*"))
 
-    def restart(self, reason: str, stop_emulator: bool = True) -> None:
+    def stop_android(self) -> None:
+        user_unit("stop", android_unit(), timeout=45)
+        user_unit("reset-failed", android_unit())  # a crash while stopping is not "gave up"
+        if waydroid():
+            container_restart()  # a hung container survives its session
+
+    def restart(self, reason: str, stop_android: bool = True) -> None:
         notify(f"{self.p['name']}: restarting Android", reason)
-        log(f"restart ({'full' if stop_emulator else 'relaunch'}): {reason}")
+        log(f"restart ({'full' if stop_android else 'relaunch'}): {reason}")
         self.stop_companions()
-        if stop_emulator:
-            user_unit("stop", EMULATOR, timeout=45)
+        if stop_android:
+            self.stop_android()
         while not self.bring_up():
-            if emulator_closed() and not stop_emulator:
+            if emulator_closed() and not stop_android:
                 return
             if not self.health.allow_restart(time.monotonic()):
                 self.give_up("Android didn't finish starting")
                 return
             notify(f"{self.p['name']}: Android didn't start", "Trying again…")
-            user_unit("stop", EMULATOR, timeout=45)
+            self.stop_android()
 
     def give_up(self, why: str) -> None:
         notify(f"{self.p['name']}: stopped repairing Android",
@@ -534,17 +771,23 @@ class Supervisor:
                "close and reopen the game, or run: hyprazur android repair full", "critical")
 
     def probe(self) -> dict:
-        s = unit_show(EMULATOR, "ActiveState", "InvocationID")
-        p = {"emulator": s.get("ActiveState") == "active", "emulatorId": s.get("InvocationID", ""),
-             "adb": False, "booted": False, "sf": "", "sfHung": False, "net": None}
-        if p["emulator"]:
-            # A hung SurfaceFlinger is alive but draws nothing: its dump times out.
+        s = unit_show(android_unit(), "ActiveState", "InvocationID")
+        p = {"android": s.get("ActiveState") == "active", "androidId": s.get("InvocationID", ""),
+             "adb": False, "booted": False, "sf": "", "sfHung": False, "uiHung": False, "gameHung": False,
+             "net": None}
+        if p["android"]:
+            # A hung SurfaceFlinger is alive but draws nothing: its dump times out. When the guest's
+            # drawing stalls with SurfaceFlinger still answering, System UI stops responding instead
+            # (2026-10-11, emulator GuestAngle): its "isn't responding" dialog then covers the game.
+            anr = "dumpsys window | grep -c 'Application Not Responding: {}'"
             out = adb_shell("getprop sys.boot_completed; pidof surfaceflinger; "
-                            "dumpsys -t 3 SurfaceFlinger --list 2>&1 | grep -c 'DUMP TIMEOUT'; true")
+                            "dumpsys -t 3 SurfaceFlinger --list 2>&1 | grep -c 'DUMP TIMEOUT'; "
+                            f"{anr.format('com.android.systemui')}; {anr.format(self.p['package'])}; true")
             if out is not None:
-                lines = out.splitlines() + ["", "", ""]
+                lines = out.splitlines() + ["", "", "", "", ""]
+                hung = [lines[i].strip() not in ("", "0") for i in (2, 3, 4)]
                 p.update(adb=True, booted=lines[0].strip() == "1", sf=lines[1].strip(),
-                         sfHung=lines[2].strip() not in ("", "0"))
+                         sfHung=hung[0], uiHung=hung[1], gameHung=hung[2])
                 if host_online():
                     p["net"] = guest_online()
         return p
@@ -553,8 +796,14 @@ class Supervisor:
         return bool(adb_shell(f"pidof {self.p['package']}"))
 
     # -- main loop -------------------------------------------------------------
+    def closed(self) -> bool:
+        """You closed Android's window (the emulator exits cleanly; Waydroid's window goes away)."""
+        if waydroid():
+            return self.window.closed(hypr_clients())
+        return emulator_closed()
+
     def shutdown(self) -> None:
-        log("emulator closed: stopping")
+        log("Android's window closed: stopping")
         self.stop_companions()
         for c in self.p["companions"]:
             if c["webapp"] in self.gui_opened:
@@ -565,7 +814,7 @@ class Supervisor:
     def run(self) -> int:
         notify(f"Starting {self.p['name']}…", "Android is booting.")
         if not self.bring_up():
-            if emulator_closed():
+            if self.closed():
                 self.shutdown()
                 return 0
             if not self.health.allow_restart(time.monotonic()):
@@ -575,7 +824,7 @@ class Supervisor:
         tick = 0
         while True:
             time.sleep(TICK)
-            if emulator_closed():
+            if self.closed():
                 self.shutdown()
                 return 0
             tick += 1
@@ -586,17 +835,34 @@ class Supervisor:
             action = self.health.decide(probe, now)
             if action:
                 log(f"probe {json.dumps(probe)} -> {action}")
+            self.game_anr = self.game_anr + 1 if probe.get("gameHung") else 0
             if action == "net-repair":
                 notify(f"{self.p['name']}: Android lost internet", "Reconnecting…")
                 net_repair()
             elif action == "relaunch":
-                self.restart("Android restarted by itself", stop_emulator=False)
+                self.restart("Android restarted by itself", stop_android=False)
             elif action == "restart":
                 self.restart("Android stopped responding")
             elif action == "give-up":
                 self.give_up("Android keeps failing")
+            elif self.game_anr >= 2:
+                # Its "isn't responding" dialog has stayed up for two checks (a slow load clears it).
+                self.game_anr = 0
+                self.restart_game("the game stopped responding")
             elif probe.get("booted") and self.p["keepAlive"] and not self.app_running():
                 open_game(self.p["package"])
+            elif probe.get("booted") and not waydroid() and (fds := emulator_fds()) > FD_LEAK_LIMIT:
+                self.restart_game(f"the emulator has {fds} files open (leaked per frame)")
+
+    def restart_game(self, why: str) -> None:
+        """Close the game and open it again (a bot reopens it itself, like after any game crash).
+        On the emulator this also frees what it leaked for the game."""
+        log(f"restarting the game: {why}")
+        adb_shell(f"am force-stop {self.p['package']}", 15)
+        if self.p["companions"]:
+            threading.Thread(target=self.open_game, args=(OPEN_GRACE,), daemon=True).start()
+        else:
+            self.open_game()
 
 
 # ---------------------------------------------------------------- commands --
@@ -618,7 +884,7 @@ def cmd_watchdog() -> int:
 def cmd_launch(game_id: str) -> dict:
     profile = load_profile(game_id)
     if not installed():
-        raise ValueError("The Android emulator isn't set up yet: run hyprazur android setup")
+        raise ValueError(f"Android ({BACKEND}) isn't set up yet: run hyprazur android setup")
     if not shutil.which("adb"):
         raise ValueError("adb is missing: run hyprazur android setup")
     current = read_active()
@@ -629,11 +895,13 @@ def cmd_launch(game_id: str) -> dict:
         if current and current != game_id:
             raise ValueError(f"{current} is running; close it first (hyprazur android stop)")
         # Already up: bring the game to the front.
+        if waydroid():
+            show_ui()
         open_game(profile["package"])
         return {"ok": True, "game": game_id, "already": True}
     STATE.mkdir(parents=True, exist_ok=True)
     ACTIVE.write_text(json.dumps({"game": game_id, "started": int(time.time())}) + "\n")
-    user_unit("reset-failed", EMULATOR)
+    user_unit("reset-failed", android_unit())
     if not user_unit("start", TARGET, "--no-block"):
         raise ValueError(f"couldn't start {TARGET} (run: hyprazur migrate)")
     return {"ok": True, "game": game_id}
@@ -653,14 +921,16 @@ def cmd_stop() -> dict:
 
 
 def cmd_status() -> dict:
-    running = unit_active(EMULATOR)
+    running = unit_active(android_unit())
     return {
+        "backend": BACKEND,
         "installed": installed(),
         "running": unit_active(TARGET),
         "game": read_active(),
-        "emulator": running,
+        "unit": android_unit(),
+        "android": running,
         "booted": running and adb_shell("getprop sys.boot_completed", 5) == "1",
-        "serial": SERIAL,
+        "serial": serial(),
         "games": profiles(),
     }
 
@@ -670,8 +940,10 @@ def cmd_repair(kind: str) -> dict:
         net_repair()
         return {"ok": True}
     if kind == "full":
-        user_unit("stop", EMULATOR, timeout=45)
-        user_unit("reset-failed", EMULATOR)
+        user_unit("stop", android_unit(), timeout=45)
+        user_unit("reset-failed", android_unit())
+        if waydroid():
+            container_restart()
         good = user_unit("restart", "hyprazur-android-watchdog.service") if unit_active(TARGET) else True
         return {"ok": good}
     raise ValueError("usage: android.py repair net|full")
@@ -684,7 +956,18 @@ def check_kvm() -> None:
 
 
 def cmd_preflight() -> int:
-    """ExecStartPre of the emulator unit: refuse clearly before the emulator starts."""
+    """ExecStartPre of Android's unit: refuse clearly before Android starts."""
+    cfg = feature_settings()
+    if waydroid():
+        why = waydroid_unsafe()
+        if not why and not ok(["systemctl", "is-active", "--quiet", "waydroid-container.service"], 5) \
+                and not ok(["systemctl", "--no-ask-password", "start", "waydroid-container.service"], 90):
+            why = "Waydroid's container service doesn't start (journalctl -u waydroid-container)"
+        if why:
+            log(why)
+            notify("Android can't start", why, "critical")
+            return 1
+        return 0
     try:
         if not installed():
             raise ValueError("The Android emulator isn't set up: run hyprazur android setup")
@@ -694,7 +977,7 @@ def cmd_preflight() -> int:
         notify("Android can't start", str(exc), "critical")
         return 1
     platform_tools_shim()  # setups from before the shim existed
-    if write_avd_config(feature_settings()):
+    if write_avd_config(cfg):
         log("AVD hardware updated from settings")
     # An emulator started outside our unit (Android Studio) would take our port and AVD.
     if ok(["pgrep", "-f", f"qemu-system-.*-avd {AVD}( |$)"], 5):
@@ -708,7 +991,7 @@ def cmd_emulator_exec() -> int:
     env = dict(os.environ, ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK), ANDROID_AVD_HOME=str(AVD_HOME))
     # The emulator's bundled Qt only ships the X11 platform plugin.
     env["QT_QPA_PLATFORM"] = "xcb"
-    args = emulator_args()
+    args = emulator_args(feature_settings())
     os.execve(args[0], args, env)
     return 1  # not reached
 
@@ -736,7 +1019,7 @@ def cmd_entry(game_id: str) -> dict:
         "Comment=Android game" + (", with " + ", ".join(c["id"] for c in p["companions"]) if p["companions"] else ""),
         f"Exec={exec_arg(cli)} android launch {game_id}",
         f"Icon={desktop_escape(str(icon)) if icon and icon.is_file() else 'applications-games'}",
-        "Terminal=false", "Categories=Game;", f"StartupWMClass={WINDOW_CLASS}", "Actions=stop;",
+        "Terminal=false", "Categories=Game;", f"StartupWMClass={window_class()}", "Actions=stop;",
         f"X-HyprAzur-Android={game_id}",
         "", "[Desktop Action stop]", f"Name=Stop {desktop_escape(p['name'])}",
         f"Exec={exec_arg(cli)} android stop",
@@ -795,9 +1078,35 @@ def sdk_env() -> dict:
     return dict(os.environ, ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK), ANDROID_AVD_HOME=str(AVD_HOME))
 
 
+def setup_waydroid() -> dict:
+    """First boot of Waydroid (system/apply.sh installed it): adb let in, screen props set, ARM
+    translation checked. Safe to re-run."""
+    cfg = feature_settings()
+    why = waydroid_unsafe()
+    if why:
+        raise ValueError(why)
+    started_here = not unit_active(WAYDROID_UNIT)
+    print("    starting Android (the first boot takes a minute or two)…", flush=True)
+    sup = Supervisor({"name": "Android", "package": "android", "keepAlive": False, "companions": [],
+                      "id": "setup", "icon": "", "setup": ""}, cfg)
+    if not sup.start_android():
+        raise ValueError(f"Android didn't finish starting (see: journalctl --user -u {WAYDROID_UNIT})")
+    stay_awake()
+    abis = adb_shell("getprop ro.product.cpu.abilist") or ""
+    if started_here and not unit_active(TARGET):
+        user_unit("stop", WAYDROID_UNIT, timeout=45)
+    if "arm64-v8a" not in abis.split(","):
+        raise ValueError(f"Android can't run ARM games (ABIs: {abis}): run system/apply.sh --only android "
+                         "(it installs libndk)")
+    return {"ok": True, "serial": WAYDROID_SERIAL, "abis": abis}
+
+
 def cmd_setup_user(image: str = "") -> dict:
     """SDK, emulator, system image and the AVD, then a first boot. Interactive: sdkmanager shows
     Google's licenses for you to accept. Safe to re-run."""
+    feature_settings()
+    if waydroid():
+        return setup_waydroid()
     image = image or IMAGE
     if not shutil.which("java"):
         raise ValueError("Java is missing (Google's SDK tools need it): run system/apply.sh --only android")
@@ -844,6 +1153,8 @@ def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     args = argv[2:]
     try:
+        if cmd not in ("companion-exec", "emulator-exec"):
+            feature_settings()  # which backend
         if cmd == "watchdog":
             return cmd_watchdog()
         if cmd == "preflight":

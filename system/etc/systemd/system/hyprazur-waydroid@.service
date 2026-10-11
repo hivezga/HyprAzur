@@ -1,0 +1,7 @@
+[Unit]
+Description=HyprAzur Waydroid helper: %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/hyprazur-waydroid-helper %i
+TimeoutStartSec=90

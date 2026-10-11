@@ -1,6 +1,7 @@
--- Android apps (Waydroid, and the emulator below). Waydroid games run in one fixed-size
--- window, and Android takes its screen size from the window (System Settings keys
--- android.width/height), so bots see exactly the resolution they expect.
+-- Android apps (Waydroid, and the emulator below). Waydroid's screen size is fixed by
+-- props (System Settings keys android.width/height; lib/android.py sets them), and its
+-- window gets the same size here, so the picture isn't scaled and bots see exactly the
+-- resolution they expect.
 
 local android = az.settings.android or {}
 local size = { android.width or 1280, android.height or 720 }

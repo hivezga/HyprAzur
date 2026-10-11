@@ -12,7 +12,8 @@
 # (System Settings > Login & Boot runs this in a terminal for you.)
 #
 # Every step is idempotent and uses drop-in files (never edits package-owned
-# files). A Snapper snapshot of / is taken first, so `snapper undochange` or
+# files, except one line in Waydroid's seccomp template: see
+# libexec/hyprazur-waydroid-helper). A Snapper snapshot of / is taken first, so `snapper undochange` or
 # booting the snapshot from the Limine menu rolls it all back.
 
 set -euo pipefail
@@ -350,7 +351,95 @@ elif [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
 else
   echo "    /dev/kvm usable"
 fi
-echo "    Next, as your user: hyprazur android setup"
+
+step "Android games: Waydroid (Android in a container; on NVIDIA it renders on the CPU)"
+# Copies a repo file with @USER@/@DATA@ filled in, like install_file.
+WD_DATA="$HOME/.local/share/waydroid/data"
+render_file() {
+  local src="$HERE/$1" dest=$2 mode=${3:-644} body
+  body=$(sed -e "s|@USER@|$USER|g" -e "s|@DATA@|$WD_DATA|g" "$src")
+  if (( DRY )); then echo "    would install $dest (rendered)"; return; fi
+  if sudo test -f "$dest" && [[ $(sudo cat "$dest") == "$body" ]]; then
+    echo "    unchanged $dest"
+    return
+  fi
+  printf '    $ sudo install -Dm%s <%s rendered> %s\n' "$mode" "$1" "$dest"
+  printf '%s\n' "$body" | sudo install -Dm"$mode" /dev/stdin "$dest"
+}
+# The helper and its pacman hook go in before Waydroid itself, so the hook
+# patches the seccomp template as the package lands.
+render_file libexec/hyprazur-waydroid-helper /usr/local/libexec/hyprazur-waydroid-helper 755
+install_file etc/pacman.d/hooks/hyprazur-waydroid-seccomp.hook /etc/pacman.d/hooks/hyprazur-waydroid-seccomp.hook
+install_file etc/systemd/system/hyprazur-waydroid@.service /etc/systemd/system/hyprazur-waydroid@.service
+render_file etc/systemd/system/waydroid-container.service.d/10-hyprazur.conf \
+  /etc/systemd/system/waydroid-container.service.d/10-hyprazur.conf
+render_file etc/polkit-1/rules.d/50-hyprazur-waydroid.rules /etc/polkit-1/rules.d/50-hyprazur-waydroid.rules
+
+# Android's data on a filesystem of its own (an ext4 image), so nothing Android
+# does to /data can reach the host's btrfs (waydroid#2438; the seccomp rule is
+# the first line of defence, this the second).
+WD_IMG=/var/lib/hyprazur/waydroid-data.img
+WD_MOUNT=$(systemd-escape --path --suffix=mount "$WD_DATA")
+run mkdir -p "$WD_DATA"   # yours, before the mount (systemd would create it as root)
+if [[ ! -f $WD_IMG ]]; then
+  if [[ -n $(ls -A "$WD_DATA" 2>/dev/null) ]]; then
+    echo "    $WD_DATA already has files: move them away first" >&2; exit 1
+  fi
+  run sudo install -d -m755 /var/lib/hyprazur
+  run sudo touch "$WD_IMG"
+  run sudo chattr +C "$WD_IMG"   # no copy-on-write for a disk image on btrfs
+  run sudo truncate -s 64G "$WD_IMG"
+  run sudo mkfs.ext4 -q -L waydroid-data -E "root_owner=$(id -u):$(id -g)" "$WD_IMG"
+fi
+mount_unit=$(printf '[Unit]\nDescription=Waydroid data on its own filesystem (HyprAzur)\n\n[Mount]\nWhat=%s\nWhere=%s\nType=ext4\nOptions=loop,noatime\n\n[Install]\nWantedBy=local-fs.target\n' "$WD_IMG" "$WD_DATA")
+if (( DRY )); then
+  echo "    would install /etc/systemd/system/$WD_MOUNT"
+elif [[ $(sudo cat "/etc/systemd/system/$WD_MOUNT" 2>/dev/null) != "$mount_unit" ]]; then
+  printf '    $ sudo install /etc/systemd/system/%s\n' "$WD_MOUNT"
+  printf '%s\n' "$mount_unit" | sudo install -Dm644 /dev/stdin "/etc/systemd/system/$WD_MOUNT"
+fi
+run sudo systemctl daemon-reload
+run sudo systemctl enable --now "$WD_MOUNT"
+
+if ! pacman -Q waydroid >/dev/null 2>&1; then
+  # A removed Waydroid (e.g. waydroid-nvidia-bin) leaves its compiled Python behind, which no
+  # package owns and pacman refuses to overwrite. Only ever .pyc files: anything else stays.
+  if [[ -d /usr/lib/waydroid ]] && ! pacman -Qo /usr/lib/waydroid >/dev/null 2>&1 \
+     && [[ -z $(find /usr/lib/waydroid -type f ! -name '*.pyc' -print -quit) ]]; then
+    run sudo rm -rf /usr/lib/waydroid
+  fi
+  run sudo pacman -S --needed waydroid
+fi
+# waydroid_script (waydroid-extras) installs the ARM translation Azur Lane needs.
+command -v waydroid-extras >/dev/null || run yay -S --needed waydroid-script-git
+if (( ! DRY )) && systemctl is-active --quiet ufw; then
+  # ufw's FORWARD DROP otherwise leaves Android without DNS, DHCP or internet.
+  run sudo ufw allow in on waydroid0 to any port 53 proto udp
+  run sudo ufw allow in on waydroid0 to any port 53 proto tcp
+  run sudo ufw allow in on waydroid0 to any port 67 proto udp
+  run sudo ufw route allow in on waydroid0
+  run sudo ufw route allow out on waydroid0
+fi
+# Android 13 without Google apps (Azur Lane EN doesn't need them). On NVIDIA
+# Waydroid picks SwiftShader (CPU) rendering by itself.
+[[ -f /var/lib/waydroid/waydroid.cfg ]] || run sudo waydroid init -s VANILLA
+run sudo /usr/local/libexec/hyprazur-waydroid-helper seccomp
+# libndk, not libhoudini: houdini locks up Unity games on AMD CPUs.
+if ! grep -q 'native.bridge' /var/lib/waydroid/waydroid.cfg 2>/dev/null; then
+  run sudo systemctl stop waydroid-container.service
+  run sudo waydroid-extras -a 13 install libndk
+fi
+run sudo waydroid upgrade -o
+run sudo /usr/local/libexec/hyprazur-waydroid-helper seccomp
+run sudo systemctl enable waydroid-container.service
+run sudo systemctl restart waydroid-container.service
+if (( ! DRY )); then
+  grep -qF '0x8004587d' /var/lib/waydroid/lxc/waydroid/waydroid.seccomp \
+    && echo "    filesystem-shutdown rule: in place" \
+    || { echo "    filesystem-shutdown rule MISSING: don't start Waydroid" >&2; exit 1; }
+  findmnt -n "$WD_DATA" >/dev/null && echo "    Android data: on its own filesystem" \
+    || { echo "    $WD_DATA is not mounted: don't start Waydroid" >&2; exit 1; }
+fi
 DONE+=(android)
 fi
 

@@ -1,7 +1,6 @@
 [Unit]
-Description=HyprAzur Android watchdog (launches the game, repairs Android, ends with the emulator)
+Description=HyprAzur Android watchdog (starts Android and the game, repairs Android, ends with its window)
 PartOf=hyprazur-android.target
-After=hyprazur-android-emulator.service
 
 [Service]
 Type=exec

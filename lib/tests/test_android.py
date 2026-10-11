@@ -17,8 +17,8 @@ REPO = Path(__file__).resolve().parents[2]
 GOOD = {"name": "Azur Lane", "package": "com.YoStarEN.AzurLane",
         "companions": [{"id": "alas", "exec": ["~/env/bin/python", "gui.py"], "cwd": "~/AzurLaneAutoScript",
                         "ready": {"tcp": "127.0.0.1:22267"}, "gui": {"webapp": "alas"}}]}
-HEALTHY = {"emulator": True, "emulatorId": "s1", "adb": True, "booted": True, "sf": "100",
-           "sfHung": False, "net": True}
+HEALTHY = {"android": True, "androidId": "s1", "adb": True, "booted": True, "sf": "100",
+           "sfHung": False, "uiHung": False, "net": True}
 
 
 class AndroidTestCase(unittest.TestCase):
@@ -110,7 +110,7 @@ class TestHealth(AndroidTestCase):
         self.assertEqual(h.decide(dead, 45), "restart")
 
     def test_emulator_gone_or_adb_silent_is_dead(self):
-        for bad in ({"emulator": False, "emulatorId": ""}, {"adb": False}):
+        for bad in ({"android": False, "androidId": ""}, {"adb": False}):
             h = self.health()
             p = dict(HEALTHY, **bad)
             h.decide(p, 0)
@@ -118,7 +118,7 @@ class TestHealth(AndroidTestCase):
 
     def test_emulator_restarted_underneath_relaunches(self):
         h = self.health()
-        self.assertEqual(h.decide(dict(HEALTHY, emulatorId="s2"), 0), "relaunch")
+        self.assertEqual(h.decide(dict(HEALTHY, androidId="s2"), 0), "relaunch")
 
     def test_surfaceflinger_crash_loop_is_dead(self):
         h = self.health()
@@ -132,6 +132,12 @@ class TestHealth(AndroidTestCase):
     def test_surfaceflinger_hung_is_dead(self):
         h = self.health()
         hung = dict(HEALTHY, sfHung=True)
+        self.assertIsNone(h.decide(hung, 0))
+        self.assertEqual(h.decide(hung, 15), "restart")
+
+    def test_system_ui_not_responding_is_dead(self):
+        h = self.health()
+        hung = dict(HEALTHY, uiHung=True)
         self.assertIsNone(h.decide(hung, 0))
         self.assertEqual(h.decide(hung, 15), "restart")
 
@@ -152,7 +158,7 @@ class TestHealth(AndroidTestCase):
 
     def test_rate_limit_gives_up_then_stays_quiet(self):
         h = self.health(max_restarts=2, window=600)
-        dead = dict(HEALTHY, emulator=False)
+        dead = dict(HEALTHY, android=False)
         results = []
         for i in range(8):
             results.append(h.decide(dead, i * 15))
@@ -189,8 +195,12 @@ class TestEmulator(AndroidTestCase):
         self.assertEqual(self.a.read_ini(ini)["hw.lcd.width"], "1920")
 
     def test_cold_boot_on_the_fixed_port(self):
-        args = self.a.emulator_args()
+        args = self.a.emulator_args(self.a.DEFAULTS)
         self.assertIn("-no-snapshot", args)
+        self.assertEqual(args[args.index("-gpu") + 1], "host")
+        self.assertIn("GuestAngle,VulkanNativeSwapchain", args[args.index("-feature") + 1])  # no host GLX
+        soft = self.a.emulator_args(dict(self.a.DEFAULTS, gpu="software"))
+        self.assertEqual((soft[soft.index("-gpu") + 1], soft[-1]), ("swangle", "-WiFiPacketStream"))
         self.assertEqual(args[args.index("-port") + 1], "5554")
         self.assertEqual(self.a.SERIAL, "emulator-5554")
         self.assertTrue(str(self.a.SDK).startswith(str(self.home)))
@@ -207,6 +217,33 @@ class TestEmulator(AndroidTestCase):
         self.assertTrue(adb.is_symlink())
 
 
+class TestOpenGame(AndroidTestCase):
+    def supervisor(self, running):
+        opened = []
+        self.a.open_game = lambda package: opened.append(package) or True
+        sup = self.a.Supervisor(self.a.validate_profile("azurlane", GOOD), self.a.DEFAULTS)
+        sup.app_running = lambda: running
+        return sup, opened
+
+    def test_opens_the_game_nobody_opened(self):
+        sup, opened = self.supervisor(running=False)
+        sup.open_game(grace=0)
+        self.assertEqual(opened, [GOOD["package"]])
+
+    def test_leaves_the_game_to_the_bot_that_opened_it(self):
+        sup, opened = self.supervisor(running=True)
+        sup.open_game(grace=45)
+        self.assertEqual(opened, [])
+
+
+class TestLeakGuard(AndroidTestCase):
+    def test_counts_the_emulators_open_files(self):
+        self.a.unit_show = lambda unit, *props: {"MainPID": str(os.getpid())}
+        self.assertGreater(self.a.emulator_fds(), 0)
+        self.a.unit_show = lambda unit, *props: {"MainPID": "0"}            # not running
+        self.assertEqual(self.a.emulator_fds(), 0)
+
+
 class TestDesktop(AndroidTestCase):
     def test_entry(self):
         self.write_profile("azurlane", GOOD)
@@ -216,7 +253,11 @@ class TestDesktop(AndroidTestCase):
         self.assertIn('Exec="hyprazur" android launch azurlane\n', text)
         self.assertIn("[Desktop Action stop]", text)
         self.assertIn("Icon=applications-games\n", text)
-        self.assertIn("StartupWMClass=Emulator\n", text)                # App Rules matches the window
+        self.assertIn("StartupWMClass=Waydroid\n", text)               # App Rules matches the window
+        self.a.use_backend("emulator")
+        text = (self.a.APPS / self.a.cmd_entry("azurlane")["desktop"]).read_text()
+        self.assertIn("StartupWMClass=Emulator\n", text)
+        self.a.use_backend("waydroid")
         icon = self.home / "al.png"
         icon.write_bytes(b"png")
         self.write_profile("azurlane", dict(GOOD, icon="~/al.png"))
@@ -260,11 +301,65 @@ class TestLaunch(AndroidTestCase):
         self.assertTrue(self.a.session_ending())
 
 
+class TestWaydroid(AndroidTestCase):
+    def test_window_closed_only_after_it_was_seen_and_stays_gone(self):
+        w = self.a.WindowWatch()
+        other = [{"class": "kitty"}]
+        self.assertFalse(w.closed(other))                  # not open yet (booting)
+        self.assertFalse(w.closed(other))
+        self.assertFalse(w.closed([{"class": "Waydroid"}]))
+        self.assertFalse(w.closed(None))                   # Hyprland didn't answer: no verdict
+        self.assertFalse(w.closed(other))                  # one tick gone: maybe redrawing
+        self.assertTrue(w.closed(other))
+        w.reset()                                          # restarted: wait for the new window
+        self.assertFalse(w.closed(other))
+        self.assertFalse(w.closed([{"class": "waydroid.com.YoStarEN.AzurLane"}]))
+
+    def test_refuses_without_its_protections(self):
+        self.a.installed = lambda: False
+        self.assertIn("isn't set up", self.a.waydroid_unsafe())
+        self.a.installed = lambda: True
+        self.a.WAYDROID_DATA = self.home / "data"
+        self.assertIn("isn't mounted", self.a.waydroid_unsafe())
+        real_ismount = os.path.ismount
+        self.addCleanup(setattr, os.path, "ismount", real_ismount)
+        os.path.ismount = lambda path: True
+        self.a.WAYDROID_SECCOMP = self.home / "waydroid.seccomp"
+        self.a.WAYDROID_SECCOMP.write_text("2\nblacklist\nreboot\n")
+        self.assertIn("shutdown rule", self.a.waydroid_unsafe())
+        self.a.WAYDROID_SECCOMP.write_text("2\nblacklist\nioctl errno 0 [1,0x8004587d,==]\n")
+        self.assertEqual(self.a.waydroid_unsafe(), "")
+
+    def test_props_set_only_what_differs(self):
+        sets = []
+        self.a.adb_shell = lambda cmd, timeout=8: "1280\n720\ntrue\n"   # multi_windows on, suspend unset
+        self.a.ok = lambda cmd, timeout=10: sets.append(cmd[3:]) or True
+        self.assertTrue(self.a.apply_waydroid_props(self.a.DEFAULTS))
+        self.assertEqual(sets, [["persist.waydroid.multi_windows", "false"], ["persist.waydroid.suspend", "false"]])
+        sets.clear()
+        self.a.adb_shell = lambda cmd, timeout=8: "1280\n720\nfalse\nfalse"
+        self.assertFalse(self.a.apply_waydroid_props(self.a.DEFAULTS))
+        self.assertEqual(sets, [])
+
+    def test_probe_sees_the_game_not_responding(self):
+        sup = self.a.Supervisor(self.a.validate_profile("azurlane", GOOD), self.a.DEFAULTS)
+        self.a.unit_show = lambda unit, *props: {"ActiveState": "active", "InvocationID": "s1"}
+        self.a.host_online = lambda: False
+        self.a.adb_shell = lambda cmd, timeout=8: "1\n100\n0\n0\n1"
+        p = sup.probe()
+        self.assertTrue(p["booted"] and p["gameHung"])
+        self.assertFalse(p["sfHung"] or p["uiHung"])
+
+
 class TestSettings(AndroidTestCase):
     def test_feature_settings_defaults(self):
         cfg = self.a.feature_settings()
         self.assertEqual((cfg["width"], cfg["height"], cfg["density"]), (1280, 720, 240))
         self.assertEqual((cfg["memory"], cfg["cores"], cfg["maxRestarts"]), (4096, 4, 3))
+        self.assertEqual(cfg["gpu"], "host")
+        self.assertEqual(cfg["backend"], "waydroid")
+        self.assertEqual(self.a.serial(), "192.168.240.112:5555")
+        self.assertEqual(self.a.android_unit(), "hyprazur-android-waydroid.service")
 
 
 if __name__ == "__main__":

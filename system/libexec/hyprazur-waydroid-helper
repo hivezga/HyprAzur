@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Root helper for HyprAzur's Waydroid session: only the verbs below, anything
+# else exits 2. Run by waydroid-container.service (seccomp, net-reset), the
+# pacman hook (seccomp) and hyprazur-waydroid@<verb>.service. @USER@ is filled
+# in by apply.sh.
+set -u
+USER_NAME=@USER@
+USER_HOME=$(getent passwd "$USER_NAME" | cut -d: -f6)
+DATA=$USER_HOME/.local/share/waydroid/data
+NET=/usr/lib/waydroid/data/scripts/waydroid-net.sh
+TEMPLATE=/usr/lib/waydroid/data/configs/waydroid.seccomp
+LIVE=/var/lib/waydroid/lxc/waydroid/waydroid.seccomp
+# When Android shuts down, its init sends FS_IOC_SHUTDOWN (0x8004587d) to
+# /data. That is a bind mount of a host filesystem, and btrfs, ext4, xfs and
+# f2fs all honour it: the host filesystem stops until a hard reboot
+# (waydroid#2438). This rule makes the ioctl a no-op inside the container.
+RULE='ioctl errno 0 [1,0x8004587d,==]'
+
+seccomp() {
+  local f ok=0
+  for f in "$TEMPLATE" "$LIVE"; do
+    [[ -f $f ]] || continue
+    grep -qxF "$RULE" "$f" || printf '%s\n' "$RULE" >>"$f"
+    grep -qxF "$RULE" "$f" || { echo "could not add the shutdown rule to $f" >&2; return 1; }
+    ok=1
+  done
+  (( ok )) || { echo "no Waydroid seccomp profile found" >&2; return 1; }
+}
+
+net_reset() {
+  "$NET" stop force >/dev/null 2>&1
+  rm -f /run/waydroid-lxc/network_up
+  return 0
+}
+
+net_repair() {
+  net_reset
+  [[ $(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null) == RUNNING ]] || return 0
+  "$NET" start && echo 1 >/proc/sys/net/ipv4/ip_forward
+}
+
+# Unity games write their downloads under Android/data and Android/obb; without
+# this the game sits on a black screen after an install or update.
+media_perms() {
+  timeout 60 waydroid shell -- sh -c 'for d in /data/media/0/Android/data /data/media/0/Android/obb; do [ -d "$d" ] && chmod -R 777 "$d"; done; true'
+}
+
+# Lets the user's adb in without the confirmation dialog nobody is there to tap.
+adb_key() {
+  local pub=$USER_HOME/.android/adbkey.pub keys=$DATA/misc/adb/adb_keys
+  [[ -f $pub && -d $DATA/misc/adb ]] || { echo "no adb key or Android data yet" >&2; return 1; }
+  touch "$keys"
+  grep -qxF "$(cat "$pub")" "$keys" || cat "$pub" >>"$keys"
+  chown 1000:2000 "$keys"   # Android's system:shell
+  chmod 640 "$keys"
+}
+
+case ${1:-} in
+  seccomp) seccomp ;;
+  net-reset) net_reset ;;
+  net-repair) net_repair ;;
+  media-perms) media_perms ;;
+  adb-key) adb_key ;;
+  *) echo "usage: $0 seccomp|net-reset|net-repair|media-perms|adb-key" >&2; exit 2 ;;
+esac

@@ -1,0 +1,15 @@
+[Unit]
+Description=Android in Waydroid (supervised by HyprAzur)
+PartOf=hyprazur-android.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+# Waydroid installed, its container running, Android's data on its own filesystem and the
+# filesystem-shutdown rule in place (system/apply.sh --only android); refuses otherwise.
+ExecStartPre=/usr/bin/python3 %h/.local/share/hyprazur/lib/android.py preflight
+ExecStart=/usr/bin/waydroid session start
+ExecStop=/usr/bin/waydroid session stop
+# No Restart=: the watchdog is the one thing that restarts Android (two restarters fight).
+TimeoutStopSec=30
+Slice=session-graphical.slice

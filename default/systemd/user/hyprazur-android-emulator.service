@@ -2,16 +2,17 @@
 Description=Android emulator (supervised by HyprAzur)
 PartOf=hyprazur-android.target
 After=graphical-session.target
-StartLimitIntervalSec=300
-StartLimitBurst=5
 
 [Service]
 Type=exec
 # SDK and AVD present, /dev/kvm usable, AVD hardware (screen size, memory) from System Settings.
 ExecStartPre=/usr/bin/python3 %h/.local/share/hyprazur/lib/android.py preflight
 ExecStart=/usr/bin/python3 %h/.local/share/hyprazur/lib/android.py emulator-exec
-# Closing the window exits 0: that's "stop the game", not a crash. A crash restarts it.
-Restart=on-failure
-RestartSec=3
+# Closing the window exits 0: that's "stop the game". No Restart= for a crash: the watchdog
+# restarts Android (a crash while it stopped the emulator once had systemd and the watchdog
+# each start one, and both quit).
+# The GPU path shares every buffer and fence as a file descriptor: thousands under a game.
+# At systemd's default soft limit (1024) fence fds fail and the emulator aborts (VK_TIMEOUT).
+LimitNOFILE=1048576
 TimeoutStopSec=30
 Slice=session-graphical.slice
