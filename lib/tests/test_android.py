@@ -307,46 +307,67 @@ class TestSettings(AndroidTestCase):
         self.assertTrue(cfg["performance"])
         self.assertEqual(self.a.SERIAL, "192.168.240.112:5555")
 
-    def test_performance_hold(self):
-        class Proc:
-            def __init__(self, alive, err=""):
-                self.alive, self.err, self.returncode, self.terminated = alive, err, (None if alive else 1), False
-            def communicate(self, timeout=None):
-                if self.alive:
-                    raise self_a.subprocess.TimeoutExpired("powerprofilesctl", timeout)
-                return "", self.err
-            def terminate(self): self.terminated = True
-            def wait(self, timeout=None): return 0
-            def kill(self): pass
-        self_a = self.a
-        listing = mock.Mock(returncode=0, stdout="* balanced:\n  performance:\n")
-        # Held while the game runs, let go at the end.
-        proc = Proc(alive=True)
-        with mock.patch.object(self.a.subprocess, "run", lambda *a, **k: listing), \
-             mock.patch.object(self.a.subprocess, "Popen", lambda *a, **k: proc):
-            hold = self.a.PerformanceHold(True)
-            self.assertTrue(hold.start())
-            hold.release()
-            self.assertTrue(proc.terminated)
-        # Refused (polkit, no daemon): the game runs anyway.
-        with mock.patch.object(self.a.subprocess, "run", lambda *a, **k: listing), \
-             mock.patch.object(self.a.subprocess, "Popen", lambda *a, **k: Proc(alive=False, err="Failed to communicate")):
-            self.assertFalse(self.a.PerformanceHold(True).start())
-        # No powerprofilesctl at all.
-        def missing(*a, **k):
-            raise FileNotFoundError("powerprofilesctl")
-        with mock.patch.object(self.a.subprocess, "run", missing):
-            self.assertFalse(self.a.PerformanceHold(True).start())
-        # Off in Settings: nothing runs.
-        with mock.patch.object(self.a.subprocess, "run", missing):
-            self.assertFalse(self.a.PerformanceHold(False).start())
+    def hold_env(self, alive=True, listed=True, available=True):
+        """PerformanceHold against a fake powerprofilesctl."""
+        a = self.a
+        state = {"listed": listed}
 
-    def test_give_up_lets_go_of_the_hold(self):
+        class Proc:
+            def __init__(self, *args, **kw):
+                self.returncode = None if alive else 1
+                self.terminated = False
+            def poll(self): return self.returncode
+            def terminate(self): self.terminated, self.returncode = True, -15
+            def wait(self, timeout=None): return self.returncode
+            def kill(self): pass
+
+        def run(cmd, timeout=10):
+            if cmd[1] == "list":
+                return mock.Mock(returncode=0, stdout="* balanced:\n" + ("  performance:\n" if available else ""))
+            return mock.Mock(returncode=0, stdout=("Reason: " + a.PerformanceHold.REASON) if state["listed"] else "")
+        patches = [mock.patch.object(a, "run", run), mock.patch.object(a.subprocess, "Popen", Proc),
+                   mock.patch.object(a.time, "sleep", lambda s: None), mock.patch.object(a, "log", lambda m: None)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        a.PerformanceHold.CONFIRM = 0.05
+        return state
+
+    def test_performance_hold_needs_the_daemons_word(self):
+        self.hold_env(alive=True, listed=True)
+        hold = self.a.PerformanceHold(True)
+        self.assertTrue(hold.take())
+        hold.release()
+        self.assertIsNone(hold.proc)
+
+    def test_performance_hold_alive_but_not_listed_is_not_held(self):
+        self.hold_env(alive=True, listed=False)
+        self.assertFalse(self.a.PerformanceHold(True).take())
+
+    def test_performance_hold_refused_or_missing_runs_without(self):
+        self.hold_env(alive=False)
+        self.assertFalse(self.a.PerformanceHold(True).take())
+        self.hold_env(available=False)
+        self.assertFalse(self.a.PerformanceHold(True).take())
+
+    def test_a_hand_picked_profile_wins(self):
+        state = self.hold_env()
+        hold = self.a.PerformanceHold(True)
+        hold.take()
+        state["listed"] = False                 # the daemon dropped it: you chose a profile
+        hold.check()
+        self.assertTrue(hold.dropped)
+        self.assertIsNone(hold.proc)
+
+    def test_give_up_pauses_and_a_new_android_resumes(self):
         hold = mock.Mock()
+        hold.paused = False
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, hold)
+        sup.health.android_id = "run-1"
         with mock.patch.object(self.a, "notify", lambda *a, **k: None):
             sup.give_up("Android keeps failing")
-        hold.release.assert_called_once()
+        hold.pause.assert_called_once()
+        self.assertEqual(sup.paused_on, "run-1")
 
 if __name__ == "__main__":
     unittest.main()

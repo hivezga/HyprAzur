@@ -492,6 +492,7 @@ class Supervisor:
         self.p = profile
         self.cfg = cfg
         self.hold = hold            # PerformanceHold: let go when Android is given up on
+        self.paused_on = ""         # the Android run it was let go on
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -597,7 +598,8 @@ class Supervisor:
 
     def give_up(self, why: str) -> None:
         if self.hold:
-            self.hold.release()     # no top clocks for an Android that's known to be broken
+            self.hold.pause()       # no top clocks for an Android that's known to be broken
+            self.paused_on = self.health.android_id
         notify(f"{self.p['name']}: stopped repairing Android",
                f"{why}. Too many restarts in {self.cfg['windowMinutes']} minutes; "
                "close and reopen the game, or run: hyprazur android repair full", "critical")
@@ -666,6 +668,12 @@ class Supervisor:
             if action:
                 log(f"probe {json.dumps(probe)} -> {action}")
             self.game_anr = self.game_anr + 1 if probe.get("gameHung") else 0
+            if self.hold:
+                # Given up on, then Android started again (by hand) and healthy: the mode returns.
+                if (self.hold.paused and probe.get("booted") and probe.get("androidId") not in ("", self.paused_on)
+                        and not (probe.get("sfHung") or probe.get("uiHung"))):
+                    self.hold.resume()
+                self.hold.check()
             if action == "net-repair":
                 notify(f"{self.p['name']}: Android lost internet", "Reconnecting…")
                 net_repair()
@@ -696,49 +704,106 @@ class Supervisor:
 
 class PerformanceHold:
     """The Performance power mode while an Android game runs (Android draws on the CPU), like
-    Steam games under CachyOS's game-performance — held by the watchdog itself: a small
-    `powerprofilesctl launch -p performance -- sleep infinity` that power-profiles-daemon
-    honours for as long as it lives. Anything missing or refused: logged, and the game runs
-    without it. The screen still locks when idle (a bot plays for hours with nobody there).
-    systemd stopping the watchdog's unit stops the holder with it."""
+    Steam games under CachyOS's game-performance — held by the watchdog itself through a small
+    `powerprofilesctl launch -p performance -- sleep infinity` (systemd stopping the unit ends
+    it). It counts as held only once power-profiles-daemon lists the hold, and it is taken in
+    the background so it never delays the game. Anything missing or refused: logged, and the
+    game runs without it. The screen still locks when idle (a bot plays for hours alone).
+
+    check() (every health check): a holder that died is replaced; a hold the daemon dropped
+    while the holder lives means a profile was chosen by hand (or the daemon restarted) —
+    logged, and not taken back: your choice wins. pause() while Android is given up on,
+    resume() once it's healthy again."""
+
+    REASON = "HyprAzur: Android game"
+    CONFIRM = 15            # seconds for power-profiles-daemon to list the hold
 
     def __init__(self, enabled: bool):
         self.enabled = enabled
         self.proc = None
+        self.dropped = False    # released by the daemon (your choice): stays released
+        self.paused = False
+        self.lock = threading.Lock()
 
-    def start(self) -> bool:
-        if not self.enabled or self.proc:
-            return bool(self.proc)
-        try:
-            listing = subprocess.run(["powerprofilesctl", "list"], capture_output=True, text=True, timeout=10)
-            if listing.returncode != 0 or "performance:" not in listing.stdout:
+    def held(self) -> bool:
+        r = run(["powerprofilesctl", "list-holds"], 10)
+        return r is not None and r.returncode == 0 and self.REASON in r.stdout
+
+    def start(self) -> None:
+        if self.enabled and not self.dropped and not self.paused:
+            threading.Thread(target=self.take, daemon=True).start()
+
+    def take(self) -> bool:
+        with self.lock:
+            if self.proc and self.proc.poll() is None:
+                return True
+            r = run(["powerprofilesctl", "list"], 10)
+            if r is None or r.returncode != 0 or "performance:" not in r.stdout:
                 log("performance mode: not available here; running without it")
                 return False
-            proc = subprocess.Popen(["powerprofilesctl", "launch", "-p", "performance", "-r", "HyprAzur: Android game",
-                                     "--", "sleep", "infinity"],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        except (OSError, subprocess.SubprocessError) as exc:
-            log(f"performance mode: {exc}; running without it")
+            try:
+                proc = subprocess.Popen(["powerprofilesctl", "launch", "-p", "performance", "-r", self.REASON,
+                                         "--", "sleep", "infinity"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as exc:
+                log(f"performance mode: {exc}; running without it")
+                return False
+            deadline = time.monotonic() + self.CONFIRM
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    log(f"performance mode refused (powerprofilesctl exited {proc.returncode}); running without it")
+                    return False
+                if self.held():
+                    self.proc = proc
+                    log("performance mode: on")
+                    return True
+                time.sleep(0.5)
+            self._end(proc)
+            log("performance mode: not confirmed by power-profiles-daemon; running without it")
             return False
+
+    def check(self) -> None:
+        if not self.lock.acquire(blocking=False):      # still being taken
+            return
+        retake = False
         try:
-            err = proc.communicate(timeout=3)[1]   # still running after 3 s: the hold is in place
-            log(f"performance mode refused ({(err or '').strip()[:200] or proc.returncode}); running without it")
-            return False
-        except subprocess.TimeoutExpired:
-            self.proc = proc
-            log("performance mode: on")
-            return True
+            if not self.proc:
+                return
+            if self.proc.poll() is not None:
+                log("performance mode: its holder ended; taking it again")
+                self.proc, retake = None, True
+            elif not self.held():
+                log("performance mode: released by power-profiles-daemon (a profile chosen by hand, "
+                    "or the daemon restarted); not taking it back")
+                self._end(self.proc)
+                self.proc, self.dropped = None, True
+        finally:
+            self.lock.release()
+        if retake:
+            self.start()
+
+    def pause(self) -> None:
+        self.paused = True
+        self.release()
+
+    def resume(self) -> None:
+        if self.paused:
+            self.paused = False
+            self.start()
 
     def release(self) -> None:
-        if not self.proc:
-            return
-        self.proc.terminate()
+        with self.lock:
+            if self.proc:
+                self._end(self.proc)
+                self.proc = None
+                log("performance mode: off")
+
+    @staticmethod
+    def _end(proc) -> None:
+        proc.terminate()
         try:
-            self.proc.wait(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
-        self.proc = None
-        log("performance mode: off")
+            proc.kill()
 
 
 def cmd_watchdog() -> int:
@@ -754,7 +819,7 @@ def cmd_watchdog() -> int:
         user_unit("stop", TARGET, "--no-block")
         return 0
     hold = PerformanceHold(bool(cfg["performance"]))
-    hold.start()
+    hold.start()                    # in the background: Android starts booting meanwhile
     try:
         return Supervisor(profile, cfg, hold).run()
     finally:
