@@ -322,9 +322,11 @@ class TestSettings(AndroidTestCase):
             def kill(self): pass
 
         def run(cmd, timeout=10):
-            if cmd[1] == "list":
+            if cmd[:2] == ["powerprofilesctl", "list"]:
                 return mock.Mock(returncode=0, stdout="* balanced:\n" + ("  performance:\n" if available else ""))
-            return mock.Mock(returncode=0, stdout=("Reason: " + a.PerformanceHold.REASON) if state["listed"] else "")
+            if state["listed"] is None:
+                return None                                   # couldn't ask
+            return mock.Mock(returncode=0, stdout=('aa{sv} 1 3 "Reason" s "%s"' % a.PerformanceHold.REASON) if state["listed"] else "aa{sv} 0")
         patches = [mock.patch.object(a, "run", run), mock.patch.object(a.subprocess, "Popen", Proc),
                    mock.patch.object(a.time, "sleep", lambda s: None), mock.patch.object(a, "log", lambda m: None)]
         for p in patches:
@@ -359,15 +361,41 @@ class TestSettings(AndroidTestCase):
         self.assertTrue(hold.dropped)
         self.assertIsNone(hold.proc)
 
-    def test_give_up_pauses_and_a_new_android_resumes(self):
+    def test_not_being_able_to_ask_drops_nothing(self):
+        state = self.hold_env()
+        hold = self.a.PerformanceHold(True)
+        hold.take()
+        state["listed"] = None
+        hold.check()
+        self.assertFalse(hold.dropped)
+        self.assertIsNotNone(hold.proc)
+
+    def test_a_pause_wins_over_a_take_in_progress(self):
+        self.hold_env()
+        hold = self.a.PerformanceHold(True)
+        hold.pause()
+        self.assertFalse(hold.take())
+        self.assertIsNone(hold.proc)
+
+    def test_give_up_pauses_the_hold_and_records_the_run(self):
         hold = mock.Mock()
-        hold.paused = False
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, hold)
-        sup.health.android_id = "run-1"
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None):
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
+             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-2"}):
             sup.give_up("Android keeps failing")
         hold.pause.assert_called_once()
-        self.assertEqual(sup.paused_on, "run-1")
+        self.assertEqual(sup.health.gave_up_on, "run-2")
+
+    def test_health_recovers_only_on_a_new_healthy_run(self):
+        h = self.a.Health(3, 1800)
+        h.gave_up, h.gave_up_on = True, "run-2"
+        good = {"android": True, "adb": True, "booted": True, "androidId": "run-2"}
+        self.assertIsNone(h.decide(good, 0))                    # the run it gave up on
+        self.assertIsNone(h.decide({**good, "androidId": "run-3", "uiHung": True}, 0))
+        self.assertEqual(h.decide({**good, "androidId": "run-3"}, 0), "recovered")
+        self.assertFalse(h.gave_up)
+        h.gave_up, h.gave_up_on = True, ""                       # don't know which run: never
+        self.assertIsNone(h.decide({**good, "androidId": "run-9"}, 0))
 
 if __name__ == "__main__":
     unittest.main()

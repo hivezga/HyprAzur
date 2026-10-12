@@ -427,6 +427,7 @@ class Health:
         self.restarts = deque()
         self.android_id = ""
         self.gave_up = False
+        self.gave_up_on = ""        # the Android run (unit InvocationID) it gave up on
         self.dead = 0
         self.net_fails = 0
         self.net_repairs = 0
@@ -463,6 +464,13 @@ class Health:
 
     def decide(self, p: dict, now: float) -> str | None:
         if self.gave_up:
+            # Android started again (by hand) and healthy: a new baseline, repairs back on.
+            if (self.gave_up_on and p.get("androidId") and p["androidId"] != self.gave_up_on and p.get("android")
+                    and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung")):
+                self.gave_up, self.gave_up_on = False, ""
+                self.restarts.clear()
+                self.started(p["androidId"], p.get("sf", ""))
+                return "recovered"
             return None
         # Android's unit was started again underneath us (e.g. by hand): Android is back, the game isn't.
         if p.get("android") and p.get("androidId") and self.android_id and p["androidId"] != self.android_id:
@@ -491,8 +499,7 @@ class Supervisor:
     def __init__(self, profile: dict, cfg: dict, hold=None):
         self.p = profile
         self.cfg = cfg
-        self.hold = hold            # PerformanceHold: let go when Android is given up on
-        self.paused_on = ""         # the Android run it was let go on
+        self.hold = hold            # PerformanceHold: paused while Android is given up on
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -597,9 +604,10 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
+        # The run given up on, as the unit has it now (Health's own id can be a run behind).
+        self.health.gave_up_on = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
         if self.hold:
             self.hold.pause()       # no top clocks for an Android that's known to be broken
-            self.paused_on = self.health.android_id
         notify(f"{self.p['name']}: stopped repairing Android",
                f"{why}. Too many restarts in {self.cfg['windowMinutes']} minutes; "
                "close and reopen the game, or run: hyprazur android repair full", "critical")
@@ -669,12 +677,12 @@ class Supervisor:
                 log(f"probe {json.dumps(probe)} -> {action}")
             self.game_anr = self.game_anr + 1 if probe.get("gameHung") else 0
             if self.hold:
-                # Given up on, then Android started again (by hand) and healthy: the mode returns.
-                if (self.hold.paused and probe.get("booted") and probe.get("androidId") not in ("", self.paused_on)
-                        and not (probe.get("sfHung") or probe.get("uiHung"))):
-                    self.hold.resume()
                 self.hold.check()
-            if action == "net-repair":
+            if action == "recovered":
+                notify(f"{self.p['name']}: Android is back", "Repairs are on again.")
+                if self.hold:
+                    self.hold.resume()
+            elif action == "net-repair":
                 notify(f"{self.p['name']}: Android lost internet", "Reconnecting…")
                 net_repair()
             elif action == "relaunch":
@@ -706,17 +714,21 @@ class PerformanceHold:
     """The Performance power mode while an Android game runs (Android draws on the CPU), like
     Steam games under CachyOS's game-performance — held by the watchdog itself through a small
     `powerprofilesctl launch -p performance -- sleep infinity` (systemd stopping the unit ends
-    it). It counts as held only once power-profiles-daemon lists the hold, and it is taken in
-    the background so it never delays the game. Anything missing or refused: logged, and the
-    game runs without it. The screen still locks when idle (a bot plays for hours alone).
+    it). It counts as held only once power-profiles-daemon lists the hold (its
+    ActiveProfileHolds, read with busctl), and it is taken in the background so it never
+    delays the game. Anything missing or refused: logged, and the game runs without it. The
+    screen still locks when idle (a bot plays for hours alone).
 
-    check() (every health check): a holder that died is replaced; a hold the daemon dropped
-    while the holder lives means a profile was chosen by hand (or the daemon restarted) —
-    logged, and not taken back: your choice wins. pause() while Android is given up on,
-    resume() once it's healthy again."""
+    check() (every health check): a holder that died is replaced; a hold the daemon no longer
+    lists while the holder lives means a profile was chosen by hand (or the daemon restarted)
+    — logged, and not taken back: your choice wins. Not being able to ask changes nothing.
+    pause() while Android is given up on, resume() once it's back. Nothing here waits on a
+    take in progress: pause/release cancel it and it cleans up after itself."""
 
     REASON = "HyprAzur: Android game"
     CONFIRM = 15            # seconds for power-profiles-daemon to list the hold
+    HOLDS = ["busctl", "--system", "get-property", "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles",
+             "net.hadess.PowerProfiles", "ActiveProfileHolds"]
 
     def __init__(self, enabled: bool):
         self.enabled = enabled
@@ -724,17 +736,24 @@ class PerformanceHold:
         self.dropped = False    # released by the daemon (your choice): stays released
         self.paused = False
         self.lock = threading.Lock()
+        self.cancel = threading.Event()
 
-    def held(self) -> bool:
-        r = run(["powerprofilesctl", "list-holds"], 10)
-        return r is not None and r.returncode == 0 and self.REASON in r.stdout
+    def held(self) -> bool | None:
+        """Is our hold listed? None: couldn't ask (busy bus, slow daemon) — not an answer."""
+        r = run(self.HOLDS, 5)
+        if r is None or r.returncode != 0:
+            return None
+        return f'"{self.REASON}"' in r.stdout
 
     def start(self) -> None:
         if self.enabled and not self.dropped and not self.paused:
+            self.cancel.clear()
             threading.Thread(target=self.take, daemon=True).start()
 
     def take(self) -> bool:
         with self.lock:
+            if self.paused or self.dropped or self.cancel.is_set():
+                return False
             if self.proc and self.proc.poll() is None:
                 return True
             r = run(["powerprofilesctl", "list"], 10)
@@ -748,17 +767,20 @@ class PerformanceHold:
                 log(f"performance mode: {exc}; running without it")
                 return False
             deadline = time.monotonic() + self.CONFIRM
-            while time.monotonic() < deadline:
+            while time.monotonic() < deadline and not self.cancel.is_set():
                 if proc.poll() is not None:
                     log(f"performance mode refused (powerprofilesctl exited {proc.returncode}); running without it")
                     return False
                 if self.held():
+                    if self.cancel.is_set():
+                        break
                     self.proc = proc
                     log("performance mode: on")
                     return True
                 time.sleep(0.5)
             self._end(proc)
-            log("performance mode: not confirmed by power-profiles-daemon; running without it")
+            if not self.cancel.is_set():
+                log("performance mode: not confirmed by power-profiles-daemon; running without it")
             return False
 
     def check(self) -> None:
@@ -771,7 +793,7 @@ class PerformanceHold:
             if self.proc.poll() is not None:
                 log("performance mode: its holder ended; taking it again")
                 self.proc, retake = None, True
-            elif not self.held():
+            elif self.held() is False:
                 log("performance mode: released by power-profiles-daemon (a profile chosen by hand, "
                     "or the daemon restarted); not taking it back")
                 self._end(self.proc)
@@ -791,11 +813,17 @@ class PerformanceHold:
             self.start()
 
     def release(self) -> None:
-        with self.lock:
+        """Never waits: a take in progress sees the cancel and ends its own holder."""
+        self.cancel.set()
+        if not self.lock.acquire(blocking=False):
+            return
+        try:
             if self.proc:
                 self._end(self.proc)
                 self.proc = None
                 log("performance mode: off")
+        finally:
+            self.lock.release()
 
     @staticmethod
     def _end(proc) -> None:
