@@ -217,31 +217,35 @@ def installed() -> bool:
 
 
 ADB_UNIT = "hyprazur-adb.service"
-_adb_warned = [0.0]
+# The adb the server unit runs too (a different version kills the server as a mismatch).
+ADB = "/usr/bin/adb" if os.path.exists("/usr/bin/adb") else "adb"
+_adb_warned_at = None
 
 
 def adb_server() -> None:
     """The shared adb server (the watchdog, the bots, the Azur Lane edition) runs as its own
     unit, hyprazur-adb.service: started by some adb client it would live in that client's unit
-    and die when it stops. Every adb call here comes through this first (a local port check;
-    the unit is started only when nothing answers). Failing that is logged (every 10 minutes
-    at most): adb would then start its own server wherever it runs."""
+    and die when it stops. Every adb call here comes through this first: a local port check,
+    and only when nothing answers the unit is started (without waiting on systemctl) and given
+    a few seconds. Still nothing is logged (every 10 minutes at most)."""
+    global _adb_warned_at
     if tcp_ready("127.0.0.1:5037"):
         return
-    started = user_unit("start", ADB_UNIT, timeout=15)
-    deadline = time.monotonic() + 5
-    while not tcp_ready("127.0.0.1:5037") and time.monotonic() < deadline:
+    user_unit("start", ADB_UNIT, "--no-block", timeout=5)
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
         time.sleep(0.2)
-    if not tcp_ready("127.0.0.1:5037") and time.monotonic() - _adb_warned[0] > 600:
-        _adb_warned[0] = time.monotonic()
-        log(f"adb server: {ADB_UNIT} {'started but not listening' if started else 'could not start'} "
-            "(systemctl --user status hyprazur-adb)")
+        if tcp_ready("127.0.0.1:5037"):
+            return
+    if _adb_warned_at is None or time.monotonic() - _adb_warned_at > 600:
+        _adb_warned_at = time.monotonic()
+        log(f"adb server: {ADB_UNIT} isn't listening (systemctl --user status hyprazur-adb)")
 
 
 def adb(*args: str, timeout: float = 10) -> subprocess.CompletedProcess | None:
     """adb, with the shared server up as its own unit first."""
     adb_server()
-    return run(["adb", *args], timeout)
+    return run([ADB, *args], timeout)
 
 
 def adb_shell(command: str, timeout: float = 8) -> str | None:
@@ -645,10 +649,12 @@ class Supervisor:
         if not u.get("InvocationID") and u.get("ActiveState") not in ("inactive", "failed"):
             time.sleep(0.5)                  # between runs: look once more
             u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
+        # systemd keeps the last run's id on a stopped unit too, so a later run is always a new
+        # id; "stopped" only covers a unit that never ran.
         if u.get("InvocationID"):
             self.health.gave_up_on = u["InvocationID"]
         elif u.get("ActiveState") in ("inactive", "failed"):
-            self.health.gave_up_on = "stopped"   # Android isn't running: any later run is a new one
+            self.health.gave_up_on = "stopped"
         else:
             self.health.gave_up_on = ""          # systemd didn't say: no automatic recovery
         if self.hold:
@@ -923,7 +929,7 @@ def cmd_launch(game_id: str) -> dict:
     profile = load_profile(game_id)
     if not installed():
         raise ValueError("Android (Waydroid) isn't set up yet: run hyprazur android setup")
-    if not shutil.which("adb"):
+    if not shutil.which(ADB):
         raise ValueError("adb is missing: run hyprazur android setup")
     current = read_active()
     if unit_active(TARGET) and session_ending():
