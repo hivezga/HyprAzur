@@ -332,7 +332,7 @@ class TestSettings(AndroidTestCase):
                 return None                                   # couldn't ask
             return mock.Mock(returncode=0, stdout=('aa{sv} 1 3 "Reason" s "%s"' % a.PerformanceHold.REASON) if state["listed"] else "aa{sv} 0")
         patches = [mock.patch.object(a, "run", run), mock.patch.object(a.subprocess, "Popen", Proc),
-                   mock.patch.object(a, "_group_members", lambda g: [g] if g in procs and not procs[g].terminated else []),
+                   mock.patch.object(a, "_group_members", lambda g, sleep_only=False: [g] if g in procs and not procs[g].terminated else []),
                    mock.patch.object(a.os, "kill", lambda pid, sig: procs[pid].terminate()),
                    mock.patch.object(a.time, "sleep", lambda s: None), mock.patch.object(a, "log", lambda m: None)]
         for p in patches:
@@ -402,6 +402,28 @@ class TestSettings(AndroidTestCase):
         self.assertTrue(sup.health.gave_up)
         self.assertIsNone(sup.health.decide({"android": True, "adb": True, "booted": True}, 0))
         self.assertFalse(sup.ended)                      # stays until you close the window
+
+    def test_a_restart_that_never_boots_ends_as_didnt_start(self):
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
+        sup.window.closed([{"class": "Waydroid"}])      # the game was up…
+        with mock.patch.object(self.a, "user_unit", lambda *a, **k: True), \
+             mock.patch.object(self.a, "container_restart", lambda: None):
+            sup.stop_android()                           # …restart() stopped Android (its window went)
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None):
+            sup.give_up("Android didn't finish starting")
+        self.assertTrue(sup.ended)
+
+    def test_reopening_after_a_give_up_starts_over_but_a_leftover_note_doesnt(self):
+        self.a.STATE.mkdir(parents=True, exist_ok=True)
+        now = self.a.time.time()
+        def watchdog_started(seconds_ago):
+            mono = (self.a.time.monotonic() - seconds_ago) * 1e6
+            return lambda *a: {"ExecMainStartTimestampMonotonic": str(int(mono))}
+        self.a.GAVE_UP.write_text(f"{now - 5}\n")       # noted 5 s ago…
+        with mock.patch.object(self.a, "unit_show", watchdog_started(60)):
+            self.assertTrue(self.a.gave_up_now())        # …by a watchdog started a minute ago
+        with mock.patch.object(self.a, "unit_show", watchdog_started(1)):
+            self.assertFalse(self.a.gave_up_now())       # a newer watchdog: the note is a leftover
 
     def test_give_up_before_any_window_ends_the_session(self):
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())

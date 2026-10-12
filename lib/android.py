@@ -42,6 +42,7 @@ HYPRAZUR = Path(os.environ.get("HYPRAZUR_PATH", HOME / ".local/share/hyprazur"))
 PROFILES = HOME / ".config/hyprazur/android"
 STATE = HOME / ".local/state/hyprazur/android"
 ACTIVE = STATE / "active.json"
+GAVE_UP = STATE / "gave-up"     # the watchdog stopped repairing: reopening the game starts over
 APPS = HOME / ".local/share/applications"
 ENTRY_PREFIX = "hyprazur-android-"
 
@@ -616,6 +617,9 @@ class Supervisor:
         user_unit("stop", COMPANION.format(f"{self.p['id']}.*"))
 
     def stop_android(self) -> None:
+        # Stopping Android closes its window: that isn't you closing the game. The watch starts
+        # over, so a restart that never gets the window back ends as "didn't start".
+        self.window.reset()
         user_unit("stop", WAYDROID_UNIT, timeout=45)
         user_unit("reset-failed", WAYDROID_UNIT)  # a crash while stopping is not "gave up"
         container_restart()  # a hung container survives its session
@@ -634,12 +638,17 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
-        """Stop repairing (until the game is opened again) and let go of the Performance mode.
-        If Android's window never came up there's nothing to look at or close: the session ends,
-        and reopening the game starts over. Otherwise it stays until you close the window."""
+        """Stop repairing and let go of the Performance mode. If Android's window isn't up
+        there's nothing to look at or close: the session ends. Otherwise it stays until you close
+        the window; reopening the game (GAVE_UP) starts a fresh session either way."""
         self.health.gave_up = True
         if self.hold:
             self.hold.release()     # no top clocks for an Android that's known to be broken
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            GAVE_UP.write_text(f"{time.time()}\n")
+        except OSError as exc:
+            log(f"couldn't note the give-up ({exc}): reopening the game won't restart the session")
         if not self.window.seen:
             self.ended = True
             notify(f"{self.p['name']}: Android didn't start",
@@ -884,8 +893,9 @@ class PerformanceHold:
         a process id reused after they're gone is never hit."""
         import signal
         group = proc.pid                    # start_new_session: the holder leads its own group
+        reaped = proc.returncode is not None
         for sig in (signal.SIGTERM, signal.SIGKILL):
-            for pid in _group_members(group):
+            for pid in _group_members(group, sleep_only=reaped):
                 try:
                     os.kill(pid, sig)
                 except (ProcessLookupError, PermissionError):
@@ -894,12 +904,13 @@ class PerformanceHold:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 continue
-            if not _group_members(group):
+            if not _group_members(group, sleep_only=reaped):
                 return
 
 
-def _group_members(pgid: int) -> list[int]:
-    """Our processes in process group `pgid` (from /proc)."""
+def _group_members(pgid: int, sleep_only: bool = False) -> list[int]:
+    """Our processes in process group `pgid` (from /proc); `sleep_only`: just a leftover
+    `sleep infinity` (the group's leader is gone, so its id may be someone else's by now)."""
     out = []
     for d in Path("/proc").iterdir():
         if not d.name.isdigit():
@@ -908,6 +919,8 @@ def _group_members(pgid: int) -> list[int]:
             stat = (d / "stat").read_text()
             fields = stat[stat.rindex(")") + 2:].split()
             if int(fields[2]) == pgid and d.stat().st_uid == os.getuid():
+                if sleep_only and (d / "cmdline").read_bytes() != b"sleep\0infinity\0":
+                    continue
                 out.append(int(d.name))
         except (OSError, ValueError, IndexError):
             continue
@@ -926,6 +939,7 @@ def cmd_watchdog() -> int:
         log("no valid active game; stopping")
         user_unit("stop", TARGET, "--no-block")
         return 0
+    GAVE_UP.unlink(missing_ok=True)
     adb_server()                    # normally up already: the session's target wants it
     hold = PerformanceHold(bool(cfg["performance"]))
     hold.start()                    # in the background: Android starts booting meanwhile
@@ -935,6 +949,21 @@ def cmd_watchdog() -> int:
         hold.release()
 
 
+def gave_up_now() -> bool:
+    """The running watchdog gave up (a note from before it started is a leftover)."""
+    try:
+        noted = float(GAVE_UP.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return False
+    started = unit_show("hyprazur-android-watchdog.service", "ExecMainStartTimestampMonotonic").get(
+        "ExecMainStartTimestampMonotonic", "")
+    if not started.isdigit() or int(started) == 0:
+        return False
+    # The note's wall-clock time against the watchdog's start, both as "seconds ago".
+    started_ago = time.monotonic() - int(started) / 1e6
+    return time.time() - noted < started_ago
+
+
 def cmd_launch(game_id: str) -> dict:
     profile = load_profile(game_id)
     if not installed():
@@ -942,12 +971,14 @@ def cmd_launch(game_id: str) -> dict:
     if not os.access(ADB, os.X_OK):
         raise ValueError("adb is missing (android-tools): run hyprazur android setup")
     current = read_active()
-    if unit_active(TARGET) and session_ending():
-        # Reopened right after closing the window: finish that shutdown, then start over.
+    if unit_active(TARGET) and current and current != game_id:
+        raise ValueError(f"{current} is running; close it first (hyprazur android stop)")
+    if unit_active(TARGET) and (gave_up_now() or session_ending()):
+        # Reopened after the watchdog gave up, or right after closing the window: finish that
+        # session, then start over.
         user_unit("stop", TARGET, timeout=60)
+    GAVE_UP.unlink(missing_ok=True)
     if unit_active(TARGET):
-        if current and current != game_id:
-            raise ValueError(f"{current} is running; close it first (hyprazur android stop)")
         # Already up: bring the game to the front.
         show_ui()
         open_game(profile["package"])
