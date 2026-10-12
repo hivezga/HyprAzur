@@ -419,10 +419,25 @@ class TestSettings(AndroidTestCase):
         sup.health.android_id = "run-1"
         sup.last_run = "run-2"                          # what the last probe saw (Health is a run behind)
         with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {}), \
-             mock.patch.object(self.a.time, "sleep", lambda s: None):
+             mock.patch.object(self.a, "unit_show", lambda *a: {}):
             sup.give_up("Android keeps failing")
         self.assertEqual(sup.health.gave_up_on, "run-2")
+        self.assertTrue(sup.health.gave_up)             # really given up (also after a failed recovery)
+
+    def test_adb_server_starts_once_in_its_scope(self):
+        up, calls = [False], []
+        def run(cmd, timeout=10):
+            calls.append(cmd)
+            up[0] = True
+            return mock.Mock(returncode=0, stderr="")
+        self.a._adb_server.update(ok=False, warned=False)
+        with mock.patch.object(self.a, "tcp_ready", lambda hp: up[0]), mock.patch.object(self.a, "run", run), \
+             mock.patch.dict(self.a.os.environ, {"XDG_RUNTIME_DIR": str(self.home)}):
+            self.a.adb_server()
+            self.a.adb_server()                          # remembered: no second look
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--unit=hyprazur-adb-server", calls[0])
+        self.a._adb_server.update(ok=False, warned=False)
 
     def test_health_recovers_only_on_a_new_healthy_run(self):
         h = self.a.Health(3, 1800)
@@ -431,7 +446,8 @@ class TestSettings(AndroidTestCase):
         self.assertIsNone(h.decide(good, 0))                    # the run it gave up on
         self.assertIsNone(h.decide({**good, "androidId": "run-3", "uiHung": True}, 0))
         self.assertIsNone(h.decide({**good, "androidId": "run-3"}, 0))         # healthy once: not yet
-        self.assertEqual(h.decide({**good, "androidId": "run-3"}, 0), "recovered")
+        self.assertIsNone(h.decide({**good, "androidId": "run-4"}, 0))         # another run: counts from 1
+        self.assertEqual(h.decide({**good, "androidId": "run-4"}, 0), "recovered")
         self.assertFalse(h.gave_up)
         h.gave_up, h.gave_up_on = True, ""                       # don't know which run: never
         self.assertIsNone(h.decide({**good, "androidId": "run-9"}, 0))
