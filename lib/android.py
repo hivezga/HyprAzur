@@ -469,6 +469,7 @@ class Health:
                     and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung")):
                 self.gave_up, self.gave_up_on = False, ""
                 self.restarts.clear()
+                self.net_repairs = 0
                 self.started(p["androidId"], p.get("sf", ""))
                 return "recovered"
             return None
@@ -605,7 +606,8 @@ class Supervisor:
 
     def give_up(self, why: str) -> None:
         # The run given up on, as the unit has it now (Health's own id can be a run behind).
-        self.health.gave_up_on = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
+        self.health.gave_up_on = (unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
+                                  or self.health.android_id)
         if self.hold:
             self.hold.pause()       # no top clocks for an Android that's known to be broken
         notify(f"{self.p['name']}: stopped repairing Android",
@@ -679,7 +681,10 @@ class Supervisor:
             if self.hold:
                 self.hold.check()
             if action == "recovered":
+                # Like a relaunch: the companions restart and the game opens (Android already runs).
+                log("Android is back after a give-up: repairs on, companions and game back")
                 notify(f"{self.p['name']}: Android is back", "Repairs are on again.")
+                self.bring_up()
                 if self.hold:
                     self.hold.resume()
             elif action == "net-repair":
@@ -736,7 +741,7 @@ class PerformanceHold:
         self.dropped = False    # released by the daemon (your choice): stays released
         self.paused = False
         self.lock = threading.Lock()
-        self.cancel = threading.Event()
+        self.cancel = threading.Event()     # this take's token (a new one per start())
 
     def held(self) -> bool | None:
         """Is our hold listed? None: couldn't ask (busy bus, slow daemon) — not an answer."""
@@ -747,12 +752,13 @@ class PerformanceHold:
 
     def start(self) -> None:
         if self.enabled and not self.dropped and not self.paused:
-            self.cancel.clear()
-            threading.Thread(target=self.take, daemon=True).start()
+            self.cancel = threading.Event()  # a fresh token: an older, cancelled take stays cancelled
+            threading.Thread(target=self.take, args=(self.cancel,), daemon=True).start()
 
-    def take(self) -> bool:
+    def take(self, token: threading.Event | None = None) -> bool:
+        token = token or self.cancel
         with self.lock:
-            if self.paused or self.dropped or self.cancel.is_set():
+            if self.paused or self.dropped or token.is_set():
                 return False
             if self.proc and self.proc.poll() is None:
                 return True
@@ -767,19 +773,21 @@ class PerformanceHold:
                 log(f"performance mode: {exc}; running without it")
                 return False
             deadline = time.monotonic() + self.CONFIRM
-            while time.monotonic() < deadline and not self.cancel.is_set():
+            while time.monotonic() < deadline and not token.is_set():
                 if proc.poll() is not None:
                     log(f"performance mode refused (powerprofilesctl exited {proc.returncode}); running without it")
                     return False
                 if self.held():
-                    if self.cancel.is_set():
+                    if token.is_set():
                         break
+                    # A release that comes in now can't take the lock: it leaves the holder
+                    # to _finish(), which runs once this take lets go.
                     self.proc = proc
                     log("performance mode: on")
                     return True
                 time.sleep(0.5)
             self._end(proc)
-            if not self.cancel.is_set():
+            if not token.is_set():
                 log("performance mode: not confirmed by power-profiles-daemon; running without it")
             return False
 
@@ -813,17 +821,28 @@ class PerformanceHold:
             self.start()
 
     def release(self) -> None:
-        """Never waits: a take in progress sees the cancel and ends its own holder."""
+        """Never waits: a take in progress is cancelled, and whatever it ends up holding is let
+        go right after it (in the background)."""
         self.cancel.set()
         if not self.lock.acquire(blocking=False):
+            threading.Thread(target=self._finish, args=(self.cancel,), daemon=True).start()
             return
         try:
-            if self.proc:
-                self._end(self.proc)
-                self.proc = None
-                log("performance mode: off")
+            self._drop()
         finally:
             self.lock.release()
+
+    def _finish(self, token: threading.Event) -> None:
+        with self.lock:
+            # Still the same cancelled state (no start() since): let go of what the take held.
+            if token.is_set() and self.cancel is token:
+                self._drop()
+
+    def _drop(self) -> None:
+        if self.proc:
+            self._end(self.proc)
+            self.proc = None
+            log("performance mode: off")
 
     @staticmethod
     def _end(proc) -> None:

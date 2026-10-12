@@ -370,11 +370,27 @@ class TestSettings(AndroidTestCase):
         self.assertFalse(hold.dropped)
         self.assertIsNotNone(hold.proc)
 
-    def test_a_pause_wins_over_a_take_in_progress(self):
+    def test_a_pause_before_the_take_wins(self):
         self.hold_env()
         hold = self.a.PerformanceHold(True)
         hold.pause()
         self.assertFalse(hold.take())
+        self.assertIsNone(hold.proc)
+
+    def test_a_pause_during_the_confirmation_wins(self):
+        self.hold_env()
+        hold = self.a.PerformanceHold(True)
+        real_held = hold.held
+
+        def held_then_paused():
+            answer = real_held()
+            hold.pause()            # the main loop gives up while the take is confirming
+            return answer
+        hold.held = held_then_paused
+        hold.take()
+        for t in list(self.a.threading.enumerate()):
+            if t is not self.a.threading.current_thread() and t.daemon:
+                t.join(timeout=2)
         self.assertIsNone(hold.proc)
 
     def test_give_up_pauses_the_hold_and_records_the_run(self):
@@ -385,6 +401,14 @@ class TestSettings(AndroidTestCase):
             sup.give_up("Android keeps failing")
         hold.pause.assert_called_once()
         self.assertEqual(sup.health.gave_up_on, "run-2")
+
+    def test_give_up_without_an_answer_from_systemd_still_knows_the_run(self):
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
+        sup.health.android_id = "run-1"
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
+             mock.patch.object(self.a, "unit_show", lambda *a: {}):
+            sup.give_up("Android keeps failing")
+        self.assertEqual(sup.health.gave_up_on, "run-1")
 
     def test_health_recovers_only_on_a_new_healthy_run(self):
         h = self.a.Health(3, 1800)
