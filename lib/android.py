@@ -216,41 +216,26 @@ def installed() -> bool:
     return bool(shutil.which("waydroid")) and WAYDROID_CFG.is_file()
 
 
-_adb_server = {"ok": False, "warned": False}
+ADB_UNIT = "hyprazur-adb.service"
 
 
 def adb_server() -> None:
-    """The adb server, shared by the watchdog, the bots and the Azur Lane edition, in a scope
-    of its own (hyprazur-adb-server.scope): started from any unit's first adb call it would
-    live in that unit's cgroup and die when that unit stops, taking the bots' adb with it.
-    Checked once per process (again after an adb failure); processes starting it at the same
-    moment take turns (a lock file) and wait until it listens."""
-    if _adb_server["ok"]:
+    """The shared adb server (the watchdog, the bots, the Azur Lane edition) runs as its own
+    unit, hyprazur-adb.service: started from some unit's first adb call it would live in that
+    unit and die when it stops. The game session's target wants it; tools call this first."""
+    if tcp_ready("127.0.0.1:5037"):
         return
-    import fcntl
-    lock = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "hyprazur-adb-server.lock"
-    with open(lock, "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        if not tcp_ready("127.0.0.1:5037"):
-            r = run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=hyprazur-adb-server",
-                     "adb", "start-server"], 30)
-            if (r is None or r.returncode != 0) and not _adb_server["warned"]:
-                _adb_server["warned"] = True
-                log(f"adb server: couldn't start it in its own scope ({(r.stderr.strip()[:200] if r else 'systemd-run failed')})")
-            deadline = time.monotonic() + 5
-            while not tcp_ready("127.0.0.1:5037") and time.monotonic() < deadline:
-                time.sleep(0.2)
-        _adb_server["ok"] = tcp_ready("127.0.0.1:5037")
+    user_unit("start", ADB_UNIT, timeout=15)
+    deadline = time.monotonic() + 5
+    while not tcp_ready("127.0.0.1:5037") and time.monotonic() < deadline:
+        time.sleep(0.2)
 
 
 def adb_shell(command: str, timeout: float = 8) -> str | None:
-    adb_server()
     r = run(["adb", "-s", SERIAL, "shell", command], timeout)
     if r is None or r.returncode != 0:
         # Android drops off adb (a network device) when it restarts: connect again. Never
-        # disconnect or kill the server: the bots share it (it may be gone: look again).
-        _adb_server["ok"] = False
-        adb_server()
+        # disconnect or kill the server: the bots share it.
         run(["adb", "connect", SERIAL], 5)
         r = run(["adb", "-s", SERIAL, "shell", command], timeout)
     if r is None or r.returncode != 0:
@@ -458,8 +443,7 @@ class Health:
         self.android_id = ""
         self.gave_up = False
         self.gave_up_on = ""        # the Android run (unit InvocationID) it gave up on
-        self.healthy_new = 0        # checks in a row a new run looked healthy after a give-up…
-        self.healthy_run = ""       # …that run
+        self.healthy = ("", 0)      # after a give-up: (a new run, checks in a row it looked healthy)
         self.dead = 0
         self.net_fails = 0
         self.net_repairs = 0
@@ -499,12 +483,10 @@ class Health:
             # Android started again (by hand) and healthy: a new baseline, repairs back on.
             healthy_new = (self.gave_up_on and p.get("androidId") and p["androidId"] != self.gave_up_on and p.get("android")
                            and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung"))
-            if healthy_new and p["androidId"] == self.healthy_run:
-                self.healthy_new += 1
-            else:
-                self.healthy_new, self.healthy_run = (1, p["androidId"]) if healthy_new else (0, "")
-            if self.healthy_new >= 2:
-                self.gave_up, self.gave_up_on, self.healthy_new = False, "", 0
+            run_id, count = self.healthy
+            self.healthy = (p["androidId"], count + 1 if run_id == p["androidId"] else 1) if healthy_new else ("", 0)
+            if self.healthy[1] >= 2:
+                self.gave_up, self.gave_up_on, self.healthy = False, "", ("", 0)
                 self.restarts.clear()
                 self.net_repairs = 0
                 self.started(p["androidId"], p.get("sf", ""))
@@ -538,7 +520,6 @@ class Supervisor:
         self.p = profile
         self.cfg = cfg
         self.hold = hold            # PerformanceHold: paused while Android is given up on
-        self.last_run = ""          # the Android run (InvocationID) the last probe saw
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -643,11 +624,15 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
-        # Given up for real (also after a recovery that didn't hold), on this run: as the unit
-        # has it now (Health's own id can be a run behind), else the one the last probe saw.
-        # Unknown (""): no automatic recovery — `hyprazur android repair full` still works.
-        self.health.gave_up, self.health.healthy_new = True, 0
-        self.health.gave_up_on = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "") or self.last_run
+        # Given up for real (also after a recovery that didn't hold), on the run the unit has now
+        # (Health's own id can be a run behind). Unknown: no automatic recovery, so it can never
+        # be a wrong run — `hyprazur android repair full` still brings everything back.
+        self.health.gave_up, self.health.healthy = True, ("", 0)
+        run_id = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
+        if not run_id:                       # between runs: look once more
+            time.sleep(0.5)
+            run_id = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
+        self.health.gave_up_on = run_id
         if self.hold:
             self.hold.pause()       # no top clocks for an Android that's known to be broken
         notify(f"{self.p['name']}: stopped repairing Android",
@@ -714,7 +699,6 @@ class Supervisor:
                 continue
             now = time.monotonic()
             probe = self.probe()
-            self.last_run = probe.get("androidId") or self.last_run
             action = self.health.decide(probe, now)
             if action:
                 log(f"probe {json.dumps(probe)} -> {action}")
@@ -908,6 +892,7 @@ def cmd_watchdog() -> int:
         log("no valid active game; stopping")
         user_unit("stop", TARGET, "--no-block")
         return 0
+    adb_server()                    # normally up already: the session's target wants it
     hold = PerformanceHold(bool(cfg["performance"]))
     hold.start()                    # in the background: Android starts booting meanwhile
     try:

@@ -1,0 +1,10 @@
+[Unit]
+Description=HyprAzur: the adb server (shared by the Android watchdog, game bots and tools)
+# Its own unit: started by whichever process ran adb first, the server would live in that
+# process's unit and die when that unit stops, taking everyone's adb with it.
+
+[Service]
+ExecStart=/usr/bin/adb -L tcp:localhost:5037 server nodaemon
+# A server someone else started already has the port: this then fails, and that one serves.
+Restart=on-failure
+RestartSec=2

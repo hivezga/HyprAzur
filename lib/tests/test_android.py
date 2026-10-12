@@ -414,30 +414,29 @@ class TestSettings(AndroidTestCase):
         hold.pause.assert_called_once()
         self.assertEqual(sup.health.gave_up_on, "run-2")
 
-    def test_give_up_without_an_answer_from_systemd_still_knows_the_run(self):
+    def test_give_up_without_an_answer_from_systemd_never_recovers_a_wrong_run(self):
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
         sup.health.android_id = "run-1"
-        sup.last_run = "run-2"                          # what the last probe saw (Health is a run behind)
         with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {}):
+             mock.patch.object(self.a, "unit_show", lambda *a: {}), \
+             mock.patch.object(self.a.time, "sleep", lambda s: None):
             sup.give_up("Android keeps failing")
-        self.assertEqual(sup.health.gave_up_on, "run-2")
+        self.assertEqual(sup.health.gave_up_on, "")     # unknown: no automatic recovery (never a wrong run)
         self.assertTrue(sup.health.gave_up)             # really given up (also after a failed recovery)
 
-    def test_adb_server_starts_once_in_its_scope(self):
-        up, calls = [False], []
-        def run(cmd, timeout=10):
-            calls.append(cmd)
+    def test_adb_server_is_its_own_unit(self):
+        up, started = [False], []
+        def user_unit(verb, unit, *extra, timeout=60):
+            started.append((verb, unit))
             up[0] = True
-            return mock.Mock(returncode=0, stderr="")
-        self.a._adb_server.update(ok=False, warned=False)
-        with mock.patch.object(self.a, "tcp_ready", lambda hp: up[0]), mock.patch.object(self.a, "run", run), \
-             mock.patch.dict(self.a.os.environ, {"XDG_RUNTIME_DIR": str(self.home)}):
+            return True
+        with mock.patch.object(self.a, "tcp_ready", lambda hp: up[0]), mock.patch.object(self.a, "user_unit", user_unit):
             self.a.adb_server()
-            self.a.adb_server()                          # remembered: no second look
-        self.assertEqual(len(calls), 1)
-        self.assertIn("--unit=hyprazur-adb-server", calls[0])
-        self.a._adb_server.update(ok=False, warned=False)
+            self.a.adb_server()                          # answering: nothing to start
+        self.assertEqual(started, [("start", "hyprazur-adb.service")])
+        unit = (REPO / "default/systemd/user/hyprazur-adb.service").read_text()
+        self.assertIn("server nodaemon", unit)
+        self.assertIn("hyprazur-adb.service", (REPO / "default/systemd/user/hyprazur-android.target").read_text())
 
     def test_health_recovers_only_on_a_new_healthy_run(self):
         h = self.a.Health(3, 1800)
