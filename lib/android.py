@@ -72,7 +72,7 @@ TICK = 5            # seconds between checks that Android's window is still open
 CHECK_EVERY = 3     # health check every CHECK_EVERY ticks
 BOOT_TIMEOUT = 180  # seconds for Android to boot (it takes ~20-60)
 OPEN_GRACE = 45     # seconds a companion (bot) gets to open the game itself
-DEFAULTS = {"maxRestarts": 3, "windowMinutes": 30, "width": 1280, "height": 720}
+DEFAULTS = {"maxRestarts": 3, "windowMinutes": 30, "width": 1280, "height": 720, "performance": True}
 
 
 # ------------------------------------------------------------------ helpers --
@@ -127,7 +127,8 @@ def feature_settings() -> dict:
         eff = settings.effective_flat(settings.flatten(settings.load_user(), schema), schema)
         out.update({"maxRestarts": eff["android.repair.maxRestarts"],
                     "windowMinutes": eff["android.repair.windowMinutes"],
-                    "width": eff["android.width"], "height": eff["android.height"]})
+                    "width": eff["android.width"], "height": eff["android.height"],
+                    "performance": eff["android.performance"]})
     except Exception as exc:  # noqa: BLE001 - a broken settings.json must not stop the game
         log(f"using default Android settings ({exc})")
     return out
@@ -487,9 +488,10 @@ class Health:
 
 
 class Supervisor:
-    def __init__(self, profile: dict, cfg: dict):
+    def __init__(self, profile: dict, cfg: dict, hold=None):
         self.p = profile
         self.cfg = cfg
+        self.hold = hold            # PerformanceHold: let go when Android is given up on
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -594,6 +596,8 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
+        if self.hold:
+            self.hold.release()     # no top clocks for an Android that's known to be broken
         notify(f"{self.p['name']}: stopped repairing Android",
                f"{why}. Too many restarts in {self.cfg['windowMinutes']} minutes; "
                "close and reopen the game, or run: hyprazur android repair full", "critical")
@@ -690,7 +694,55 @@ class Supervisor:
 
 # ---------------------------------------------------------------- commands --
 
+class PerformanceHold:
+    """The Performance power mode while an Android game runs (Android draws on the CPU), like
+    Steam games under CachyOS's game-performance — held by the watchdog itself: a small
+    `powerprofilesctl launch -p performance -- sleep infinity` that power-profiles-daemon
+    honours for as long as it lives. Anything missing or refused: logged, and the game runs
+    without it. The screen still locks when idle (a bot plays for hours with nobody there).
+    systemd stopping the watchdog's unit stops the holder with it."""
+
+    def __init__(self, enabled: bool):
+        self.enabled = enabled
+        self.proc = None
+
+    def start(self) -> bool:
+        if not self.enabled or self.proc:
+            return bool(self.proc)
+        try:
+            listing = subprocess.run(["powerprofilesctl", "list"], capture_output=True, text=True, timeout=10)
+            if listing.returncode != 0 or "performance:" not in listing.stdout:
+                log("performance mode: not available here; running without it")
+                return False
+            proc = subprocess.Popen(["powerprofilesctl", "launch", "-p", "performance", "-r", "HyprAzur: Android game",
+                                     "--", "sleep", "infinity"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        except (OSError, subprocess.SubprocessError) as exc:
+            log(f"performance mode: {exc}; running without it")
+            return False
+        try:
+            err = proc.communicate(timeout=3)[1]   # still running after 3 s: the hold is in place
+            log(f"performance mode refused ({(err or '').strip()[:200] or proc.returncode}); running without it")
+            return False
+        except subprocess.TimeoutExpired:
+            self.proc = proc
+            log("performance mode: on")
+            return True
+
+    def release(self) -> None:
+        if not self.proc:
+            return
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.proc = None
+        log("performance mode: off")
+
+
 def cmd_watchdog() -> int:
+    cfg = feature_settings()
     game = read_active()
     try:
         profile = load_profile(game) if game else None
@@ -701,7 +753,12 @@ def cmd_watchdog() -> int:
         log("no valid active game; stopping")
         user_unit("stop", TARGET, "--no-block")
         return 0
-    return Supervisor(profile, feature_settings()).run()
+    hold = PerformanceHold(bool(cfg["performance"]))
+    hold.start()
+    try:
+        return Supervisor(profile, cfg, hold).run()
+    finally:
+        hold.release()
 
 
 def cmd_launch(game_id: str) -> dict:

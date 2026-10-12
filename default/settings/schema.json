@@ -176,6 +176,7 @@
 
     "android.width": { "type": "int", "default": 1280, "min": 640, "max": 3840, "unit": "px", "domains": ["android"], "help": "Width of Android's screen (landscape when wider than tall). Game bots usually need exactly 1280 × 720. Applies the next time Android starts." },
     "android.height": { "type": "int", "default": 720, "min": 360, "max": 2160, "unit": "px", "domains": ["android"], "help": "Height of Android's screen. Applies the next time Android starts." },
+    "android.performance": { "type": "bool", "default": true, "domains": ["android"], "help": "Switch to the Performance power mode while an Android game runs, like Steam games started with game-performance (if power-profiles-daemon allows it; otherwise the game runs without it). Android draws on the CPU, so it gets the highest clocks. The screen still locks when you're away (a bot can play for hours). Applies the next time you open the game." },
     "android.repair.maxRestarts": { "type": "int", "default": 3, "min": 1, "max": 20, "domains": ["android"], "help": "How many times Android may be restarted automatically (hung, crashed, no internet) within the window below before HyprAzur stops trying and tells you." },
     "android.repair.windowMinutes": { "type": "int", "default": 30, "min": 5, "max": 1440, "unit": "min", "domains": ["android"], "help": "The time window for the restart limit above." },
     "gaming.mangohud.metrics": { "type": "list", "default": ["gpu_stats", "gpu_temp", "cpu_stats", "cpu_temp", "vram", "ram", "fps", "frametime", "frame_timing"], "domains": ["themed"] },

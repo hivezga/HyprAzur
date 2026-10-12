@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -303,8 +304,49 @@ class TestSettings(AndroidTestCase):
     def test_feature_settings_defaults(self):
         cfg = self.a.feature_settings()
         self.assertEqual((cfg["width"], cfg["height"], cfg["maxRestarts"]), (1280, 720, 3))
+        self.assertTrue(cfg["performance"])
         self.assertEqual(self.a.SERIAL, "192.168.240.112:5555")
 
+    def test_performance_hold(self):
+        class Proc:
+            def __init__(self, alive, err=""):
+                self.alive, self.err, self.returncode, self.terminated = alive, err, (None if alive else 1), False
+            def communicate(self, timeout=None):
+                if self.alive:
+                    raise self_a.subprocess.TimeoutExpired("powerprofilesctl", timeout)
+                return "", self.err
+            def terminate(self): self.terminated = True
+            def wait(self, timeout=None): return 0
+            def kill(self): pass
+        self_a = self.a
+        listing = mock.Mock(returncode=0, stdout="* balanced:\n  performance:\n")
+        # Held while the game runs, let go at the end.
+        proc = Proc(alive=True)
+        with mock.patch.object(self.a.subprocess, "run", lambda *a, **k: listing), \
+             mock.patch.object(self.a.subprocess, "Popen", lambda *a, **k: proc):
+            hold = self.a.PerformanceHold(True)
+            self.assertTrue(hold.start())
+            hold.release()
+            self.assertTrue(proc.terminated)
+        # Refused (polkit, no daemon): the game runs anyway.
+        with mock.patch.object(self.a.subprocess, "run", lambda *a, **k: listing), \
+             mock.patch.object(self.a.subprocess, "Popen", lambda *a, **k: Proc(alive=False, err="Failed to communicate")):
+            self.assertFalse(self.a.PerformanceHold(True).start())
+        # No powerprofilesctl at all.
+        def missing(*a, **k):
+            raise FileNotFoundError("powerprofilesctl")
+        with mock.patch.object(self.a.subprocess, "run", missing):
+            self.assertFalse(self.a.PerformanceHold(True).start())
+        # Off in Settings: nothing runs.
+        with mock.patch.object(self.a.subprocess, "run", missing):
+            self.assertFalse(self.a.PerformanceHold(False).start())
+
+    def test_give_up_lets_go_of_the_hold(self):
+        hold = mock.Mock()
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, hold)
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None):
+            sup.give_up("Android keeps failing")
+        hold.release.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
