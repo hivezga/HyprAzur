@@ -312,10 +312,14 @@ class TestSettings(AndroidTestCase):
         a = self.a
         state = {"listed": listed}
 
+        procs = {}
+
         class Proc:
             def __init__(self, *args, **kw):
                 self.returncode = None if alive else 1
                 self.terminated = False
+                self.pid = 900000 + len(procs)          # never signalled: killpg is faked below
+                procs[self.pid] = self
             def poll(self): return self.returncode
             def terminate(self): self.terminated, self.returncode = True, -15
             def wait(self, timeout=None): return self.returncode
@@ -328,6 +332,7 @@ class TestSettings(AndroidTestCase):
                 return None                                   # couldn't ask
             return mock.Mock(returncode=0, stdout=('aa{sv} 1 3 "Reason" s "%s"' % a.PerformanceHold.REASON) if state["listed"] else "aa{sv} 0")
         patches = [mock.patch.object(a, "run", run), mock.patch.object(a.subprocess, "Popen", Proc),
+                   mock.patch.object(a.os, "killpg", lambda pid, sig: procs[pid].terminate()),
                    mock.patch.object(a.time, "sleep", lambda s: None), mock.patch.object(a, "log", lambda m: None)]
         for p in patches:
             p.start()
@@ -427,6 +432,28 @@ class TestSettings(AndroidTestCase):
              mock.patch.object(self.a, "unit_show", lambda *a: {"ActiveState": "inactive", "InvocationID": "run-7"}):
             sup.give_up("Android didn't finish starting")
         self.assertEqual(sup.health.gave_up_on, "run-7")      # systemd keeps a stopped unit's last run
+
+    def test_no_adb_without_the_shared_server(self):
+        ran = []
+        self.a._adb.update(down_until=0.0, warned_at=None)
+        with mock.patch.object(self.a, "tcp_ready", lambda hp: False), \
+             mock.patch.object(self.a, "user_unit", lambda *a, **k: True), \
+             mock.patch.object(self.a, "run", lambda cmd, timeout=10: ran.append(cmd)), \
+             mock.patch.object(self.a.time, "sleep", lambda s: None), \
+             mock.patch.object(self.a, "log", lambda m: None):
+            self.assertIsNone(self.a.adb("devices"))
+            self.assertIsNone(self.a.adb("devices"))     # remembered: no second wait
+        self.assertEqual(ran, [])                        # no client ever ran (it'd start its own server)
+        self.a._adb.update(down_until=0.0, warned_at=None)
+
+    def test_give_up_keeps_the_session(self):
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
+        sup.window.closed([{"class": "Waydroid"}])      # the window was seen…
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
+             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-1"}):
+            sup.give_up("Android didn't finish starting")
+        for _ in range(5):                               # …and restart() closed it: not you
+            self.assertFalse(sup.window.closed([]))
 
     def test_adb_server_is_its_own_unit(self):
         up, started = [False], []

@@ -217,34 +217,39 @@ def installed() -> bool:
 
 
 ADB_UNIT = "hyprazur-adb.service"
-# The adb the server unit runs too (a different version kills the server as a mismatch).
-ADB = "/usr/bin/adb" if os.path.exists("/usr/bin/adb") else "adb"
-_adb_warned_at = None
+# The adb the server unit runs (android-tools): one binary for the unit and every call here.
+ADB = "/usr/bin/adb"
+_adb = {"warned_at": None, "down_until": 0.0}
 
 
-def adb_server() -> None:
-    """The shared adb server (the watchdog, the bots, the Azur Lane edition) runs as its own
-    unit, hyprazur-adb.service: started by some adb client it would live in that client's unit
-    and die when it stops. Every adb call here comes through this first: a local port check,
-    and only when nothing answers the unit is started (without waiting on systemctl) and given
-    a few seconds. Still nothing is logged (every 10 minutes at most)."""
-    global _adb_warned_at
+def adb_server() -> bool:
+    """Is the shared adb server up? It runs as its own unit, hyprazur-adb.service: started by
+    some adb client instead, it would live in that client's unit and die when it stops (taking
+    the bots' adb with it). Nothing answering on 5037: the unit is started (without waiting on
+    systemctl) and given 3 seconds; still nothing is remembered for 30 seconds (no call waits
+    again meanwhile) and logged (every 10 minutes at most)."""
     if tcp_ready("127.0.0.1:5037"):
-        return
+        return True
+    if time.monotonic() < _adb["down_until"]:
+        return False
     user_unit("start", ADB_UNIT, "--no-block", timeout=5)
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
         time.sleep(0.2)
         if tcp_ready("127.0.0.1:5037"):
-            return
-    if _adb_warned_at is None or time.monotonic() - _adb_warned_at > 600:
-        _adb_warned_at = time.monotonic()
-        log(f"adb server: {ADB_UNIT} isn't listening (systemctl --user status hyprazur-adb)")
+            return True
+    _adb["down_until"] = time.monotonic() + 30
+    if _adb["warned_at"] is None or time.monotonic() - _adb["warned_at"] > 600:
+        _adb["warned_at"] = time.monotonic()
+        log(f"adb server: {ADB_UNIT} isn't listening (systemctl --user status hyprazur-adb); adb waits for it")
+    return False
 
 
 def adb(*args: str, timeout: float = 10) -> subprocess.CompletedProcess | None:
-    """adb, with the shared server up as its own unit first."""
-    adb_server()
+    """adb, only through the shared server: if it isn't up, no adb runs (the client would start
+    a server of its own inside the caller's unit); None, like a call that failed."""
+    if not adb_server():
+        return None
     return run([ADB, *args], timeout)
 
 
@@ -645,6 +650,9 @@ class Supervisor:
         # (Health's own id can be a run behind). Unknown: no automatic recovery, so it can never
         # be a wrong run — `hyprazur android repair full` still brings everything back.
         self.health.gave_up, self.health.healthy = True, ("", 0)
+        # restart() closed Android's window itself: only a window seen again and then closed
+        # means you closed the game.
+        self.window.reset()
         u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
         if not u.get("InvocationID") and u.get("ActiveState") not in ("inactive", "failed"):
             time.sleep(0.5)                  # between runs: look once more
@@ -747,6 +755,8 @@ class Supervisor:
                 self.restart("Android stopped responding")
             elif action == "give-up":
                 self.give_up("Android keeps failing")
+            elif self.health.gave_up:
+                pass                # given up: hands off the game until Android is back (recovered)
             elif self.game_anr >= 2:
                 # Its "isn't responding" dialog has stayed up for two checks (a slow load clears it).
                 self.game_anr = 0
@@ -819,7 +829,8 @@ class PerformanceHold:
                 return False
             try:
                 proc = subprocess.Popen(["powerprofilesctl", "launch", "-p", "performance", "-r", self.REASON,
-                                         "--", "sleep", "infinity"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                         "--", "sleep", "infinity"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        start_new_session=True)   # its own group: see _end()
             except OSError as exc:
                 log(f"performance mode: {exc}; running without it")
                 return False
@@ -897,11 +908,19 @@ class PerformanceHold:
 
     @staticmethod
     def _end(proc) -> None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        """The holder and its `sleep` together (a holder ended before it set up its signal
+        handler would leave the sleep behind)."""
+        import signal
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                proc.wait(timeout=5)
+                return
+            except subprocess.TimeoutExpired:
+                continue
 
 
 def cmd_watchdog() -> int:
@@ -929,8 +948,8 @@ def cmd_launch(game_id: str) -> dict:
     profile = load_profile(game_id)
     if not installed():
         raise ValueError("Android (Waydroid) isn't set up yet: run hyprazur android setup")
-    if not shutil.which(ADB):
-        raise ValueError("adb is missing: run hyprazur android setup")
+    if not os.access(ADB, os.X_OK):
+        raise ValueError("adb is missing (android-tools): run hyprazur android setup")
     current = read_active()
     if unit_active(TARGET) and session_ending():
         # Reopened right after closing the window: finish that shutdown, then start over.
