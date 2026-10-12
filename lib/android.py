@@ -41,6 +41,7 @@ HOME = Path.home()
 HYPRAZUR = Path(os.environ.get("HYPRAZUR_PATH", HOME / ".local/share/hyprazur"))
 PROFILES = HOME / ".config/hyprazur/android"
 STATE = HOME / ".local/state/hyprazur/android"
+GAVE_UP = STATE / "android-gave-up"   # the watchdog stopped repairing: a reopen starts over
 ACTIVE = STATE / "active.json"
 APPS = HOME / ".local/share/applications"
 ENTRY_PREFIX = "hyprazur-android-"
@@ -651,8 +652,12 @@ class Supervisor:
         # be a wrong run — `hyprazur android repair full` still brings everything back.
         self.health.gave_up, self.health.healthy = True, ("", 0)
         # restart() closed Android's window itself: only a window seen again and then closed
-        # means you closed the game.
-        self.window.reset()
+        # means you closed the game — unless you were already closing it (that still counts).
+        if not self.window.gone:
+            self.window.reset()
+        # Reopening the game now starts a fresh session (cmd_launch reads this).
+        STATE.mkdir(parents=True, exist_ok=True)
+        GAVE_UP.write_text(f"{int(time.time())}\n")
         u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
         if not u.get("InvocationID") and u.get("ActiveState") not in ("inactive", "failed"):
             time.sleep(0.5)                  # between runs: look once more
@@ -740,6 +745,7 @@ class Supervisor:
             if action == "recovered":
                 # Like a relaunch: the companions restart and the game opens (Android already runs).
                 log("Android is back after a give-up: repairs on, companions and game back")
+                GAVE_UP.unlink(missing_ok=True)
                 notify(f"{self.p['name']}: Android is back", "Repairs are on again.")
                 if self.bring_up():
                     if self.hold:
@@ -838,6 +844,7 @@ class PerformanceHold:
             while time.monotonic() < deadline and not token.is_set():
                 if proc.poll() is not None:
                     log(f"performance mode refused (powerprofilesctl exited {proc.returncode}); running without it")
+                    self._end(proc)
                     return False
                 if self.held():
                     if token.is_set():
@@ -862,6 +869,7 @@ class PerformanceHold:
                 return
             if self.proc.poll() is not None:
                 log("performance mode: its holder ended; taking it again")
+                self._end(self.proc)            # whatever it left behind in its group
                 self.proc, retake = None, True
             elif self.held() is False:
                 log("performance mode: released by power-profiles-daemon (a profile chosen by hand, "
@@ -935,6 +943,7 @@ def cmd_watchdog() -> int:
         log("no valid active game; stopping")
         user_unit("stop", TARGET, "--no-block")
         return 0
+    GAVE_UP.unlink(missing_ok=True)
     adb_server()                    # normally up already: the session's target wants it
     hold = PerformanceHold(bool(cfg["performance"]))
     hold.start()                    # in the background: Android starts booting meanwhile
@@ -951,9 +960,11 @@ def cmd_launch(game_id: str) -> dict:
     if not os.access(ADB, os.X_OK):
         raise ValueError("adb is missing (android-tools): run hyprazur android setup")
     current = read_active()
-    if unit_active(TARGET) and session_ending():
-        # Reopened right after closing the window: finish that shutdown, then start over.
+    if unit_active(TARGET) and (GAVE_UP.exists() or session_ending()):
+        # Reopened right after closing the window, or after the watchdog gave up on Android:
+        # finish that session, then start over.
         user_unit("stop", TARGET, timeout=60)
+        GAVE_UP.unlink(missing_ok=True)
     if unit_active(TARGET):
         if current and current != game_id:
             raise ValueError(f"{current} is running; close it first (hyprazur android stop)")

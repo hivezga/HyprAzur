@@ -446,6 +446,15 @@ class TestSettings(AndroidTestCase):
         self.assertEqual(ran, [])                        # no client ever ran (it'd start its own server)
         self.a._adb.update(down_until=0.0, warned_at=None)
 
+    def test_a_close_already_being_counted_survives_a_give_up(self):
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
+        sup.window.closed([{"class": "Waydroid"}])
+        sup.window.closed([])                            # you closed it: one tick counted
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
+             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-1"}):
+            sup.give_up("Android keeps failing")
+        self.assertTrue(sup.window.closed([]))           # still closes the session
+
     def test_give_up_keeps_the_session(self):
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
         sup.window.closed([{"class": "Waydroid"}])      # the window was seen…
