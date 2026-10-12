@@ -217,27 +217,40 @@ def installed() -> bool:
 
 
 ADB_UNIT = "hyprazur-adb.service"
+_adb_warned = [0.0]
 
 
 def adb_server() -> None:
     """The shared adb server (the watchdog, the bots, the Azur Lane edition) runs as its own
-    unit, hyprazur-adb.service: started from some unit's first adb call it would live in that
-    unit and die when it stops. The game session's target wants it; tools call this first."""
+    unit, hyprazur-adb.service: started by some adb client it would live in that client's unit
+    and die when it stops. Every adb call here comes through this first (a local port check;
+    the unit is started only when nothing answers). Failing that is logged (every 10 minutes
+    at most): adb would then start its own server wherever it runs."""
     if tcp_ready("127.0.0.1:5037"):
         return
-    user_unit("start", ADB_UNIT, timeout=15)
+    started = user_unit("start", ADB_UNIT, timeout=15)
     deadline = time.monotonic() + 5
     while not tcp_ready("127.0.0.1:5037") and time.monotonic() < deadline:
         time.sleep(0.2)
+    if not tcp_ready("127.0.0.1:5037") and time.monotonic() - _adb_warned[0] > 600:
+        _adb_warned[0] = time.monotonic()
+        log(f"adb server: {ADB_UNIT} {'started but not listening' if started else 'could not start'} "
+            "(systemctl --user status hyprazur-adb)")
+
+
+def adb(*args: str, timeout: float = 10) -> subprocess.CompletedProcess | None:
+    """adb, with the shared server up as its own unit first."""
+    adb_server()
+    return run(["adb", *args], timeout)
 
 
 def adb_shell(command: str, timeout: float = 8) -> str | None:
-    r = run(["adb", "-s", SERIAL, "shell", command], timeout)
+    r = adb("-s", SERIAL, "shell", command, timeout=timeout)
     if r is None or r.returncode != 0:
         # Android drops off adb (a network device) when it restarts: connect again. Never
         # disconnect or kill the server: the bots share it.
-        run(["adb", "connect", SERIAL], 5)
-        r = run(["adb", "-s", SERIAL, "shell", command], timeout)
+        adb("connect", SERIAL, timeout=5)
+        r = adb("-s", SERIAL, "shell", command, timeout=timeout)
     if r is None or r.returncode != 0:
         return None
     return r.stdout.strip()
@@ -354,8 +367,8 @@ def authorize_adb() -> None:
     if not (WAYDROID_DATA / "misc/adb").is_dir():
         return  # Android hasn't created its data yet
     if root_unit("adb-key"):
-        run(["adb", "disconnect", SERIAL], 5)
-        run(["adb", "connect", SERIAL], 5)
+        adb("disconnect", SERIAL, timeout=5)
+        adb("connect", SERIAL, timeout=5)
 
 
 def waydroid_props(cfg: dict) -> dict:
@@ -628,11 +641,16 @@ class Supervisor:
         # (Health's own id can be a run behind). Unknown: no automatic recovery, so it can never
         # be a wrong run — `hyprazur android repair full` still brings everything back.
         self.health.gave_up, self.health.healthy = True, ("", 0)
-        run_id = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
-        if not run_id:                       # between runs: look once more
-            time.sleep(0.5)
-            run_id = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
-        self.health.gave_up_on = run_id
+        u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
+        if not u.get("InvocationID") and u.get("ActiveState") not in ("inactive", "failed"):
+            time.sleep(0.5)                  # between runs: look once more
+            u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
+        if u.get("InvocationID"):
+            self.health.gave_up_on = u["InvocationID"]
+        elif u.get("ActiveState") in ("inactive", "failed"):
+            self.health.gave_up_on = "stopped"   # Android isn't running: any later run is a new one
+        else:
+            self.health.gave_up_on = ""          # systemd didn't say: no automatic recovery
         if self.hold:
             self.hold.pause()       # no top clocks for an Android that's known to be broken
         notify(f"{self.p['name']}: stopped repairing Android",

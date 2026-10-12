@@ -423,6 +423,10 @@ class TestSettings(AndroidTestCase):
             sup.give_up("Android keeps failing")
         self.assertEqual(sup.health.gave_up_on, "")     # unknown: no automatic recovery (never a wrong run)
         self.assertTrue(sup.health.gave_up)             # really given up (also after a failed recovery)
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
+             mock.patch.object(self.a, "unit_show", lambda *a: {"ActiveState": "inactive"}):
+            sup.give_up("Android didn't finish starting")
+        self.assertEqual(sup.health.gave_up_on, "stopped")   # not running: the next run is a new one
 
     def test_adb_server_is_its_own_unit(self):
         up, started = [False], []
@@ -436,6 +440,8 @@ class TestSettings(AndroidTestCase):
         self.assertEqual(started, [("start", "hyprazur-adb.service")])
         unit = (REPO / "default/systemd/user/hyprazur-adb.service").read_text()
         self.assertIn("server nodaemon", unit)
+        self.assertIn("Restart=always", unit)
+        self.assertIn("hyprazur-adb.service", (REPO / "migrations/0014-adb-server-unit.sh").read_text())
         self.assertIn("hyprazur-adb.service", (REPO / "default/systemd/user/hyprazur-android.target").read_text())
 
     def test_health_recovers_only_on_a_new_healthy_run(self):

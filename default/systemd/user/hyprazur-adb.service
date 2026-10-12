@@ -1,10 +1,14 @@
 [Unit]
 Description=HyprAzur: the adb server (shared by the Android watchdog, game bots and tools)
-# Its own unit: started by whichever process ran adb first, the server would live in that
-# process's unit and die when that unit stops, taking everyone's adb with it.
+# Its own unit: started by whichever adb client came first, the server would live in that
+# client's unit and die when that unit stops, taking everyone's adb with it.
+StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/adb -L tcp:localhost:5037 server nodaemon
-# A server someone else started already has the port: this then fails, and that one serves.
-Restart=on-failure
-RestartSec=2
+# The adb on the session's PATH, the same one lib/android.py runs (a different version would
+# kill this server as a mismatch).
+ExecStart=/usr/bin/env adb -L tcp:localhost:5037 server nodaemon
+# Back after `adb kill-server` too (it exits 0). A server someone else started holds the port:
+# this keeps trying, slowly, and takes over once that one is gone.
+Restart=always
+RestartSec=5
