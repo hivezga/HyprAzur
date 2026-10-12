@@ -318,7 +318,7 @@ class TestSettings(AndroidTestCase):
             def __init__(self, *args, **kw):
                 self.returncode = None if alive else 1
                 self.terminated = False
-                self.pid = 900000 + len(procs)          # never signalled: killpg is faked below
+                self.pid = 900000 + len(procs)          # never signalled: the group lookup and kill are faked
                 procs[self.pid] = self
             def poll(self): return self.returncode
             def terminate(self): self.terminated, self.returncode = True, -15
@@ -332,7 +332,8 @@ class TestSettings(AndroidTestCase):
                 return None                                   # couldn't ask
             return mock.Mock(returncode=0, stdout=('aa{sv} 1 3 "Reason" s "%s"' % a.PerformanceHold.REASON) if state["listed"] else "aa{sv} 0")
         patches = [mock.patch.object(a, "run", run), mock.patch.object(a.subprocess, "Popen", Proc),
-                   mock.patch.object(a.os, "killpg", lambda pid, sig: procs[pid].terminate()),
+                   mock.patch.object(a, "_group_members", lambda g: [g] if g in procs and not procs[g].terminated else []),
+                   mock.patch.object(a.os, "kill", lambda pid, sig: procs[pid].terminate()),
                    mock.patch.object(a.time, "sleep", lambda s: None), mock.patch.object(a, "log", lambda m: None)]
         for p in patches:
             p.start()
@@ -375,28 +376,38 @@ class TestSettings(AndroidTestCase):
         self.assertFalse(hold.dropped)
         self.assertIsNotNone(hold.proc)
 
-    def test_a_pause_before_the_take_wins(self):
-        self.hold_env()
-        hold = self.a.PerformanceHold(True)
-        hold.pause()
-        self.assertFalse(hold.take())
-        self.assertIsNone(hold.proc)
-
-    def test_a_pause_during_the_confirmation_wins(self):
+    def test_a_release_during_the_confirmation_wins(self):
         self.hold_env()
         hold = self.a.PerformanceHold(True)
         real_held = hold.held
 
-        def held_then_paused():
+        def held_then_released():
             answer = real_held()
-            hold.pause()            # the main loop gives up while the take is confirming
+            hold.release()          # a give-up while the take is confirming
             return answer
-        hold.held = held_then_paused
+        hold.held = held_then_released
         before = set(self.a.threading.enumerate())
         hold.take()
         for t in set(self.a.threading.enumerate()) - before:
             t.join(timeout=2)
         self.assertIsNone(hold.proc)
+
+    def test_give_up_lets_go_and_stops_repairing(self):
+        hold = mock.Mock()
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, hold)
+        sup.window.closed([{"class": "Waydroid"}])      # Android's window is up
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None):
+            sup.give_up("Android keeps failing")
+        hold.release.assert_called_once()
+        self.assertTrue(sup.health.gave_up)
+        self.assertIsNone(sup.health.decide({"android": True, "adb": True, "booted": True}, 0))
+        self.assertFalse(sup.ended)                      # stays until you close the window
+
+    def test_give_up_before_any_window_ends_the_session(self):
+        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
+        with mock.patch.object(self.a, "notify", lambda *a, **k: None):
+            sup.give_up("Android didn't finish starting")
+        self.assertTrue(sup.ended)                       # nothing to close: reopening starts over
 
     def test_a_release_while_a_take_holds_the_lock_finishes_after_it(self):
         self.hold_env()
@@ -410,29 +421,6 @@ class TestSettings(AndroidTestCase):
             t.join(timeout=2)
         self.assertIsNone(hold.proc)                    # _finish let go of it afterwards
 
-    def test_give_up_pauses_the_hold_and_records_the_run(self):
-        hold = mock.Mock()
-        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, hold)
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-2"}):
-            sup.give_up("Android keeps failing")
-        hold.pause.assert_called_once()
-        self.assertEqual(sup.health.gave_up_on, "run-2")
-
-    def test_give_up_without_an_answer_from_systemd_never_recovers_a_wrong_run(self):
-        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
-        sup.health.android_id = "run-1"
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {}), \
-             mock.patch.object(self.a.time, "sleep", lambda s: None):
-            sup.give_up("Android keeps failing")
-        self.assertEqual(sup.health.gave_up_on, "")     # unknown: no automatic recovery (never a wrong run)
-        self.assertTrue(sup.health.gave_up)             # really given up (also after a failed recovery)
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {"ActiveState": "inactive", "InvocationID": "run-7"}):
-            sup.give_up("Android didn't finish starting")
-        self.assertEqual(sup.health.gave_up_on, "run-7")      # systemd keeps a stopped unit's last run
-
     def test_no_adb_without_the_shared_server(self):
         ran = []
         self.a._adb.update(down_until=0.0, warned_at=None)
@@ -445,24 +433,6 @@ class TestSettings(AndroidTestCase):
             self.assertIsNone(self.a.adb("devices"))     # remembered: no second wait
         self.assertEqual(ran, [])                        # no client ever ran (it'd start its own server)
         self.a._adb.update(down_until=0.0, warned_at=None)
-
-    def test_a_close_already_being_counted_survives_a_give_up(self):
-        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
-        sup.window.closed([{"class": "Waydroid"}])
-        sup.window.closed([])                            # you closed it: one tick counted
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-1"}):
-            sup.give_up("Android keeps failing")
-        self.assertTrue(sup.window.closed([]))           # still closes the session
-
-    def test_give_up_keeps_the_session(self):
-        sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
-        sup.window.closed([{"class": "Waydroid"}])      # the window was seen…
-        with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {"InvocationID": "run-1"}):
-            sup.give_up("Android didn't finish starting")
-        for _ in range(5):                               # …and restart() closed it: not you
-            self.assertFalse(sup.window.closed([]))
 
     def test_adb_server_is_its_own_unit(self):
         up, started = [False], []
@@ -481,18 +451,7 @@ class TestSettings(AndroidTestCase):
         self.assertIn("hyprazur-adb.service", (REPO / "migrations/0015-adb-server-unit-link.sh").read_text())
         self.assertIn("hyprazur-adb.service", (REPO / "default/systemd/user/hyprazur-android.target").read_text())
 
-    def test_health_recovers_only_on_a_new_healthy_run(self):
-        h = self.a.Health(3, 1800)
-        h.gave_up, h.gave_up_on = True, "run-2"
-        good = {"android": True, "adb": True, "booted": True, "androidId": "run-2"}
-        self.assertIsNone(h.decide(good, 0))                    # the run it gave up on
-        self.assertIsNone(h.decide({**good, "androidId": "run-3", "uiHung": True}, 0))
-        self.assertIsNone(h.decide({**good, "androidId": "run-3"}, 0))         # healthy once: not yet
-        self.assertIsNone(h.decide({**good, "androidId": "run-4"}, 0))         # another run: counts from 1
-        self.assertEqual(h.decide({**good, "androidId": "run-4"}, 0), "recovered")
-        self.assertFalse(h.gave_up)
-        h.gave_up, h.gave_up_on = True, ""                       # don't know which run: never
-        self.assertIsNone(h.decide({**good, "androidId": "run-9"}, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

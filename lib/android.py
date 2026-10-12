@@ -41,7 +41,6 @@ HOME = Path.home()
 HYPRAZUR = Path(os.environ.get("HYPRAZUR_PATH", HOME / ".local/share/hyprazur"))
 PROFILES = HOME / ".config/hyprazur/android"
 STATE = HOME / ".local/state/hyprazur/android"
-GAVE_UP = STATE / "android-gave-up"   # the watchdog stopped repairing: a reopen starts over
 ACTIVE = STATE / "active.json"
 APPS = HOME / ".local/share/applications"
 ENTRY_PREFIX = "hyprazur-android-"
@@ -465,8 +464,6 @@ class Health:
         self.restarts = deque()
         self.android_id = ""
         self.gave_up = False
-        self.gave_up_on = ""        # the Android run (unit InvocationID) it gave up on
-        self.healthy = ("", 0)      # after a give-up: (a new run, checks in a row it looked healthy)
         self.dead = 0
         self.net_fails = 0
         self.net_repairs = 0
@@ -503,17 +500,6 @@ class Health:
 
     def decide(self, p: dict, now: float) -> str | None:
         if self.gave_up:
-            # Android started again (by hand) and healthy: a new baseline, repairs back on.
-            healthy_new = (self.gave_up_on and p.get("androidId") and p["androidId"] != self.gave_up_on and p.get("android")
-                           and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung"))
-            run_id, count = self.healthy
-            self.healthy = (p["androidId"], count + 1 if run_id == p["androidId"] else 1) if healthy_new else ("", 0)
-            if self.healthy[1] >= 2:
-                self.gave_up, self.gave_up_on, self.healthy = False, "", ("", 0)
-                self.restarts.clear()
-                self.net_repairs = 0
-                self.started(p["androidId"], p.get("sf", ""))
-                return "recovered"
             return None
         # Android's unit was started again underneath us (e.g. by hand): Android is back, the game isn't.
         if p.get("android") and p.get("androidId") and self.android_id and p["androidId"] != self.android_id:
@@ -542,7 +528,8 @@ class Supervisor:
     def __init__(self, profile: dict, cfg: dict, hold=None):
         self.p = profile
         self.cfg = cfg
-        self.hold = hold            # PerformanceHold: paused while Android is given up on
+        self.hold = hold            # PerformanceHold: let go of when Android is given up on
+        self.ended = False          # given up before Android's window ever showed: end the session
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -647,31 +634,18 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
-        # Given up for real (also after a recovery that didn't hold), on the run the unit has now
-        # (Health's own id can be a run behind). Unknown: no automatic recovery, so it can never
-        # be a wrong run — `hyprazur android repair full` still brings everything back.
-        self.health.gave_up, self.health.healthy = True, ("", 0)
-        # restart() closed Android's window itself: only a window seen again and then closed
-        # means you closed the game — unless you were already closing it (that still counts).
-        if not self.window.gone:
-            self.window.reset()
-        # Reopening the game now starts a fresh session (cmd_launch reads this).
-        STATE.mkdir(parents=True, exist_ok=True)
-        GAVE_UP.write_text(f"{int(time.time())}\n")
-        u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
-        if not u.get("InvocationID") and u.get("ActiveState") not in ("inactive", "failed"):
-            time.sleep(0.5)                  # between runs: look once more
-            u = unit_show(WAYDROID_UNIT, "InvocationID", "ActiveState")
-        # systemd keeps the last run's id on a stopped unit too, so a later run is always a new
-        # id; "stopped" only covers a unit that never ran.
-        if u.get("InvocationID"):
-            self.health.gave_up_on = u["InvocationID"]
-        elif u.get("ActiveState") in ("inactive", "failed"):
-            self.health.gave_up_on = "stopped"
-        else:
-            self.health.gave_up_on = ""          # systemd didn't say: no automatic recovery
+        """Stop repairing (until the game is opened again) and let go of the Performance mode.
+        If Android's window never came up there's nothing to look at or close: the session ends,
+        and reopening the game starts over. Otherwise it stays until you close the window."""
+        self.health.gave_up = True
         if self.hold:
-            self.hold.pause()       # no top clocks for an Android that's known to be broken
+            self.hold.release()     # no top clocks for an Android that's known to be broken
+        if not self.window.seen:
+            self.ended = True
+            notify(f"{self.p['name']}: Android didn't start",
+                   f"{why}. Too many restarts in {self.cfg['windowMinutes']} minutes; open the game again to "
+                   "try once more, or run: hyprazur android repair full", "critical")
+            return
         notify(f"{self.p['name']}: stopped repairing Android",
                f"{why}. Too many restarts in {self.cfg['windowMinutes']} minutes; "
                "close and reopen the game, or run: hyprazur android repair full", "critical")
@@ -715,6 +689,12 @@ class Supervisor:
         notify(f"{self.p['name']} closed", "Android and its companions were stopped.")
         user_unit("stop", TARGET, "--no-block")
 
+    def end(self) -> None:
+        """The session ends without a window to close (given up before Android showed)."""
+        log("given up before Android's window showed: ending the session")
+        self.stop_companions()
+        user_unit("stop", TARGET, "--no-block")
+
     def run(self) -> int:
         notify(f"Starting {self.p['name']}…", "Android is booting.")
         if not self.bring_up():
@@ -727,6 +707,9 @@ class Supervisor:
                 self.restart("Android didn't finish starting")
         tick = 0
         while True:
+            if self.ended:          # given up before Android's window ever showed
+                self.end()
+                return 0
             time.sleep(TICK)
             if self.closed():
                 self.shutdown()
@@ -742,17 +725,7 @@ class Supervisor:
             self.game_anr = self.game_anr + 1 if probe.get("gameHung") else 0
             if self.hold:
                 self.hold.check()
-            if action == "recovered":
-                # Like a relaunch: the companions restart and the game opens (Android already runs).
-                log("Android is back after a give-up: repairs on, companions and game back")
-                GAVE_UP.unlink(missing_ok=True)
-                notify(f"{self.p['name']}: Android is back", "Repairs are on again.")
-                if self.bring_up():
-                    if self.hold:
-                        self.hold.resume()
-                else:
-                    self.give_up("Android came back but didn't finish starting")
-            elif action == "net-repair":
+            if action == "net-repair":
                 notify(f"{self.p['name']}: Android lost internet", "Reconnecting…")
                 net_repair()
             elif action == "relaunch":
@@ -762,7 +735,7 @@ class Supervisor:
             elif action == "give-up":
                 self.give_up("Android keeps failing")
             elif self.health.gave_up:
-                pass                # given up: hands off the game until Android is back (recovered)
+                pass                # given up: hands off the game until it's opened again
             elif self.game_anr >= 2:
                 # Its "isn't responding" dialog has stayed up for two checks (a slow load clears it).
                 self.game_anr = 0
@@ -794,8 +767,8 @@ class PerformanceHold:
     check() (every health check): a holder that died is replaced; a hold the daemon no longer
     lists while the holder lives means a profile was chosen by hand (or the daemon restarted)
     — logged, and not taken back: your choice wins. Not being able to ask changes nothing.
-    pause() while Android is given up on, resume() once it's back. Nothing here waits on a
-    take in progress: pause/release cancel it and it cleans up after itself."""
+    release() (a give-up, the end of the session) never waits on a take in progress: it
+    cancels it and the take cleans up after itself."""
 
     REASON = "HyprAzur: Android game"
     CONFIRM = 15            # seconds for power-profiles-daemon to list the hold
@@ -806,7 +779,6 @@ class PerformanceHold:
         self.enabled = enabled
         self.proc = None
         self.dropped = False    # released by the daemon (your choice): stays released
-        self.paused = False
         self.lock = threading.Lock()
         self.cancel = threading.Event()     # this take's token (a new one per start())
 
@@ -818,14 +790,14 @@ class PerformanceHold:
         return f'"{self.REASON}"' in r.stdout
 
     def start(self) -> None:
-        if self.enabled and not self.dropped and not self.paused:
+        if self.enabled and not self.dropped:
             self.cancel = threading.Event()  # a fresh token: an older, cancelled take stays cancelled
             threading.Thread(target=self.take, args=(self.cancel,), daemon=True).start()
 
     def take(self, token: threading.Event | None = None) -> bool:
         token = token or self.cancel
         with self.lock:
-            if self.paused or self.dropped or token.is_set():
+            if self.dropped or token.is_set():
                 return False
             if self.proc and self.proc.poll() is None:
                 return True
@@ -881,15 +853,6 @@ class PerformanceHold:
         if retake:
             self.start()
 
-    def pause(self) -> None:
-        self.paused = True
-        self.release()
-
-    def resume(self) -> None:
-        if self.paused:
-            self.paused = False
-            self.start()
-
     def release(self) -> None:
         """Never waits: a take in progress is cancelled, and whatever it ends up holding is let
         go right after it (in the background)."""
@@ -916,19 +879,39 @@ class PerformanceHold:
 
     @staticmethod
     def _end(proc) -> None:
-        """The holder and its `sleep` together (a holder ended before it set up its signal
-        handler would leave the sleep behind)."""
+        """The holder and its `sleep` (a holder ended before it set up its signal handler would
+        leave the sleep behind). Only processes found in its group in /proc are signalled, so
+        a process id reused after they're gone is never hit."""
         import signal
+        group = proc.pid                    # start_new_session: the holder leads its own group
         for sig in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(proc.pid, sig)
-            except (ProcessLookupError, PermissionError):
-                pass
+            for pid in _group_members(group):
+                try:
+                    os.kill(pid, sig)
+                except (ProcessLookupError, PermissionError):
+                    pass
             try:
                 proc.wait(timeout=5)
-                return
             except subprocess.TimeoutExpired:
                 continue
+            if not _group_members(group):
+                return
+
+
+def _group_members(pgid: int) -> list[int]:
+    """Our processes in process group `pgid` (from /proc)."""
+    out = []
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            stat = (d / "stat").read_text()
+            fields = stat[stat.rindex(")") + 2:].split()
+            if int(fields[2]) == pgid and d.stat().st_uid == os.getuid():
+                out.append(int(d.name))
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
 
 
 def cmd_watchdog() -> int:
@@ -943,7 +926,6 @@ def cmd_watchdog() -> int:
         log("no valid active game; stopping")
         user_unit("stop", TARGET, "--no-block")
         return 0
-    GAVE_UP.unlink(missing_ok=True)
     adb_server()                    # normally up already: the session's target wants it
     hold = PerformanceHold(bool(cfg["performance"]))
     hold.start()                    # in the background: Android starts booting meanwhile
@@ -960,11 +942,9 @@ def cmd_launch(game_id: str) -> dict:
     if not os.access(ADB, os.X_OK):
         raise ValueError("adb is missing (android-tools): run hyprazur android setup")
     current = read_active()
-    if unit_active(TARGET) and (GAVE_UP.exists() or session_ending()):
-        # Reopened right after closing the window, or after the watchdog gave up on Android:
-        # finish that session, then start over.
+    if unit_active(TARGET) and session_ending():
+        # Reopened right after closing the window: finish that shutdown, then start over.
         user_unit("stop", TARGET, timeout=60)
-        GAVE_UP.unlink(missing_ok=True)
     if unit_active(TARGET):
         if current and current != game_id:
             raise ValueError(f"{current} is running; close it first (hyprazur android stop)")
