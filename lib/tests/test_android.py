@@ -387,11 +387,23 @@ class TestSettings(AndroidTestCase):
             hold.pause()            # the main loop gives up while the take is confirming
             return answer
         hold.held = held_then_paused
+        before = set(self.a.threading.enumerate())
         hold.take()
-        for t in list(self.a.threading.enumerate()):
-            if t is not self.a.threading.current_thread() and t.daemon:
-                t.join(timeout=2)
+        for t in set(self.a.threading.enumerate()) - before:
+            t.join(timeout=2)
         self.assertIsNone(hold.proc)
+
+    def test_a_release_while_a_take_holds_the_lock_finishes_after_it(self):
+        self.hold_env()
+        hold = self.a.PerformanceHold(True)
+        hold.take()                                     # held
+        before = set(self.a.threading.enumerate())
+        with hold.lock:                                 # a take still has the lock…
+            hold.release()                              # …so release can't wait for it
+            self.assertIsNotNone(hold.proc)
+        for t in set(self.a.threading.enumerate()) - before:
+            t.join(timeout=2)
+        self.assertIsNone(hold.proc)                    # _finish let go of it afterwards
 
     def test_give_up_pauses_the_hold_and_records_the_run(self):
         hold = mock.Mock()
@@ -405,10 +417,12 @@ class TestSettings(AndroidTestCase):
     def test_give_up_without_an_answer_from_systemd_still_knows_the_run(self):
         sup = self.a.Supervisor({"name": "Game"}, {"maxRestarts": 3, "windowMinutes": 30}, mock.Mock())
         sup.health.android_id = "run-1"
+        sup.last_run = "run-2"                          # what the last probe saw (Health is a run behind)
         with mock.patch.object(self.a, "notify", lambda *a, **k: None), \
-             mock.patch.object(self.a, "unit_show", lambda *a: {}):
+             mock.patch.object(self.a, "unit_show", lambda *a: {}), \
+             mock.patch.object(self.a.time, "sleep", lambda s: None):
             sup.give_up("Android keeps failing")
-        self.assertEqual(sup.health.gave_up_on, "run-1")
+        self.assertEqual(sup.health.gave_up_on, "run-2")
 
     def test_health_recovers_only_on_a_new_healthy_run(self):
         h = self.a.Health(3, 1800)
@@ -416,6 +430,7 @@ class TestSettings(AndroidTestCase):
         good = {"android": True, "adb": True, "booted": True, "androidId": "run-2"}
         self.assertIsNone(h.decide(good, 0))                    # the run it gave up on
         self.assertIsNone(h.decide({**good, "androidId": "run-3", "uiHung": True}, 0))
+        self.assertIsNone(h.decide({**good, "androidId": "run-3"}, 0))         # healthy once: not yet
         self.assertEqual(h.decide({**good, "androidId": "run-3"}, 0), "recovered")
         self.assertFalse(h.gave_up)
         h.gave_up, h.gave_up_on = True, ""                       # don't know which run: never

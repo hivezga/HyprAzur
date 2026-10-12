@@ -216,7 +216,20 @@ def installed() -> bool:
     return bool(shutil.which("waydroid")) and WAYDROID_CFG.is_file()
 
 
+def adb_server() -> None:
+    """The adb server, shared by the watchdog, the bots and the Azur Lane edition, in a scope
+    of its own (hyprazur-adb-server.scope): started from any unit's first adb call it would
+    live in that unit's cgroup and die when that unit stops, taking the bots' adb with it."""
+    if tcp_ready("127.0.0.1:5037"):
+        return
+    r = run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=hyprazur-adb-server",
+             "adb", "start-server"], 30)
+    if r is None or r.returncode != 0:
+        log(f"adb server: couldn't start it in its own scope ({(r.stderr.strip()[:200] if r else 'systemd-run failed')})")
+
+
 def adb_shell(command: str, timeout: float = 8) -> str | None:
+    adb_server()
     r = run(["adb", "-s", SERIAL, "shell", command], timeout)
     if r is None or r.returncode != 0:
         # Android drops off adb (a network device) when it restarts: connect again. Never
@@ -428,6 +441,7 @@ class Health:
         self.android_id = ""
         self.gave_up = False
         self.gave_up_on = ""        # the Android run (unit InvocationID) it gave up on
+        self.healthy_new = 0        # checks in a row a new run looked healthy after a give-up
         self.dead = 0
         self.net_fails = 0
         self.net_repairs = 0
@@ -465,9 +479,11 @@ class Health:
     def decide(self, p: dict, now: float) -> str | None:
         if self.gave_up:
             # Android started again (by hand) and healthy: a new baseline, repairs back on.
-            if (self.gave_up_on and p.get("androidId") and p["androidId"] != self.gave_up_on and p.get("android")
-                    and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung")):
-                self.gave_up, self.gave_up_on = False, ""
+            healthy_new = (self.gave_up_on and p.get("androidId") and p["androidId"] != self.gave_up_on and p.get("android")
+                           and p.get("adb") and p.get("booted") and not p.get("sfHung") and not p.get("uiHung"))
+            self.healthy_new = self.healthy_new + 1 if healthy_new else 0
+            if self.healthy_new >= 2:
+                self.gave_up, self.gave_up_on, self.healthy_new = False, "", 0
                 self.restarts.clear()
                 self.net_repairs = 0
                 self.started(p["androidId"], p.get("sf", ""))
@@ -501,6 +517,7 @@ class Supervisor:
         self.p = profile
         self.cfg = cfg
         self.hold = hold            # PerformanceHold: paused while Android is given up on
+        self.last_run = ""          # the Android run (InvocationID) the last probe saw
         self.health = Health(int(cfg["maxRestarts"]), float(cfg["windowMinutes"]) * 60)
         self.gui_opened: set[str] = set()
         self.window = WindowWatch()
@@ -605,9 +622,16 @@ class Supervisor:
             self.stop_android()
 
     def give_up(self, why: str) -> None:
-        # The run given up on, as the unit has it now (Health's own id can be a run behind).
-        self.health.gave_up_on = (unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
-                                  or self.health.android_id)
+        # The run given up on: as the unit has it now (Health's own id can be a run behind),
+        # else the one the last probe saw. Unknown (""): no automatic recovery — `hyprazur
+        # android repair full` still works.
+        run_id = ""
+        for _ in range(3):
+            run_id = unit_show(WAYDROID_UNIT, "InvocationID").get("InvocationID", "")
+            if run_id:
+                break
+            time.sleep(1)
+        self.health.gave_up_on = run_id or self.last_run
         if self.hold:
             self.hold.pause()       # no top clocks for an Android that's known to be broken
         notify(f"{self.p['name']}: stopped repairing Android",
@@ -674,6 +698,7 @@ class Supervisor:
                 continue
             now = time.monotonic()
             probe = self.probe()
+            self.last_run = probe.get("androidId") or self.last_run
             action = self.health.decide(probe, now)
             if action:
                 log(f"probe {json.dumps(probe)} -> {action}")
@@ -684,9 +709,11 @@ class Supervisor:
                 # Like a relaunch: the companions restart and the game opens (Android already runs).
                 log("Android is back after a give-up: repairs on, companions and game back")
                 notify(f"{self.p['name']}: Android is back", "Repairs are on again.")
-                self.bring_up()
-                if self.hold:
-                    self.hold.resume()
+                if self.bring_up():
+                    if self.hold:
+                        self.hold.resume()
+                else:
+                    self.give_up("Android came back but didn't finish starting")
             elif action == "net-repair":
                 notify(f"{self.p['name']}: Android lost internet", "Reconnecting…")
                 net_repair()
