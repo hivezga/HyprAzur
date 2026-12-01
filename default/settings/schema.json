@@ -138,6 +138,8 @@
     "displays.workspaces": { "type": "list", "default": [], "domains": ["displays"], "help": "Which display each workspace opens on. <b>Persistent</b> workspaces always exist, even when empty." },
     "displays.vrr": { "type": "enum", "options": [0, 1, 2, 3], "hypr": "misc.vrr", "domains": ["hyprland"], "live": true, "help": "Variable refresh rate (FreeSync / G-Sync Compatible): the monitor refreshes when a new frame is ready, which removes stutter and tearing whenever a game runs below the refresh rate.<br><b>Fullscreen games</b> is the safest choice: with VRR always on, some desktop apps make the screen flicker." },
 
+    "displays.autoHdr": { "type": "enum", "options": [0, 1], "hypr": "render.cm_auto_hdr", "domains": ["hyprland"], "live": true, "help": "Whether a display that is in SDR switches to HDR on its own while an app that asks for HDR (a game, a video player) is fullscreen on it, and back when it leaves.<br>Displays you set to <b>HDR</b> stay in HDR either way." },
+
     "keybinds.overrides": { "type": "map", "default": {}, "domains": ["hyprland"] },
     "keybinds.custom": { "type": "list", "default": [], "domains": ["hyprland"] },
 

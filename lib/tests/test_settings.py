@@ -227,12 +227,16 @@ class TestSystemDomains(SettingsTestCase):
         self.assertIn('output = "HDMI-A-1", disabled = true', out)
         self.assertIn('hl.workspace_rule({ workspace = "1", monitor = "DP-1", default = true })', out)
         self.assertNotIn("hl.monitor", self.s.gen_late({}, self.schema))
+        hdr = dict(flat, **{"displays.monitors": [{"name": "DP-1", "mode": "2560x1440@144", "hdr": True, "bitdepth": 8}]})
+        self.assertIn('bitdepth = 10, cm = "hdr"', self.s.gen_late(hdr, self.schema))
+        self.assertNotIn("cm =", out)
         off = dict(flat, **{"displays.monitors": [{"name": "DP-1", "enabled": False}]})
         self.assertFalse(self.s.patch(off)["ok"])
 
     def test_advanced_and_env(self):
         out = self.s.gen_hyprland({"advanced.hyprland": {"misc.vrr": 1, "general.col.active_border": "rgb(ffffff)"}}, self.schema)
         self.assertIn("vrr = 1", out)
+        self.assertIn("cm_auto_hdr = 0", self.s.gen_hyprland({"displays.autoHdr": 0}, self.schema))
         self.assertIn('active_border = "rgb(ffffff)"', out)
         self.assertFalse(self.s.patch({"advanced.hyprland": {"bad name": 1}})["ok"])
         env, _ = self.s.gen_env({"env.extra": {"MANGOHUD": "1"}}, self.schema)

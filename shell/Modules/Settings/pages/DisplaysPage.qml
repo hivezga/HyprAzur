@@ -249,11 +249,21 @@ ColumnLayout {
       onChosen: v => page.update(page.selected, { transform: v })
     }
     SwitchRow {
+      anchor: "displays.hdr"
+      visible: !!(page.currentLive && page.currentLive.hardwareDetails && page.currentLive.hardwareDetails.hdr)
+      title: "HDR"
+      help: "Keeps this display in HDR all the time, desktop included, so HDR games and videos show their full brightness and color. Ordinary (SDR) windows are mapped into HDR and can look a little duller than in SDR mode. Turns on 10-bit color. Experimental in Hyprland."
+      subtitle: "Always on, desktop included"
+      checked: page.current ? !!page.current.hdr : false
+      onToggled: c => page.update(page.selected, { hdr: c })
+    }
+    SwitchRow {
       anchor: "displays.bitdepth"
       title: "10-bit color"
       help: "Sends 1024 shades per color channel to the monitor instead of 256, which removes visible banding in gradients. Needs a 10-bit capable monitor and cable; some screen recorders and older apps show wrong colors with it."
       subtitle: "Smoother gradients; some apps and screen recorders don't support it"
-      checked: page.current ? page.current.bitdepth === 10 : false
+      enabled: !(page.current && page.current.hdr)
+      checked: page.current ? (page.current.bitdepth === 10 || !!page.current.hdr) : false
       onToggled: c => page.update(page.selected, { bitdepth: c ? 10 : 8 })
     }
   }
@@ -276,6 +286,13 @@ ColumnLayout {
       title: "Variable refresh rate"
       subtitle: "Adaptive sync (FreeSync / G-Sync). On NVIDIA, “games only” avoids desktop flicker."
       options: [{ value: 0, label: "Off" }, { value: 1, label: "Always" }, { value: 2, label: "Fullscreen apps" }, { value: 3, label: "Fullscreen games" }]
+    }
+    ChoiceRow {
+      key: "displays.autoHdr"
+      visible: page.live.some(m => m.hardwareDetails && m.hardwareDetails.hdr)
+      title: "HDR in fullscreen"
+      subtitle: "Switch an SDR display to HDR while a fullscreen game or video asks for it"
+      options: [{ value: 0, label: "Off" }, { value: 1, label: "When asked" }]
     }
     SettingsRow {
       anchor: "displays.brightness"

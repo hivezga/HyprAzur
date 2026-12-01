@@ -135,15 +135,17 @@ var pages = {
   },
   displays: {
     title: "Displays", icon: "󰍹", chip: "blue", source: "pages/DisplaysPage.qml",
-    keywords: "monitor screen resolution refresh rate hz scale rotation arrangement vrr freesync gsync brightness",
+    keywords: "monitor screen resolution refresh rate hz scale rotation arrangement vrr freesync gsync hdr brightness",
     rows: [
       ["displays.arrangement", "Arrangement", "position layout drag"],
       ["displays.resolution", "Resolution"],
       ["displays.refresh", "Refresh rate", "hz 144 165 180"],
       ["displays.scale", "Scale", "hidpi zoom size"],
       ["displays.rotation", "Rotation", "portrait transform"],
+      ["displays.hdr", "HDR", "high dynamic range color"],
       ["displays.bitdepth", "10-bit color", "hdr depth"],
       ["displays.vrr", "Variable refresh rate", "vrr adaptive sync freesync gsync"],
+      ["displays.autoHdr", "HDR in fullscreen", "hdr auto games video"],
       ["displays.brightness", "Brightness", "ddc"],
       ["displays.workspaces", "Workspaces per display"],
       ["displays.nightlight", "Night Light", "blue light warm"]

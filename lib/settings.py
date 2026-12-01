@@ -664,8 +664,10 @@ def gen_late(flat: dict, schema: dict) -> str:
                 "scale": m.get("scale", 1)}
         if m.get("transform"):
             spec["transform"] = int(m["transform"])
-        if m.get("bitdepth") == 10:
+        if m.get("bitdepth") == 10 or m.get("hdr"):
             spec["bitdepth"] = 10
+        if m.get("hdr"):
+            spec["cm"] = "hdr"
         lines.append(f"hl.monitor({lua_inline(spec)})")
     lines.append('hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })')
     for w in eff["displays.workspaces"]:
@@ -1405,6 +1407,7 @@ def displays_import() -> dict:
             "position": f"{m['x']}x{m['y']}", "scale": round(m.get("scale", 1), 2),
             "transform": m.get("transform", 0), "enabled": not m.get("disabled", False),
             "bitdepth": 10 if "2101010" in str(m.get("currentFormat", "")) else 8,
+            "hdr": m.get("colorManagementPreset") in ("hdr", "hdredid"),
         })
     workspaces = []
     for r in rules:
