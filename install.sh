@@ -49,6 +49,8 @@ record_stub() {
   mv "$tmp" "$MANIFEST"
 }
 
+UPDATED_STUBS=()
+
 place() {
   # place <src> <dest>: symlink (dev) or copy (copy) a user-facing stub.
   # Copy mode: a stub listed in $MANIFEST is the user's. When HyprAzur ships a new
@@ -71,6 +73,7 @@ place() {
       :
     elif [[ -n $shipped && $(sum "$dest") == "$shipped" ]]; then
       cp "$src" "$dest"
+      UPDATED_STUBS+=("${src#"$REPO/config/"}")   # relative to config/ and ~/.config
       echo "    updated ~/$rel"
     elif [[ -n $shipped ]]; then
       echo "    kept your ~/$rel; HyprAzur's version changed: diff ~/$rel $TARGET/config/${src#"$REPO/config/"}"
@@ -81,6 +84,13 @@ place() {
   backup "$dest"
   cp "$src" "$dest"
   record_stub "$dest" "$new"
+}
+
+hypr_accepts() {
+  # hypr_accepts <hyprazur dir>: Hyprland accepts that HyprAzur with your config files.
+  [[ -f $HOME/.config/hypr/hyprland.lua ]] && command -v Hyprland >/dev/null || return 0
+  HYPRAZUR_PATH="$1" Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua" >"$STATE/verify-config.log" 2>&1 \
+    && grep -q "config ok" "$STATE/verify-config.log"
 }
 
 say "Installing HyprAzur ($MODE mode) from $REPO"
@@ -115,18 +125,22 @@ else
     cp -r "$REPO/$dir" "$NEXT/$dir"
   done
   # Don't install defaults that Hyprland rejects together with your config files.
-  if [[ -d $TARGET && -f $HOME/.config/hypr/hyprland.lua ]] && command -v Hyprland >/dev/null; then
-    if ! HYPRAZUR_PATH="$NEXT" Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua" >"$STATE/verify-config.log" 2>&1 \
-        || ! grep -q "config ok" "$STATE/verify-config.log"; then
-      rm -rf "${NEXT:?}"
-      echo "Hyprland rejects the new HyprAzur defaults with your config; nothing was changed." >&2
-      echo "Details: $STATE/verify-config.log" >&2
-      exit 1
-    fi
-  fi
-  if [[ -d $TARGET ]]; then
-    mv --exchange "$NEXT" "$TARGET" 2>/dev/null || { rm -rf "${TARGET:?}"; mv "$NEXT" "$TARGET"; }
+  if [[ -d $TARGET ]] && ! hypr_accepts "$NEXT"; then
     rm -rf "${NEXT:?}"
+    echo "Hyprland rejects the new HyprAzur defaults with your config; nothing was changed." >&2
+    echo "Details: $STATE/verify-config.log" >&2
+    exit 1
+  fi
+  # The old tree stays as $PREV until the next update: the way back if this one goes
+  # wrong, and where old data (e.g. web apps before 0009) is still found by migrations.
+  PREV="$TARGET.prev"
+  if [[ -d $TARGET ]]; then
+    # One step, so Hyprland and the shell (they watch these files) never see a gap.
+    mv --exchange "$NEXT" "$TARGET" 2>/dev/null || { rm -rf "${PREV:?}"; mv "$TARGET" "$PREV"; mv "$NEXT" "$TARGET"; }
+    if [[ -d $NEXT ]]; then
+      rm -rf "${PREV:?}"
+      mv "$NEXT" "$PREV"
+    fi
   else
     mv "$NEXT" "$TARGET"
   fi
@@ -146,6 +160,22 @@ while IFS= read -r -d '' file; do
   place "$file" "$HOME/.config/$rel"
 done < <(find "$REPO/config" -type f -print0 | sort -z)
 place "$REPO/config/hypr/hyprland.lua" "$HOME/.config/hypr/hyprland.lua"
+
+# The check above used your old stubs; some were just updated. Check the combination
+# that's really installed now, and put the previous HyprAzur back if it's rejected.
+if [[ $MODE == copy && ${#UPDATED_STUBS[@]} -gt 0 && -d ${PREV:-} ]] && ! hypr_accepts "$TARGET"; then
+  echo "Hyprland rejects the new HyprAzur with your config files; putting the previous one back." >&2
+  for rel in "${UPDATED_STUBS[@]}"; do
+    [[ -f $PREV/config/$rel ]] && cp "$PREV/config/$rel" "$HOME/.config/$rel" \
+      && record_stub "$HOME/.config/$rel" "$(sum "$PREV/config/$rel")"
+  done
+  rm -rf "${TARGET:?}.rejected"
+  mv --exchange "$PREV" "$TARGET" 2>/dev/null || { mv "$TARGET" "$TARGET.rejected"; mv "$PREV" "$TARGET"; }
+  [[ -d $PREV ]] && mv "$PREV" "$TARGET.rejected"
+  rm -f "$STATE/source-rev"   # so the next update tries again
+  echo "Details: $STATE/verify-config.log (the rejected version is in $TARGET.rejected)" >&2
+  exit 1
+fi
 
 # GTK 3/4 (libadwaita) read colors from the active theme. CSS needs an absolute path.
 for gtk in gtk-3.0 gtk-4.0; do
@@ -167,14 +197,35 @@ fi
 say "Session services"
 mkdir -p "$HOME/.config/systemd/user"
 for unit in "$TARGET"/default/systemd/user/*; do
-  ln -sfn "$unit" "$HOME/.config/systemd/user/$(basename "$unit")"
+  dest="$HOME/.config/systemd/user/$(basename "$unit")"
+  # ln -sfn onto a real folder (e.g. your own hyprsunset.service.d) would link inside it.
+  [[ -d $dest && ! -L $dest ]] && backup "$dest"
+  ln -sfn "$unit" "$dest"
 done
-systemctl --user daemon-reload
+prune_links() {
+  # prune_links <dir>: remove links into HyprAzur that point at files it no longer ships.
+  local link
+  for link in "$1"/*; do
+    [[ -L $link && ! -e $link && $(readlink "$link") == "$TARGET"/* ]] || continue
+    rm -f "$link"
+    echo "    removed ${link#"$HOME"/} (no longer part of HyprAzur)"
+  done
+}
+prune_links "$HOME/.config/systemd/user"
+# Enablement links of units that were just removed.
+for link in "$HOME"/.config/systemd/user/*.wants/*; do
+  [[ -L $link && ! -e $link && $(readlink "$link") == "$HOME/.config/systemd/user/"* ]] && rm -f "$link"
+done
+# Without a user session bus (an SSH or TTY login) the units load at the next login.
+HAVE_BUS=1
+systemctl --user daemon-reload 2>/dev/null || { HAVE_BUS=0; echo "    no user session here: services load at your next login"; }
 # Started by graphical-session.target in the uwsm session.
-systemctl --user enable hyprazur-shell.service hyprpolkitagent.service hypridle.service \
-  cliphist.service hyprazur-update-check.path 2>&1 | sed 's/^/    /' || true
-# The shell draws the wallpaper now; hyprpaper stays installed as a fallback only.
-systemctl --user disable hyprpaper.service 2>/dev/null || true
+if ((HAVE_BUS)); then
+  systemctl --user enable hyprazur-shell.service hyprpolkitagent.service hypridle.service \
+    cliphist.service hyprazur-update-check.path 2>&1 | sed 's/^/    /' || true
+  # The shell draws the wallpaper now; hyprpaper stays installed as a fallback only.
+  systemctl --user disable hyprpaper.service 2>/dev/null || true
+fi
 
 # 5. Default applications
 say "Default applications"
@@ -192,6 +243,7 @@ mkdir -p "$HOME/.local/share/applications"
 for entry in "$TARGET"/default/applications/*.desktop; do
   ln -sfn "$entry" "$HOME/.local/share/applications/$(basename "$entry")"
 done
+prune_links "$HOME/.local/share/applications"
 
 # 6. Theme (first install only) and toggles
 if [[ ! -d $STATE/current/theme ]]; then

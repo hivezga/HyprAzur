@@ -13,6 +13,6 @@ for u in "${units[@]}"; do
   if [[ -L $dir/$u ]]; then rm -f "$dir/$u"; changed=1; fi
 done
 if (( changed )); then
-  systemctl --user daemon-reload
+  systemctl --user daemon-reload 2>/dev/null || exit 0   # no session bus here: install.sh links it at the next login
   systemctl --user reset-failed 2>/dev/null || true
 fi

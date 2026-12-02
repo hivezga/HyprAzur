@@ -48,6 +48,11 @@ while (($#)); do
   esac
   shift
 done
+STEPS=(scx sleep resolved packages faillock sddm plymouth limine gaming)
+IFS=, read -ra only_list <<<"$ONLY"
+for name in "${only_list[@]}"; do
+  [[ " ${STEPS[*]} " == *" $name "* ]] || { echo "apply.sh: no step named '$name' (steps: ${STEPS[*]})" >&2; exit 2; }
+done
 want() { [[ -z $ONLY || ,$ONLY, == *,$1,* ]]; }
 DONE=()
 
@@ -100,7 +105,11 @@ fi
 step "Snapshot of / before changes"
 # (sched-ext, SDDM, Plymouth and package steps below are all reversible by this snapshot;
 #  /boot is FAT and not snapshotted, so the Limine step keeps its own backup.)
-run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorithm number
+if command -v snapper >/dev/null; then
+  run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorithm number
+else
+  echo "    skipped: Snapper isn't installed, so these changes have no snapshot to roll back to"
+fi
 
 # ---------------------------------------------------------------- Phase 1 --
 if want scx; then
@@ -267,8 +276,18 @@ install_dir() {
     echo "    refusing $src: it contains symbolic links" >&2
     return 1
   fi
-  sudo rm -rf "$dest"
-  sudo cp -r --no-dereference "$src" "$dest"
+  # Copy next to the old theme, then swap: a failed copy leaves the old one in place
+  # (SDDM silently falls back to its own theme when ours is missing).
+  local next
+  next="$(dirname "$dest")/.$(basename "$dest").new"
+  sudo rm -rf "$next"
+  sudo cp -r --no-dereference "$src" "$next" || { sudo rm -rf "$next"; echo "    !! couldn't copy $src" >&2; return 1; }
+  if [[ -d $dest ]]; then
+    sudo mv --exchange "$next" "$dest" 2>/dev/null || { sudo rm -rf "$dest"; sudo mv "$next" "$dest"; }
+    sudo rm -rf "$next"
+  else
+    sudo mv "$next" "$dest"
+  fi
   echo "    installed $dest"
 }
 
@@ -304,10 +323,16 @@ limine_themed() { (( ! DRY )) && sudo grep -q '>>> HyprAzur theme >>>' /boot/lim
 if limine_themed && [[ -z $THEME ]] && ! ask "Limine is already themed. Refresh it?"; then
   echo "    unchanged"
 elif limine_themed || ask "Theme the Limine boot menu? (edits /boot/limine.conf, backup kept, config re-enrolled)"; then
-  backup="/boot/limine.conf.hyprazur-backup"
+  backup="/boot/limine.conf.hyprazur-backup"   # the config right before this run
+  original="/boot/limine.conf.hyprazur-original" # CachyOS's, before HyprAzur ever themed it
+  if ! limine_themed && ! sudo test -e "$original"; then
+    run sudo cp /boot/limine.conf "$original"
+  fi
   run sudo cp /boot/limine.conf "$backup"
-  run sudo python3 "$HERE/limine-theme.py" "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}
-  if ! run sudo limine-enroll-config; then
+  if ! run sudo python3 "$HERE/limine-theme.py" "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}; then
+    echo "    !! theming failed — restoring the previous limine.conf"
+    run sudo cp "$backup" /boot/limine.conf
+  elif ! run sudo limine-enroll-config; then
     echo "    !! enrolling failed — restoring the previous limine.conf"
     run sudo cp "$backup" /boot/limine.conf
     run sudo limine-enroll-config

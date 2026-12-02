@@ -71,14 +71,27 @@ theme_apply_apps() {
 }
 
 theme_render() {
-  # theme_render <theme dir>: render into theme.next, then swap it in atomically.
-  local dir=$1 next="$CURRENT/theme.next"
+  # theme_render <theme dir>: render into a fresh folder, then swap it in atomically.
+  # One render at a time (a wallpaper recolor and a Settings change can overlap), and
+  # GTK's @import and the shell never see the theme folder missing.
+  local dir=$1 next
   mkdir -p "$CURRENT"
-  rm -rf "$next"
-  python3 "$HYPRAZUR_PATH/lib/theme.py" render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"
-  ln -sfn "$dir" "$next/source"
-  rm -rf "$CURRENT/theme"
-  mv "$next" "$CURRENT/theme"
+  (
+    flock 9
+    next=$(mktemp -d "$CURRENT/.theme.XXXXXX")
+    if ! python3 "$HYPRAZUR_PATH/lib/theme.py" render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"; then
+      rm -rf "$next"
+      exit 1
+    fi
+    chmod 755 "$next"   # mktemp makes it 700
+    ln -sfn "$dir" "$next/source"
+    if [[ -d $CURRENT/theme ]]; then
+      mv --exchange "$next" "$CURRENT/theme" 2>/dev/null || { rm -rf "$CURRENT/theme"; mv "$next" "$CURRENT/theme"; }
+      rm -rf "$next"
+    else
+      mv "$next" "$CURRENT/theme"
+    fi
+  ) 9>"$CURRENT/.theme.lock"
 }
 
 theme_refresh() {
@@ -954,18 +967,28 @@ update_review() {
     read -r -p "    Trust the new source? [y/N] " answer
     [[ $answer == [yY]* ]] || { echo "    Not updating HyprAzur."; return 1; }
   fi
-  git -C "$src" fetch --quiet || { echo "    couldn't fetch updates; installing what's there"; return 0; }
+  if ! git -C "$src" fetch --quiet; then
+    # With signed releases required, don't install unreviewed local state either.
+    [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]] && { echo "    couldn't fetch updates: not updating HyprAzur."; return 1; }
+    echo "    couldn't fetch updates; installing what's there"; return 0
+  fi
   incoming=$(git -C "$src" log --oneline --no-decorate 'HEAD..@{upstream}' 2>/dev/null || true)
   if [[ -z $incoming ]]; then
     return 0
   fi
   echo "    New in HyprAzur:"
   sed 's/^/      /' <<<"$incoming" | head -n 30
-  # Signed releases: refuse a new version whose commit signature doesn't check out.
-  if [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]] &&
-      ! git -C "$src" verify-commit '@{upstream}' >/dev/null 2>&1; then
-    echo "    The new version isn't signed by a key you trust (hyprazur.requireSigned): not updating."
-    return 1
+  # Signed releases: every new commit must carry a good signature from a key you
+  # trust, not just the newest one (an unsigned commit underneath a signed tip is
+  # still code that runs).
+  if [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]]; then
+    local commit
+    for commit in $(git -C "$src" rev-list 'HEAD..@{upstream}'); do
+      if ! git -C "$src" verify-commit "$commit" >/dev/null 2>&1; then
+        echo "    Commit ${commit:0:10} isn't signed by a key you trust (hyprazur.requireSigned): not updating."
+        return 1
+      fi
+    done
   fi
   read -r -p "    Install it? [Y/n] " answer
   [[ $answer == [nN]* ]] && { echo "    Not updating HyprAzur."; return 1; }

@@ -108,8 +108,11 @@ Your files load **after** HyprAzur's defaults and System Settings, so they win a
 `hyprazur update` updates your packages first (and offers to rebuild Qt plugins after a Qt upgrade),
 then HyprAzur: it fetches the clone you installed from, shows what's new and asks before installing it
 (and refuses if the source changed, until you confirm; `git config hyprazur.requireSigned true` in the
-clone also requires signed commits). A new HyprAzur is checked with `Hyprland --verify-config` and
-swapped in at once, never half-copied.
+clone also requires every new commit to be signed by a key you trust; the check needs a remote to pull
+from). A new HyprAzur is checked with `Hyprland --verify-config`, first with your config files and again
+after updating the ones you haven't edited, and swapped in at once, never half-copied. If Hyprland
+rejects it, the previous version comes back. The replaced version stays in `~/.local/share/hyprazur.prev`
+until the next update.
 That replaces only HyprAzur's own files in `~/.local/share/hyprazur/`. The config files above are
 copied once. If HyprAzur later improves one you haven't touched, it's updated; if you've edited it,
 it stays as you left it and the update tells you where to compare it with the new version. Web apps
