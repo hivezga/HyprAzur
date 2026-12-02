@@ -46,13 +46,62 @@ media_perms() {
 }
 
 # Lets the user's adb in without the confirmation dialog nobody is there to tap.
+# Both paths are in folders the user owns, and the user may start this without a
+# password: every path step is opened without following symlinks, so a link
+# planted there can't point root at another file (reading or chowning it).
 adb_key() {
-  local pub=$USER_HOME/.android/adbkey.pub keys=$DATA/misc/adb/adb_keys
-  [[ -f $pub && -d $DATA/misc/adb ]] || { echo "no adb key or Android data yet" >&2; return 1; }
-  touch "$keys"
-  grep -qxF "$(cat "$pub")" "$keys" || cat "$pub" >>"$keys"
-  chown 1000:2000 "$keys"   # Android's system:shell
-  chmod 640 "$keys"
+  /usr/bin/python3 -I - "$USER_HOME/.android/adbkey.pub" "$DATA/misc/adb/adb_keys" "$(id -u "$USER_NAME")" <<'PY'
+import os, re, stat, sys
+
+pub, keys, uid = sys.argv[1], sys.argv[2], int(sys.argv[3])
+NOFOLLOW = os.O_NOFOLLOW | os.O_CLOEXEC
+
+def walk(path, final_flags, mode=0o640):
+    """Open an absolute path one step at a time, never following a symlink."""
+    parts = [p for p in path.split("/") if p]
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | NOFOLLOW)
+    try:
+        for p in parts[:-1]:
+            nxt = os.open(p, os.O_RDONLY | os.O_DIRECTORY | NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        return os.open(parts[-1], final_flags | NOFOLLOW, mode, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+def regular(fd, what):
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        sys.exit(f"{what} is not a plain file")
+    return st
+
+try:
+    fd = walk(pub, os.O_RDONLY | os.O_NONBLOCK)
+except OSError as e:
+    sys.exit(f"no usable adb key ({e.strerror})")
+st = regular(fd, "the adb key")
+if st.st_uid != uid or st.st_size > 4096:
+    sys.exit("the adb key isn't the user's own")
+key = os.read(fd, 4096).decode("ascii", "replace").strip()
+os.close(fd)
+if not re.fullmatch(r"[A-Za-z0-9+/=]{100,1000}( [\x21-\x7e]{1,200})?", key):
+    sys.exit("the adb key doesn't look like one")
+
+try:
+    fd = walk(keys, os.O_RDWR | os.O_CREAT)
+except OSError as e:
+    sys.exit(f"no Android data yet ({e.strerror})")
+regular(fd, "adb_keys")
+have = b""
+while chunk := os.read(fd, 65536):
+    have += chunk
+if key.encode() not in have.splitlines():
+    os.lseek(fd, 0, os.SEEK_END)
+    os.write(fd, (b"" if not have or have.endswith(b"\n") else b"\n") + key.encode() + b"\n")
+os.fchown(fd, 1000, 2000)   # Android's system:shell
+os.fchmod(fd, 0o640)
+os.close(fd)
+PY
 }
 
 case ${1:-} in
