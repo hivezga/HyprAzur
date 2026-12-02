@@ -127,7 +127,7 @@ Item {
           Layout.leftMargin: 24
           Layout.rightMargin: 24
           Layout.topMargin: visible ? 14 : 0
-          visible: Settings.error !== "" || Settings.relogin || Settings.restartShell
+          visible: Settings.error !== "" || Settings.warning !== "" || Settings.relogin || Settings.restartShell
           spacing: 8
 
           Banner {
@@ -137,6 +137,13 @@ Item {
             tint: Theme.red
             text: Settings.error
             onDismissed: Settings.error = ""
+          }
+          Banner {
+            Layout.fillWidth: true
+            visible: Settings.warning !== ""
+            icon: "󰋼"
+            text: Settings.warning
+            onDismissed: Settings.warning = ""
           }
           Banner {
             Layout.fillWidth: true

@@ -18,6 +18,7 @@ Singleton {
   property bool relogin: false     // a change needs a new login (environment)
   property bool restartShell: false
   property string error: ""
+  property string warning: ""
   property bool busy: patchProc.running
   property var lastResult: ({})
   // Bumps after every write, for pages that read generated files (e.g. keybinds.json).
@@ -144,6 +145,7 @@ Singleton {
         root.lastResult = result
         root.revision++
         root.error = (result.errors || []).join("\n")
+        root.warning = (result.warnings || []).join("\n")
         if (result.confirm) root.confirmUntil = Date.now() + result.confirm * 1000
         if (result.relogin) root.relogin = true
         if (result.restartShell) root.restartShell = true

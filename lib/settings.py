@@ -117,7 +117,7 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
         errors.append("Keep at least one keyboard layout.")
     if eff["displays.managed"]:
         mons = eff["displays.monitors"]
-        if mons and not any(isinstance(m, dict) and m.get("enabled", True) for m in mons):
+        if mons and not any(not isinstance(m, dict) or m.get("enabled", True) for m in mons):  # bad items: the name check below
             errors.append("Keep at least one display turned on.")
         for m in mons:
             if not isinstance(m, dict) or not m.get("name"):
