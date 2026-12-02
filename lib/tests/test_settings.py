@@ -81,6 +81,39 @@ class TestStorage(SettingsTestCase):
         self.assertEqual(len(result["errors"]), 2)
         self.assertFalse((self.home / ".config/hyprazur/settings.json").exists())
 
+    def test_values_a_generator_cant_handle_are_refused_without_writing(self):
+        self.assertTrue(self.s.patch({"bar.height": 40})["ok"])
+        saved = self.read_settings()
+        displays = {"displays.managed": True, "displays.monitors": [{"name": "DP-1"}]}
+        for bad in (dict(displays, **{"displays.workspaces": [{"monitor": "DP-1"}]}),
+                    {"apps.rules": [{"match": "kitty", "opacity": "abc"}]}):
+            result = self.s.patch(bad)
+            self.assertFalse(result["ok"], bad)
+            self.assertTrue(result["errors"], bad)
+            self.assertEqual(self.read_settings(), saved)
+            self.assertFalse((self.s.OUT / "revert.json").exists())
+        # Nothing bad was kept, so later changes to the same domains still apply.
+        self.assertTrue(self.s.patch({"desktop.gaps.inner": 9})["ok"])
+
+    def test_malformed_list_items_are_errors_not_crashes(self):
+        for bad in ({"displays.managed": True, "displays.monitors": ["x"]},
+                    {"keybinds.custom": [{"id": "custom.x", "keys": "SUPER + J", "action": "kitty"}]}):
+            self.assertFalse(self.s.patch(bad)["ok"], bad)
+
+    def test_revert_snapshot_keeps_the_last_confirmed_values(self):
+        # systemd-run isn't on the test PATH, so arming reports failure but still snapshots.
+        self.assertFalse(self.s.arm_revert_timer(["displays.managed"], {}))
+        self.assertFalse(self.s.arm_revert_timer(["displays.managed", "displays.monitors"],
+                                                 {"displays.managed": True, "displays.monitors": [{"name": "DP-1"}]}))
+        snap = json.loads((self.s.OUT / "revert.json").read_text())
+        self.assertEqual(snap, {"displays.managed": None, "displays.monitors": [{"name": "DP-1"}]})
+        result = self.s.patch({"displays.managed": True, "displays.monitors": [{"name": "DP-2"}]})
+        self.assertTrue(result["ok"])
+        self.assertNotIn("confirm", result)
+        self.assertTrue(result["warnings"])
+        self.s.confirm()
+        self.assertFalse((self.s.OUT / "revert.json").exists())
+
     def test_invalid_json_is_never_overwritten(self):
         path = self.home / ".config/hyprazur/settings.json"
         path.parent.mkdir(parents=True)

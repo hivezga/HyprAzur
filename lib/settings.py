@@ -117,7 +117,7 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
         errors.append("Keep at least one keyboard layout.")
     if eff["displays.managed"]:
         mons = eff["displays.monitors"]
-        if mons and not any(m.get("enabled", True) for m in mons):
+        if mons and not any(isinstance(m, dict) and m.get("enabled", True) for m in mons):
             errors.append("Keep at least one display turned on.")
         for m in mons:
             if not isinstance(m, dict) or not m.get("name"):
@@ -133,7 +133,7 @@ def check_constraints(flat: dict, schema: dict) -> list[str]:
             errors.append(f"keybinds: invalid shortcut for {kid}")
     for c in eff["keybinds.custom"]:
         if not isinstance(c, dict) or not combo.match(str(c.get("keys", ""))) or not str(c.get("id", "")).startswith("custom.") \
-                or (c.get("action") or {}).get("type") not in ("launch", "exec", "shell", "workspace"):
+                or not isinstance(c.get("action"), dict) or c["action"].get("type") not in ("launch", "exec", "shell", "workspace"):
             errors.append(f"keybinds: invalid custom shortcut {c!r}")
     bands = eff["sound.eq.bands"]
     if not isinstance(bands, list) or len(bands) != 10 or not all(isinstance(b, (int, float)) and not isinstance(b, bool) and -12 <= b <= 12 for b in bands):
@@ -1122,6 +1122,29 @@ def ensure_late_hook() -> None:
         write_if_changed(toggles, text.rstrip("\n") + "\n" + line + "\n")
 
 
+# The pure part of each domain: what it would write. Run before saving, so a value a
+# generator can't handle is refused instead of saved and left failing on every apply.
+GENERATORS = {
+    "hyprland": gen_hyprland, "clipboard": gen_cliphist, "vars": gen_vars, "kitty": gen_kitty,
+    "shellenv": gen_shellenv, "env": gen_env, "idle": gen_hypridle, "nightlight": gen_hyprsunset,
+    "lock": gen_hyprlock, "fish": gen_fish, "wireplumber": gen_wireplumber, "eq": gen_eq,
+    "displays": gen_late,
+}
+
+
+def pregenerate(flat: dict, schema: dict, domains: list[str]) -> list[str]:
+    errors = []
+    for domain in domains:
+        gen = GENERATORS.get(domain)
+        if gen is None:
+            continue
+        try:
+            gen(flat, schema)
+        except Exception as exc:  # noqa: BLE001 - any failure means the value can't be applied
+            errors.append(f"{domain}: can't apply this value ({type(exc).__name__}: {exc})")
+    return errors
+
+
 def apply_domains(flat: dict, schema: dict, domains: list[str]) -> dict:
     applier = Applier(flat, schema)
     # Re-rendering the theme already re-applies GTK (theme_apply_apps -> apply gtk).
@@ -1179,20 +1202,43 @@ REVERT_UNIT = "hyprazur-settings-revert"
 REVERT_SECONDS = 20
 
 
+def arm_revert_timer(risky: list[str], before: dict) -> bool:
+    """Snapshot the risky keys and start the undo timer. A snapshot still waiting for a
+    Confirm holds the last confirmed values: keep those, add only keys it doesn't have."""
+    path = OUT / "revert.json"
+    try:
+        snapshot = json.loads(path.read_text())
+    except (OSError, ValueError):
+        snapshot = {}
+    for key in risky:
+        snapshot.setdefault(key, before.get(key))
+    write_if_changed(path, json.dumps(snapshot) + "\n")
+    run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+    # A failed or still-loaded unit of the same name makes systemd-run refuse the new one.
+    run(["systemctl", "--user", "reset-failed", REVERT_UNIT + ".timer", REVERT_UNIT + ".service"])
+    started = run(["systemd-run", "--user", "--quiet", f"--unit={REVERT_UNIT}", f"--on-active={REVERT_SECONDS}",
+                   str(CLI), "settings", "revert"])
+    return started is not None and started.returncode == 0
+
+
 def revert() -> dict:
     """Undo the last risky change (display layout) unless it was confirmed."""
     path = OUT / "revert.json"
-    run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
-    if not path.exists():
-        return {"ok": True, "changed": []}
-    previous = json.loads(path.read_text())
-    path.unlink()
-    return patch(previous, arm_revert=False)
+    with locked():  # a Confirm at the last moment either wins completely or not at all
+        run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+        if not path.exists():
+            return {"ok": True, "changed": []}
+        previous = json.loads(path.read_text())
+        result = patch(previous, arm_revert=False)
+        if result["ok"]:
+            path.unlink(missing_ok=True)
+        return result
 
 
 def confirm() -> dict:
-    run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
-    (OUT / "revert.json").unlink(missing_ok=True)
+    with locked():
+        run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
+        (OUT / "revert.json").unlink(missing_ok=True)
     return {"ok": True}
 
 
@@ -1225,17 +1271,21 @@ def patch(changes: dict, arm_revert: bool = True) -> dict:
         if not changed:
             result["ok"] = not result["errors"]
             return result
+        domains = sorted({d for k in changed for d in schema[k].get("domains", [])}, key=DOMAIN_ORDER.index)
+        result["domains"] = domains
+        result["errors"] += pregenerate(flat, schema, domains)
+        if result["errors"]:
+            result["ok"] = False
+            return result
         backup_current()
         risky = [k for k in changed if schema[k].get("risk")]
         if risky and arm_revert:
-            write_if_changed(OUT / "revert.json", json.dumps({k: before.get(k) for k in risky}) + "\n")
-            run(["systemctl", "--user", "stop", REVERT_UNIT + ".timer"])
-            run(["systemd-run", "--user", "--quiet", f"--unit={REVERT_UNIT}", f"--on-active={REVERT_SECONDS}",
-                 str(CLI), "settings", "revert"])
-            result["confirm"] = REVERT_SECONDS
+            if arm_revert_timer(risky, before):
+                result["confirm"] = REVERT_SECONDS
+            else:
+                result["warnings"].append("The automatic undo couldn't be set up: if the screen goes wrong, "
+                                          "run `hyprazur settings revert` from a terminal.")
         save(flat)
-        domains = sorted({d for k in changed for d in schema[k].get("domains", [])}, key=DOMAIN_ORDER.index)
-        result["domains"] = domains
         applied = apply_domains(flat, schema, domains)
         if applied.get("hyprRejected"):
             # Hyprland rejected the generated config: put the previous settings back.
