@@ -18,6 +18,13 @@ Singleton {
   property real gpu: 0            // 0..1
   property real gpuTemp: 0
   property real vramUsedGiB: 0
+  // The GPU that drives the screens: "nvidia", "amd", or "" (Intel and others report no
+  // usage without root). On a hybrid laptop that's the integrated one, so the dedicated
+  // GPU is never queried (nvidia-smi would keep it awake and drain the battery).
+  property string gpuKind: ""
+  property string gpuDevice: ""   // /sys/class/drm/cardN/device
+  property string gpuTempPath: ""
+  readonly property bool hasGpu: gpuKind !== ""
 
   property var _lastCpu: null
 
@@ -29,9 +36,29 @@ Singleton {
   FileView { id: cpuTempFile; path: root.cpuTempPath; printErrors: false; blockAllReads: true }
   Process {
     running: true
-    command: ["sh", "-c", "for h in /sys/class/hwmon/hwmon*; do case $(cat $h/name) in k10temp|coretemp|zenpower) echo $h/temp1_input; exit;; esac; done"]
+    command: ["sh", "-c", "for h in /sys/class/hwmon/hwmon*; do case $(cat $h/name) in k10temp|coretemp|zenpower|cpu_thermal) echo $h/temp1_input; exit;; esac; done; "
+      + "for z in /sys/class/thermal/thermal_zone*; do [ \"$(cat $z/type)\" = x86_pkg_temp ] && { echo $z/temp; exit; }; done"]
     stdout: StdioCollector { onStreamFinished: root.cpuTempPath = text.trim() }
   }
+  // Prints "<vendor> <device dir> <temp file>" for the GPU the firmware booted the screens
+  // on (boot_vga); with no such flag, the only GPU if there's just one.
+  Process {
+    running: true
+    command: ["sh", "-c", "pick() { t=$(ls $1/hwmon/hwmon*/temp1_input 2>/dev/null | head -n1); echo \"$(cat $1/vendor) $1 $t\"; exit; }; n=0; "
+      + "for c in /sys/class/drm/card[0-9]*; do [ -e $c/device/vendor ] || continue; n=$((n+1)); only=$c/device; "
+      + "[ \"$(cat $c/device/boot_vga 2>/dev/null)\" = 1 ] && pick $c/device; done; [ $n = 1 ] && pick $only"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const [vendor, dev, temp] = text.trim().split(" ")
+        root.gpuDevice = dev || ""
+        root.gpuTempPath = temp || ""
+        root.gpuKind = vendor === "0x10de" ? "nvidia" : vendor === "0x1002" && dev ? "amd" : ""
+      }
+    }
+  }
+  FileView { id: amdBusy; path: root.gpuKind === "amd" ? root.gpuDevice + "/gpu_busy_percent" : ""; printErrors: false; blockAllReads: true }
+  FileView { id: amdVram; path: root.gpuKind === "amd" ? root.gpuDevice + "/mem_info_vram_used" : ""; printErrors: false; blockAllReads: true }
+  FileView { id: amdTemp; path: root.gpuKind === "amd" ? root.gpuTempPath : ""; printErrors: false; blockAllReads: true }
 
   Timer {
     interval: 2000
@@ -63,12 +90,20 @@ Singleton {
       if (root.cpuTempPath) cpuTempFile.reload()
       const t = root.cpuTempPath ? parseInt(cpuTempFile.text()) : NaN
       if (!isNaN(t)) root.cpuTemp = t / 1000
+
+      if (root.gpuKind === "amd") {
+        amdBusy.reload(); amdVram.reload(); amdTemp.reload()
+        const busy = parseInt(amdBusy.text()), vram = parseInt(amdVram.text()), gt = parseInt(amdTemp.text())
+        if (!isNaN(busy)) root.gpu = busy / 100
+        if (!isNaN(vram)) root.vramUsedGiB = vram / 1073741824
+        if (!isNaN(gt)) root.gpuTemp = gt / 1000
+      }
     }
   }
 
   // One long-running nvidia-smi instead of spawning a process every tick.
   Process {
-    running: root.running
+    running: root.running && root.gpuKind === "nvidia"
     command: ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu,memory.used", "--format=csv,noheader,nounits", "-l", "2"]
     stdout: SplitParser {
       onRead: line => {

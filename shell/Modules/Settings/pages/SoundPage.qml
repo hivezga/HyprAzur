@@ -303,7 +303,8 @@ ColumnLayout {
                 onPressed: m => set(m.y)
                 onPositionChanged: m => { if (pressed) set(m.y) }
                 onDoubleClicked: page.setBand(band.index, 0)
-                onWheel: w => page.setBand(band.index, band.gain + (w.angleDelta.y > 0 ? 0.5 : -0.5))
+                onWheel: w => { const n = notches.take(w.angleDelta.y); if (n) page.setBand(band.index, band.gain + n * 0.5) }
+                WheelSteps { id: notches }
               }
             }
             Text {

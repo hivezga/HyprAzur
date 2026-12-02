@@ -32,9 +32,8 @@ HoverButton {
 
     Repeater {
       model: [
-        { glyph: "󰻠", tint: Theme.blue, value: Math.round(Stats.cpu * 100) + "%", heat: Stats.cpuTemp },
-        { glyph: "󰢮", tint: Theme.green, value: Math.round(Stats.gpuTemp) + "°", heat: Stats.gpuTemp }
-      ]
+        { glyph: "󰻠", tint: Theme.blue, value: Math.round(Stats.cpu * 100) + "%", heat: Stats.cpuTemp }
+      ].concat(Stats.hasGpu ? [{ glyph: "󰢮", tint: Theme.green, value: Math.round(Stats.gpuTemp) + "°", heat: Stats.gpuTemp }] : [])
       GridLayout {
         required property var modelData
         Layout.alignment: Qt.AlignHCenter
@@ -51,6 +50,6 @@ HoverButton {
   BarTooltip {
     bar: root.bar
     title: "System"
-    text: `CPU ${Math.round(Stats.cpu * 100)}% · ${Math.round(Stats.cpuTemp)} °C<br>GPU ${Math.round(Stats.gpu * 100)}% · ${Math.round(Stats.gpuTemp)} °C · ${Stats.vramUsedGiB.toFixed(1)} GiB VRAM<br>Memory ${Stats.memUsedGiB.toFixed(1)} GiB (${Math.round(Stats.mem * 100)}%)`
+    text: `CPU ${Math.round(Stats.cpu * 100)}% · ${Math.round(Stats.cpuTemp)} °C<br>${Stats.hasGpu ? `GPU ${Math.round(Stats.gpu * 100)}% · ${Math.round(Stats.gpuTemp)} °C · ${Stats.vramUsedGiB.toFixed(1)} GiB VRAM<br>` : ""}Memory ${Stats.memUsedGiB.toFixed(1)} GiB (${Math.round(Stats.mem * 100)}%)`
   }
 }

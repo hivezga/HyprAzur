@@ -42,10 +42,13 @@ Scope {
 
   IpcHandler {
     target: "wallpaper"
-    function set(path: string): void {
-      if (!root.grow || Theme.reduceMotion || root.source === "") { root.source = path; return }
+    function set(path: string): string {
+      // `hyprazur bg set` resolves and checks the file; anything else must at least be a full path.
+      if (!path.startsWith("/")) return "needs a full path to a picture: " + path
+      if (!root.grow || Theme.reduceMotion || root.source === "") { root.source = path; return "" }
       root.pending = path
       cursor.running = true
+      return ""
     }
     function reload(): void { root.refresh() }
   }

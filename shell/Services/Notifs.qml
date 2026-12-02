@@ -54,7 +54,9 @@ Singleton {
 
     onNotification: notification => {
       notification.tracked = true
-      const at = Object.assign({}, root.receivedAt)
+      // Keep only the arrival times of notifications still tracked (the map grew all session).
+      const at = {}
+      for (const n of server.trackedNotifications.values) if (root.receivedAt[n.id]) at[n.id] = root.receivedAt[n.id]
       at[notification.id] = Date.now()
       root.receivedAt = at
       if (notification.lastGeneration) return

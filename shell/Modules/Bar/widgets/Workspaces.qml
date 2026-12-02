@@ -80,6 +80,10 @@ Rectangle {
   MouseArea {
     anchors.fill: parent
     acceptedButtons: Qt.NoButton
-    onWheel: w => Hyprland.dispatch(`hl.dsp.focus({ workspace = "${w.angleDelta.y > 0 ? "m-1" : "m+1"}" })`)
+    onWheel: w => {
+      const n = notches.take(w.angleDelta.y)
+      if (n) Hyprland.dispatch(`hl.dsp.focus({ workspace = "${n > 0 ? "m-1" : "m+1"}" })`)
+    }
   }
+  WheelSteps { id: notches }
 }

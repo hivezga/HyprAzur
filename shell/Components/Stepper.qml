@@ -65,6 +65,7 @@ Rectangle {
   MouseArea {
     anchors.fill: parent
     acceptedButtons: Qt.NoButton
-    onWheel: w => root.bump(w.angleDelta.y > 0 ? 1 : -1)
+    onWheel: w => { const n = notches.take(w.angleDelta.y); if (n) root.bump(n > 0 ? 1 : -1) }
   }
+  WheelSteps { id: notches }
 }

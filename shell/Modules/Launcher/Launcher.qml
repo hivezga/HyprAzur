@@ -540,7 +540,13 @@ Scope {
 
   IpcHandler {
     target: "launcher"
-    function open(mode: string): void { ShellState.openLauncher(mode || "apps") }
+    // An unknown mode would open an empty launcher.
+    function open(mode: string): string {
+      const modes = ["apps", "menu", "capture", "toggles", "power", "theme", "wallpaper", "emoji", "clipboard"]
+      if (mode && modes.indexOf(mode) < 0) return "unknown mode: " + mode + " (" + modes.join(", ") + ")"
+      ShellState.openLauncher(mode || "apps")
+      return ""
+    }
     function close(): void { ShellState.launcherOpen = false }
   }
 }

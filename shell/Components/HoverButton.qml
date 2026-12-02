@@ -41,6 +41,8 @@ Rectangle {
       ShellState.clickOriginAt = Date.now()
       m.button === Qt.RightButton ? root.rightClicked() : root.clicked(m)
     }
-    onWheel: w => root.scrolled(w.angleDelta.y)
+    // One scrolled() per notch, ±120 like a mouse wheel click.
+    onWheel: w => { const n = notches.take(w.angleDelta.y); for (let i = 0; i < Math.abs(n); i++) root.scrolled(n > 0 ? 120 : -120) }
   }
+  WheelSteps { id: notches }
 }

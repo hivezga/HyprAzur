@@ -52,7 +52,11 @@ Item {
     onPressed: m => update(m.x)
     onPositionChanged: m => { if (pressed) update(m.x) }
     onReleased: root.released()
-    onWheel: w => { root.moved(Math.max(0, Math.min(1, root.value + (w.angleDelta.y > 0 ? 0.05 : -0.05)))); wheelDone.restart() }
+    onWheel: w => {
+      const n = notches.take(w.angleDelta.y)
+      if (n) { root.moved(Math.max(0, Math.min(1, root.value + n * 0.05))); wheelDone.restart() }
+    }
   }
+  WheelSteps { id: notches }
   Timer { id: wheelDone; interval: 400; onTriggered: root.released() }
 }

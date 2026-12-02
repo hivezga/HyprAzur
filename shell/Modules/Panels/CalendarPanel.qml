@@ -91,5 +91,6 @@ ColumnLayout {
     }
   }
 
-  WheelHandler { onWheel: e => root.shift(e.angleDelta.y > 0 ? -1 : 1) }
+  WheelHandler { onWheel: e => { const n = notches.take(e.angleDelta.y); if (n) root.shift(n > 0 ? -1 : 1) } }
+  WheelSteps { id: notches }
 }

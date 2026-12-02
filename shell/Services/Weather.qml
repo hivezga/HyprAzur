@@ -72,6 +72,7 @@ Singleton {
     const xhr = new XMLHttpRequest()
     xhr.onreadystatechange = () => {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
+      requestLimit.stop()
       if (xhr.status === 200) {
         try { done(JSON.parse(xhr.responseText)); return } catch (e) {}
       }
@@ -80,6 +81,15 @@ Singleton {
     }
     xhr.open("GET", url)
     xhr.send()
+    // A request that never answers would otherwise block every later refresh (loading).
+    requestLimit.xhr = xhr
+    requestLimit.restart()
+  }
+  Timer {
+    id: requestLimit
+    property var xhr: null
+    interval: 20000
+    onTriggered: if (xhr) xhr.abort()   // ends as status 0: "Offline", loading cleared
   }
 
   function refresh() {
@@ -121,6 +131,18 @@ Singleton {
     repeat: true
     running: root.users > 0
     onTriggered: root.refresh()
+  }
+  // After a failure, try again sooner than the half-hourly refresh, and right away when
+  // the network comes back.
+  Timer {
+    interval: 2 * 60 * 1000
+    repeat: true
+    running: root.users > 0 && root.error !== "" && !root.loading
+    onTriggered: root.refresh()
+  }
+  Connections {
+    target: Net
+    function onOnlineChanged() { if (Net.online && root.users > 0 && root.error !== "") Qt.callLater(root.refresh) }
   }
 
   FileView {

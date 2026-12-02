@@ -18,7 +18,9 @@ Item {
   readonly property int maxWidth: bar ? Math.max(120, Math.min(560, bar.width / 4)) : 400
   readonly property var window: Hyprland.activeToplevel
   readonly property bool shown: window !== null && window.monitor !== null && window.monitor.name === monitorName && (window.title || "") !== ""
-  readonly property string appClass: shown && window.lastIpcObject ? (window.lastIpcObject.class || "") : ""
+  // The Wayland app id is there as soon as the window opens; Hyprland's IPC object only
+  // gets the class after a toplevel refresh (otherwise windows opened later had no icon).
+  readonly property string appClass: !shown ? "" : (window.wayland?.appId || window.lastIpcObject?.class || "")
   // Re-evaluated when apps are added or removed (a new web app's icon shows right away).
   readonly property string iconSource: appClass && DesktopEntries.applications.values.length >= 0
     ? Quickshell.iconPath(DesktopEntries.heuristicLookup(appClass)?.icon ?? appClass.toLowerCase(), true) : ""

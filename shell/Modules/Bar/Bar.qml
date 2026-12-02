@@ -7,8 +7,11 @@ import "modules.js" as Modules
 
 // One bar per monitor (System Settings > Bar picks which monitors), on any screen
 // edge. Its modules sit in three zones — start, center, end — from bar.layout.
+// If none of the chosen monitors is connected (a laptop off its dock), every screen gets a
+// bar rather than none.
 Variants {
-  model: Quickshell.screens.filter(s => !Config.bar.monitors || Config.bar.monitors.length === 0 || Config.bar.monitors.indexOf(s.name) >= 0)
+  readonly property var chosen: Quickshell.screens.filter(s => (Config.bar.monitors || []).indexOf(s.name) >= 0)
+  model: chosen.length > 0 ? chosen : Quickshell.screens
 
   PanelWindow {
     id: bar
