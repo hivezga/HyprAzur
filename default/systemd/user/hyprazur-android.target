@@ -1,9 +1,0 @@
-[Unit]
-Description=HyprAzur Android game session (Android + watchdog + companions)
-Documentation=file:///home/%u/HyprAzur/PLAN.md
-# Started by `hyprazur android launch <game>`; stopped when Android's window closes.
-# The watchdog starts Android (Waydroid) and keeps it up,
-# repairing it in the right order, so no Upholds= and no Wants= on Android's unit.
-Wants=hyprazur-android-watchdog.service hyprazur-adb.service
-PartOf=graphical-session.target
-After=graphical-session.target

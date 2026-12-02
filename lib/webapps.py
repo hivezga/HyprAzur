@@ -7,7 +7,7 @@ window Chromium makes, so the bar and launcher show the right icon.
 
 Usage: webapps.py list                                    JSON list of your web apps
        webapps.py add <name> <url> [--icon <file|url|slug>] [--separate-profile] [--hidden]
-                  (--hidden: not in the launcher; opened by something else, e.g. an Android game's companion)
+                  (--hidden: not in the launcher; opened by something else, e.g. a script)
        webapps.py remove <id> [--keep-data]
        webapps.py browser                                 the browser web apps open in (JSON)
 """

@@ -1,4 +1,0 @@
-# Optional (Android games in Waydroid; apply.sh installs Waydroid itself). adb for the
-# game and its bots, pixi for the bots' Python environments.
-android-tools
-pixi
