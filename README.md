@@ -17,6 +17,29 @@ An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks
 
 See [PLAN.md](PLAN.md) for the design and decisions.
 
+<!-- Screenshots: save PNGs in screenshots/ with these names, then delete this comment's
+     start and end markers so the section shows up on GitHub.
+
+## Screenshots
+
+![Desktop with the bar and a themed wallpaper](screenshots/desktop.png)
+
+| | |
+|---|---|
+| ![Control center](screenshots/control-center.png) | ![App launcher](screenshots/launcher.png) |
+| ![Workspace overview](screenshots/overview.png) | ![System Settings](screenshots/settings.png) |
+| ![Lock screen](screenshots/lock.png) | ![Theme picker](screenshots/themes.png) |
+
+-->
+
+## Requirements
+
+- **CachyOS**: HyprAzur leaves CachyOS's kernel, schedulers, Snapper snapshots and Limine boot
+  menu in charge
+- **Hyprland 0.56** or newer (the config is Lua) and **Quickshell 0.3**
+- An NVIDIA, AMD or Intel GPU; NVIDIA desktops get the most care (driver variables, safe sleep,
+  a redraw key for black screens)
+
 ## Install
 
 ```sh
@@ -154,3 +177,15 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
   `system/apply.sh --only sleep --sleep on`); if the screen stays black after waking, `SUPER + CTRL + ALT + R`.
 - System changes: boot a Snapper snapshot from the Limine menu. Dotfiles: `git log` in this repo;
   files replaced at install are in `~/.local/state/hyprazur/backups/`.
+
+## Credits
+
+HyprAzur grew out of [Omarchy](https://github.com/basecamp/omarchy) by David Heinemeier Hansson:
+its layered config, keybinding grammar, theme engine design and update flow, and all 22 themes
+with their wallpapers, come from there. The wallpapers belong to their artists; see
+[CREDITS.md](CREDITS.md) for what was taken, Omarchy's license, and the projects HyprAzur is built on.
+
+## License
+
+[MIT](LICENSE). The themes and wallpapers in `themes/` come from Omarchy and keep its MIT license
+and their artists' rights; see [CREDITS.md](CREDITS.md).
