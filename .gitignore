@@ -8,3 +8,6 @@ docs/*/
 
 __pycache__/
 *.pyc
+
+# graphify knowledge graph (rebuild with: graphify update .)
+graphify-out/
