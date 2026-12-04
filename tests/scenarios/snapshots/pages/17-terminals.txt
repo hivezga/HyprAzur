@@ -1,0 +1,2 @@
+["kitty", "foot"]
+rc=0

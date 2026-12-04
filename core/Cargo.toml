@@ -1,0 +1,22 @@
+[package]
+name = "hyprazur-core"
+version = "0.1.0"
+edition = "2021"
+# The oldest Rust that builds it and its locked libraries (CI builds with exactly this one);
+# cargo says so plainly on anything older.
+rust-version = "1.85"
+description = "HyprAzur's backend: settings, themes, hardware profile and web apps"
+license = "MIT"
+publish = false
+
+[dependencies]
+libc = "0.2"
+regex = "1"
+# preserve_order: palettes and generated JSON keep the order they were written in.
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = { version = "0.8", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true

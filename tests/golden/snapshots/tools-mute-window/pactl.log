@@ -1,0 +1,5 @@
+pactl set-sink-input-mute 5 1
+pactl set-sink-input-mute 6 1
+pactl set-sink-input-mute 5 0
+pactl set-sink-input-mute 6 0
+pactl set-sink-input-mute 5 1

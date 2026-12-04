@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["hardware.browserVideo", "keybinds.overrides", "power.powerButton"], "domains": ["hyprland", "hardware"], "reloads": ["hardware"], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

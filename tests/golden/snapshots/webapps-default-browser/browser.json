@@ -1,0 +1,6 @@
+{
+  "classPrefix": "brave",
+  "command": "brave",
+  "default": true,
+  "name": "brave-browser"
+}

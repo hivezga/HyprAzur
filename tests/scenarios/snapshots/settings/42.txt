@@ -1,0 +1,2 @@
+{"ok": false, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": ["mouse.sensitivity: 5.0 is outside -1.0\u20131.0"], "relogin": false, "restartShell": false}
+rc=1

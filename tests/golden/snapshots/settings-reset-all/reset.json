@@ -1,0 +1,16 @@
+{
+  "changed": [
+    "bar.height",
+    "desktop.gaps.inner"
+  ],
+  "domains": [
+    "hyprland",
+    "shell"
+  ],
+  "errors": [],
+  "ok": true,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

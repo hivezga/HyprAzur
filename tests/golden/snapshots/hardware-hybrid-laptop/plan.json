@@ -1,0 +1,87 @@
+{
+  "browserFeatures": [],
+  "env": {
+    "LIBVA_DRIVER_NAME": "iHD",
+    "MESA_SHADER_CACHE_MAX_SIZE": "12G",
+    "NVD_BACKEND": "direct",
+    "__GL_SHADER_DISK_CACHE_SIZE": "12000000000"
+  },
+  "envWhy": {
+    "LIBVA_DRIVER_NAME": "Video decoding through Intel's media driver",
+    "MESA_SHADER_CACHE_MAX_SIZE": "12 GB shader cache: fewer recompiles and stutters in games",
+    "NVD_BACKEND": "How NVIDIA's video decoder reaches the GPU",
+    "__GL_SHADER_DISK_CACHE_SIZE": "12 GB shader cache: fewer recompiles and stutters in games"
+  },
+  "gaming": {
+    "dlssSwapper": false,
+    "launch": "prime-run %command%",
+    "rtx": true
+  },
+  "offload": {
+    "command": "prime-run",
+    "gpu": "GeForce RTX 4060 Max-Q / Mobile",
+    "installed": false,
+    "vendor": "nvidia"
+  },
+  "profile": {
+    "browsers": [],
+    "cpu": {
+      "boost": true,
+      "ccds": 1,
+      "cores": 14,
+      "hybrid": true,
+      "model": "Intel(R) Core(TM) i7-13700H",
+      "pstate": "intel_pstate",
+      "threads": 20,
+      "vendor": "intel",
+      "x3d": false,
+      "x3dDualCcd": false,
+      "x3dMode": ""
+    },
+    "display": "0000:00:02.0",
+    "gpus": [
+      {
+        "bootVga": true,
+        "card": "/dev/dri/card1",
+        "deviceId": "0xa7a0",
+        "driver": "i915",
+        "integrated": true,
+        "name": "Raptor Lake-P Iris Xe Graphics",
+        "renderNode": "/dev/dri/renderD128",
+        "slot": "0000:00:02.0",
+        "vendor": "intel",
+        "vendorId": "0x8086",
+        "vramGiB": 0
+      },
+      {
+        "bootVga": false,
+        "card": "/dev/dri/card0",
+        "deviceId": "0x28a0",
+        "driver": "nvidia",
+        "driverVersion": "620.85.02",
+        "gsp": true,
+        "integrated": false,
+        "modeset": true,
+        "name": "GeForce RTX 4060 Max-Q / Mobile",
+        "openModules": true,
+        "proprietary": true,
+        "renderNode": "/dev/dri/renderD129",
+        "slot": "0000:01:00.0",
+        "vendor": "nvidia",
+        "vendorId": "0x10de",
+        "vramGiB": 8
+      }
+    ],
+    "hybrid": true,
+    "laptop": true,
+    "memoryGiB": 16,
+    "offloadGpu": "0000:01:00.0"
+  },
+  "runningBrowsers": [],
+  "vaapi": {
+    "driver": "iHD",
+    "installed": true,
+    "package": "intel-media-driver"
+  },
+  "warnings": []
+}

@@ -1,0 +1,89 @@
+# Checks every push and pull request on a clean Arch Linux: the backend builds and passes its
+# tests, and the shell scripts parse. What needs a running desktop (Hyprland, the QML shell,
+# the sudo steps of system/apply.sh) is not covered here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (build, lint, tests)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what the build and the tests need
+        run: pacman -Syu --noconfirm --needed rust jq python git diffutils
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Build
+        working-directory: core
+        run: cargo build --release --locked
+      - name: Lint
+        working-directory: core
+        run: cargo clippy --release --locked -- -D warnings
+      - name: Unit tests
+        working-directory: core
+        run: cargo test --release --locked
+      - name: Golden tests (Rust backend)
+        run: HYPRAZUR_BACKEND=rust tests/golden/run.sh
+      - name: Golden tests (Python backend)
+        run: tests/golden/run.sh
+      - name: Scenario tests
+        run: tests/scenarios/run.sh
+      - name: Python tests
+        run: python3 -B -m unittest discover -s lib/tests
+
+  oldest-rust:
+    name: Backend builds with the oldest supported Rust
+    runs-on: ubuntu-latest
+    steps:
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Build with the rust-version from core/Cargo.toml
+        working-directory: core
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" build --locked
+
+  scripts:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Syntax
+        run: |
+          for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/golden/run.sh tests/scenarios/*.sh; do
+            bash -n "$script"
+          done
+      - name: shellcheck (errors only)
+        run: shellcheck --severity=error bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/golden/run.sh tests/scenarios/*.sh

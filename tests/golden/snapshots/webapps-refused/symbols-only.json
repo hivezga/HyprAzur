@@ -1,0 +1,7 @@
+{
+  "browser": "chromium",
+  "desktop": "hyprazur-webapp-webapp.desktop",
+  "icon": "applications-internet",
+  "id": "webapp",
+  "ok": true
+}

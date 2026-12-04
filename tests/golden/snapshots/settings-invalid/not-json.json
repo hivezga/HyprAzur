@@ -1,0 +1,6 @@
+{
+  "errors": [
+    "patch: that isn't valid JSON"
+  ],
+  "ok": false
+}

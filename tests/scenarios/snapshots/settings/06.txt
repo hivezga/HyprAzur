@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["displays.managed", "displays.monitors"], "domains": ["displays"], "reloads": [], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

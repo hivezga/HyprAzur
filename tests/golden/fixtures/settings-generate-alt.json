@@ -1,0 +1,12 @@
+{
+  "desktop": {"animations": {"speed": 2}},
+  "keyboard": {"extraOptions": "caps:escape"},
+  "idle": {"engine": "shell"},
+  "lock": {"background": "screenshot", "avatar": true},
+  "nightlight": {"mode": "always"},
+  "terminal": {"kitty": {"fontFamily": "Iosevka", "confirmClose": true, "copyOnSelect": false}},
+  "appearance": {"cursor": {"size": 48}},
+  "privacy": {"clipboard": {"keep": "lock"}},
+  "power": {"powerButton": "ignore"},
+  "sound": {"eq": {"bands": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}}
+}

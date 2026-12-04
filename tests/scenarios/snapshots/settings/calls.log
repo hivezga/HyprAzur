@@ -1,0 +1,236 @@
+## 1: apply --all
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+pkill -USR1 -x kitty
+systemctl --user try-restart hypridle.service
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user disable --now hyprsunset.service
+hyprazur lock-background
+systemctl --user set-environment TERMINAL=kitty
+systemctl --user try-restart wireplumber.service
+systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user daemon-reload
+systemctl --user restart cliphist.service
+## 2: apply
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user disable --now hyprsunset.service
+hyprazur lock-background
+systemctl --user set-environment TERMINAL=kitty
+systemctl --user is-active --quiet hyprazur-eq.service
+## 3: patch {
+  "appearance.fonts.ui": "Inter",
+  "appearance.fonts.mono": "Fira Code",
+  "appearance.accent": "green",
+  "appearance.cursor.size": 32,
+  "desktop.gaps.inner": 9,
+  "desktop.rounding.radius": 12,
+  "desktop.blur.enabled": false,
+  "desktop.opacity.terminalActive": 0.9,
+  "desktop.animations.style": "springy",
+  "desktop.animations.speed": 1.5,
+  "bar.height": 40,
+  "keyboard.layouts": [{"layout": "us", "variant": ""}, {"layout": "es", "variant": ""}],
+  "keyboard.repeatRate": 40,
+  "mouse.sensitivity": -0.2,
+  "touchpad.naturalScroll": true,
+  "idle.lockAfter": 600,
+  "idle.screenOffAfter": 660,
+  "lock.blurPasses": 2,
+  "nightlight.mode": "schedule",
+  "nightlight.temperature": 4000,
+  "sound.maxVolume": 120,
+  "sound.eq.enabled": true,
+  "sound.eq.preamp": -3.0,
+  "sound.eq.bands": [3, 2, 1, 0, 0, 0, 0, 1, 2, 3],
+  "advanced.hyprland": {"misc.vrr": 1, "general.col.active_border": "rgb(ffffff)"},
+  "env.extra": {"MANGOHUD": "1"},
+  "apps.rules": [{"match": "steam_app_1", "name": "A game", "workspace": "3"}],
+  "terminal.kitty.fontSize": 12.5,
+  "terminal.kitty.padding": 10,
+  "terminal.fish.abbrs": {"gs": "git status", "q": "it's"},
+  "gaming.tearing": true,
+  "gaming.mangohud.fontSize": 24,
+  "hardware.shaderCache": false
+}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=32
+pkill -USR1 -x kitty
+systemctl --user try-restart hypridle.service
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user enable hyprsunset.service
+systemctl --user restart hyprsunset.service
+hyprazur lock-background
+systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user restart hyprazur-eq.service
+pw-dump 
+wpctl set-default 52
+## 4: patch {"displays.managed": true, "displays.monitors": [{"name": "DP-1", "mode": "2560x1440@144", "scale": 1.5}]}
+systemctl --user stop hyprazur-settings-revert.timer
+systemctl --user reset-failed hyprazur-settings-revert.timer hyprazur-settings-revert.service
+systemd-run --user --quiet --unit=hyprazur-settings-revert --on-active=20 @HOME@/.local/bin/hyprazur settings revert
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 5: patch {"displays.monitors": [{"name": "DP-1"}, {"name": "DP-2", "enabled": false}], "displays.workspaces": [{"workspace": 1, "monitor": "DP-1"}]}
+systemctl --user stop hyprazur-settings-revert.timer
+systemctl --user reset-failed hyprazur-settings-revert.timer hyprazur-settings-revert.service
+systemd-run --user --quiet --unit=hyprazur-settings-revert --on-active=20 @HOME@/.local/bin/hyprazur settings revert
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 6: revert
+systemctl --user stop hyprazur-settings-revert.timer
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 7: revert
+systemctl --user stop hyprazur-settings-revert.timer
+## 8: patch {"displays.managed": true}
+systemctl --user stop hyprazur-settings-revert.timer
+systemctl --user reset-failed hyprazur-settings-revert.timer hyprazur-settings-revert.service
+systemd-run --user --quiet --unit=hyprazur-settings-revert --on-active=20 @HOME@/.local/bin/hyprazur settings revert
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 9: confirm
+systemctl --user stop hyprazur-settings-revert.timer
+## 10: patch {"nightlight.mode": "off"}
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user disable --now hyprsunset.service
+## 11: patch {"nightlight.mode": "always", "nightlight.temperature": 3500}
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user enable hyprsunset.service
+systemctl --user restart hyprsunset.service
+## 12: patch {"nightlight.mode": "always"}
+## 13: apply nightlight
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user enable hyprsunset.service
+## 14: patch {"sound.eq.bands": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10.5]}
+systemctl --user is-active --quiet hyprazur-eq.service
+pw-dump 
+pw-cli set-param 52 Props { params = [ "preamp:Gain" -3.0 "band1:Gain" 1.0 "band2:Gain" 2.0 "band3:Gain" 3.0 "band4:Gain" 4.0 "band5:Gain" 5.0 "band6:Gain" 6.0 "band7:Gain" 7.0 "band8:Gain" 8.0 "band9:Gain" 9.0 "band10:Gain" 10.5 ] }
+## 15: patch {"sound.eq.target": "alsa_output.usb"}
+systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user restart hyprazur-eq.service
+pw-dump 
+wpctl set-default 52
+## 16: patch {"sound.eq.preamp": -1.5}
+systemctl --user is-active --quiet hyprazur-eq.service
+pw-dump 
+systemctl --user restart hyprazur-eq.service
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+pw-dump 
+## 17: patch {"sound.eq.enabled": false}
+systemctl --user is-active --quiet hyprazur-eq.service
+pw-dump 
+wpctl set-default 41
+systemctl --user stop hyprazur-eq.service
+## 18: patch {"sound.eq.enabled": true, "sound.eq.bands": null}
+systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user restart hyprazur-eq.service
+pw-dump 
+wpctl set-default 52
+## 19: patch {"privacy.clipboard.keep": "lock", "privacy.clipboard.enabled": false, "privacy.clipboard.maxItems": 99.6}
+systemctl --user daemon-reload
+systemctl --user stop cliphist.service
+## 20: patch {"privacy.clipboard.keep": "session", "privacy.clipboard.enabled": true}
+## 21: patch {"lock.engine": "shell", "lock.background": "screenshot"}
+## 22: patch {"lock.engine": "hyprlock", "lock.background": "wallpaper", "lock.blurSize": 9}
+hyprazur lock-background
+## 23: patch {"desktop.gaps.inner": 3, "terminal.kitty.padding": 2}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+pkill -USR1 -x kitty
+pkill -USR1 -x kitty
+## 24: patch {"displays.vrr": 1}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 25: get desktop.gaps.inner
+## 26: set desktop.gaps.inner 4
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 27: set appearance.fonts.ui Fuenté Sans
+## 28: set apps.terminal foot
+systemctl --user set-environment TERMINAL=foot
+## 29: set apps.editor nvim
+## 30: set terminal.fish.abbrs {"g": "git", "é": "it's"}
+## 31: set privacy.screencopy.enforce true
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 32: set privacy.screencopy.enforce false
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 33: patch {"appearance.fonts.mono": "Iosevka", "appearance.cursor.size": 30, "appearance.iconTheme": "Tela"}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+hyprazur theme refresh
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=30
+pkill -USR1 -x kitty
+## 34: patch {"appearance.accent": "red"}
+hyprazur theme refresh
+## 35: apply gtk cursor nosuchdomain
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
+gsettings set org.gnome.desktop.interface icon-theme Tela
+gsettings set org.gnome.desktop.interface cursor-theme Bibata-Modern-Classic
+gsettings set org.gnome.desktop.interface cursor-size 30
+gsettings set org.gnome.desktop.interface font-name Fuenté Sans 11
+gsettings set org.gnome.desktop.interface monospace-font-name Iosevka 11
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=30
+## 36: set bar.height 40.5
+## 37: set bar.height 41.5
+## 38: set bar.height 40
+## 39: set desktop.opacity.active 1
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 40: set desktop.opacity.active 1.0
+## 41: set desktop.opacity.active 0.123456
+## 42: set mouse.sensitivity 5
+## 43: patch {"bar.height": "tall", "lock.avatar": 1, "apps.rules": {}, "env.extra": [], "apps.terminal": "x\"y", "appearance.fonts.ui": 3}
+## 44: patch {"keyboard.layouts": [{"layout": "USA"}, "us"], "env.extra": {"1A": "x"}, "keybinds.custom": [{"id": "music"}], "apps.rules": [{"match": " "}, {"match": "a", "name": "two\nlines", "workspace": "100", "size": "big", "monitor": "DP 1"}], "weather.location": {"lat": "1"}, "bar.layout": {"top": []}, "sound.eq.bands": [1], "sound.disabledCards": [""], "advanced.hyprland": {"misc.vrr": [1]}, "idle.suspendAfter": 30, "displays.managed": true, "displays.monitors": [{"enabled": false}]}
+## 45: patch {"apps.rules": [{"match": "a", "float": true, "size": "12x34", "opacity": "half"}]}
+## 46: patch {"advanced.hyprland": {"general.gaps_in.top": 1, "general.gaps_in": 2}}
+## 47: patch {"keybinds.overrides": {"app.terminal": {"keys": "SUPER + T"}}, "power.powerButton": "lock", "hardware.shaderCache": false, "hardware.browserVideo": false}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 48: patch
+## 49: patch {}
+## 50: reset desktop.gaps.inner bar.height
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 51: reset nope
+## 52: set nope 1
+## 53: set old.gone 2
+## 54: reset --all
+systemctl --user stop hyprazur-settings-revert.timer
+systemctl --user reset-failed hyprazur-settings-revert.timer hyprazur-settings-revert.service
+systemd-run --user --quiet --unit=hyprazur-settings-revert --on-active=20 @HOME@/.local/bin/hyprazur settings revert
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+hyprazur theme refresh
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+pkill -USR1 -x kitty
+systemctl --user try-restart hypridle.service
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user disable --now hyprsunset.service
+hyprazur lock-background
+systemctl --user set-environment TERMINAL=kitty
+systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user daemon-reload
+systemctl --user restart cliphist.service
+## 55: reset old.gone
+## 56: apply --all
+hyprazur theme refresh
+systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+systemctl --user is-active --quiet hyprsunset.service
+systemctl --user disable --now hyprsunset.service
+hyprazur lock-background
+systemctl --user set-environment TERMINAL=kitty
+systemctl --user is-active --quiet hyprazur-eq.service
+## 57: check

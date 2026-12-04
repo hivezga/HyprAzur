@@ -1,0 +1,7 @@
+{
+  "browser": "chromium",
+  "desktop": "hyprazur-webapp-my-mail-work.desktop",
+  "icon": "applications-internet",
+  "id": "my-mail-work",
+  "ok": true
+}

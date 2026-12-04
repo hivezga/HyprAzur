@@ -1,0 +1,63 @@
+{
+  "browserFeatures": [],
+  "env": {
+    "__GL_SHADER_DISK_CACHE_SIZE": "12000000000"
+  },
+  "envWhy": {
+    "__GL_SHADER_DISK_CACHE_SIZE": "12 GB shader cache: fewer recompiles and stutters in games"
+  },
+  "gaming": {
+    "dlssSwapper": false,
+    "launch": "%command%",
+    "rtx": true
+  },
+  "offload": null,
+  "profile": {
+    "browsers": [],
+    "cpu": {
+      "boost": true,
+      "ccds": 1,
+      "cores": 8,
+      "hybrid": false,
+      "model": "AMD Ryzen 7 5800X3D 8-Core Processor",
+      "pstate": "amd-pstate-epp",
+      "threads": 16,
+      "vendor": "amd",
+      "x3d": true,
+      "x3dDualCcd": false,
+      "x3dMode": ""
+    },
+    "display": "0000:0a:00.0",
+    "gpus": [
+      {
+        "bootVga": true,
+        "card": "/dev/dri/card1",
+        "deviceId": "0x2782",
+        "driver": "nvidia",
+        "driverVersion": "620.85.02",
+        "gsp": true,
+        "integrated": false,
+        "modeset": true,
+        "name": "GeForce RTX 4070 Ti",
+        "openModules": true,
+        "proprietary": true,
+        "renderNode": "/dev/dri/renderD128",
+        "slot": "0000:0a:00.0",
+        "vendor": "nvidia",
+        "vendorId": "0x10de",
+        "vramGiB": 12
+      }
+    ],
+    "hybrid": false,
+    "laptop": false,
+    "memoryGiB": 32,
+    "offloadGpu": ""
+  },
+  "runningBrowsers": [],
+  "vaapi": {
+    "driver": "",
+    "installed": true,
+    "package": ""
+  },
+  "warnings": []
+}

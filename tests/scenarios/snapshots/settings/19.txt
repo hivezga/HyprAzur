@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["privacy.clipboard.enabled", "privacy.clipboard.keep", "privacy.clipboard.maxItems"], "domains": ["clipboard"], "reloads": ["clipboard"], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

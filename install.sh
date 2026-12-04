@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# HyprAzur installer (user level — never needs sudo; system steps live in system/apply.sh).
+# HyprAzur installer (user level; system steps live in system/apply.sh). The only thing it asks
+# sudo for is Rust, to build the backend, when that is missing.
 #
 #   ./install.sh          copy HyprAzur into ~/.local/share/hyprazur, config stubs once
 #   ./install.sh --dev    symlink everything to this repo (live editing; repo tracks your config)
@@ -94,13 +95,78 @@ hypr_accepts() {
 }
 
 say "Installing HyprAzur ($MODE mode) from $REPO"
+mkdir -p "$STATE"
+
+# 0. The backend (core/, Rust): built in this clone before anything is replaced, so a
+# build that fails leaves the installed HyprAzur as it was. bin/hyprazur uses lib/*.py
+# for whatever the backend doesn't cover, and for everything when it isn't there.
+CORE_BIN="$REPO/core/target/release/hyprazur-core"
+# Without Rust, the backend GitHub built from this very source is downloaded instead. Builds
+# are published under the git tree hash of core/ (.github/workflows/backend-release.yml), so
+# only a clone whose core/ is unchanged can ask for one, and it gets exactly its own code.
+RELEASES="https://github.com/hivezga/HyprAzur/releases/download"
+fetch_core() {
+  local tree dir=$STATE/core-download name=hyprazur-core-x86_64
+  [[ $(uname -m) == x86_64 ]] && command -v curl >/dev/null && command -v sha256sum >/dev/null || return 1
+  git -C "$REPO" diff --quiet HEAD -- core 2>/dev/null || return 1
+  [[ -z $(git -C "$REPO" status --porcelain -- core 2>/dev/null) ]] || return 1
+  tree=$(git -C "$REPO" rev-parse --verify --quiet HEAD:core) || return 1
+  rm -rf "$dir"; mkdir -p "$dir"
+  curl -fsL --max-time 120 -o "$dir/$name" "$RELEASES/core-$tree/$name" || return 1
+  curl -fsL --max-time 30 -o "$dir/$name.sha256" "$RELEASES/core-$tree/$name.sha256" || return 1
+  (cd "$dir" && sha256sum --check --status "$name.sha256") || return 1
+  chmod +x "$dir/$name"
+  "$dir/$name" theme >/dev/null 2>&1 || (($? == 2)) || return 1   # it runs here (usage: exit 2)
+}
+FETCHED=0
+if ! command -v cargo >/dev/null; then
+  say "Downloading the backend (Rust isn't installed, so it isn't built here)"
+  if fetch_core; then
+    FETCHED=1
+  else
+    echo "    No ready-made backend for this version of the source."
+  fi
+fi
+# Failing that, on a new machine (this runs before system/apply.sh installs the packages)
+# Rust is the one package this installer offers to install itself.
+if ((!FETCHED)) && ! command -v cargo >/dev/null && command -v pacman >/dev/null && [[ -t 0 ]]; then
+  read -rp "    The backend is built with Rust, which isn't installed. Install it now (sudo pacman -S --needed rust)? [Y/n] " answer
+  if [[ $answer != [nN]* ]]; then
+    sudo pacman -S --needed rust || echo "    Rust wasn't installed." >&2
+    hash -r
+  fi
+fi
+if ((FETCHED)); then
+  if [[ $MODE == dev ]]; then
+    # A --dev install runs the backend from the clone, where a build would have put it.
+    install -D "$STATE/core-download/hyprazur-core-x86_64" "$CORE_BIN"
+  else
+    CORE_BIN="$STATE/core-download/hyprazur-core-x86_64"
+  fi
+elif command -v cargo >/dev/null; then
+  say "Building the backend (about a minute the first time)"
+  # --locked: exactly the library versions recorded in core/Cargo.lock.
+  if ! (cd "$REPO/core" && nice -n 19 cargo build --release --locked) >"$STATE/core-build.log" 2>&1; then
+    tail -n 20 "$STATE/core-build.log" | sed 's/^/    /' >&2
+    echo "The backend didn't build; nothing was changed. Full log: $STATE/core-build.log" >&2
+    exit 1
+  fi
+else
+  echo "    Rust isn't installed: the older Python backend is used for now."
+  echo "    Install it (sudo pacman -S --needed rust) and run this again."
+  if [[ $MODE == dev && -x $CORE_BIN ]]; then
+    echo "    Note: $CORE_BIN is from an earlier build and may be out of date."
+  fi
+  # Never install a backend built from older code.
+  [[ $MODE == dev ]] || CORE_BIN=""
+fi
 
 # A first install has nothing for migrations to change (see step 7).
 FRESH=0
 [[ -d $STATE/migrations ]] || FRESH=1
 
 # 1. HyprAzur itself -> ~/.local/share/hyprazur
-mkdir -p "$(dirname "$TARGET")" "$STATE"
+mkdir -p "$(dirname "$TARGET")"
 # Where `hyprazur update` pulls from, and the commit it last installed.
 printf '%s\n' "$REPO" >"$STATE/source"
 git -C "$REPO" rev-parse HEAD >"$STATE/source-rev" 2>/dev/null || rm -f "$STATE/source-rev"
@@ -124,6 +190,9 @@ else
   for dir in bin lib default config shell themes migrations packages system; do
     cp -r "$REPO/$dir" "$NEXT/$dir"
   done
+  if [[ -n $CORE_BIN ]]; then
+    install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
+  fi
   # Don't install defaults that Hyprland rejects together with your config files.
   if [[ -d $TARGET ]] && ! hypr_accepts "$NEXT"; then
     rm -rf "${NEXT:?}"

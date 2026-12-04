@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["privacy.screencopy.enforce"], "domains": ["hyprland"], "reloads": [], "warnings": [], "errors": [], "relogin": true, "restartShell": false}
+rc=0

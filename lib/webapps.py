@@ -13,6 +13,7 @@ Usage: webapps.py list                                    JSON list of your web 
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -112,6 +113,9 @@ def exec_arg(value: str) -> str:
 
 
 def download(url: str, dest: Path) -> bool:
+    # Tests never reach for the network.
+    if os.environ.get("HYPRAZUR_OFFLINE"):
+        return False
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 HyprAzur"})
         with urllib.request.urlopen(req, timeout=8) as r:
@@ -128,6 +132,8 @@ def download(url: str, dest: Path) -> bool:
 
 def site_icon(url: str, dest: Path) -> bool:
     """The site's own large icon (apple-touch-icon), then Google's favicon service."""
+    if os.environ.get("HYPRAZUR_OFFLINE"):
+        return False
     parts = urllib.parse.urlsplit(url)
     origin = f"{parts.scheme}://{parts.netloc}"
     try:

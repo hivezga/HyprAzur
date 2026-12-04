@@ -1,0 +1,17 @@
+{
+  "errors": [],
+  "ok": true,
+  "reloads": [
+    "kitty",
+    "hypridle",
+    "nightlight",
+    "wireplumber",
+    "hardware",
+    "clipboard"
+  ],
+  "relogin": true,
+  "restartShell": true,
+  "warnings": [
+    "New terminal windows pick this up."
+  ]
+}

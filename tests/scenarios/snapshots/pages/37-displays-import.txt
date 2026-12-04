@@ -1,0 +1,2 @@
+{"ok": true, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

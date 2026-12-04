@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["appearance.accent"], "domains": ["themed"], "reloads": ["theme"], "warnings": ["re-rendering the theme failed: no such theme"], "errors": [], "relogin": false, "restartShell": false}
+rc=0

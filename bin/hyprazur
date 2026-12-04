@@ -28,7 +28,29 @@ notify() {
 launch() { exec app2unit -- "$@"; }
 
 shell_ipc() { qs -p "$SHELL_PATH" ipc call "$@" >/dev/null 2>&1; }
-settings_py() { python3 "$HYPRAZUR_PATH/lib/settings.py" "$@"; }
+# backend <module> <args...>: the Rust core (core/) where it has that module, lib/<module>.py
+# where it doesn't yet (the core answers 3) or isn't built.
+CORE="$HYPRAZUR_PATH/core/target/release/hyprazur-core"
+# A --dev install runs the checkout's own build, which a `git pull` or an edit leaves behind.
+core_stale() {
+  [[ -L $HYPRAZUR_PATH && -x $CORE ]] || return 1
+  [[ -n $(find "$HYPRAZUR_PATH/core/src" "$HYPRAZUR_PATH/core/Cargo.toml" "$HYPRAZUR_PATH/core/Cargo.lock" \
+    -newer "$CORE" -print -quit 2>/dev/null) ]]
+}
+core_build() { (cd "$HYPRAZUR_PATH/core" && nice -n 19 cargo build --release --locked); }
+backend() {
+  local mod=$1 rc=0; shift
+  if core_stale; then
+    echo "hyprazur: the backend is older than its source (core/); rebuild it with: hyprazur update" >&2
+  fi
+  if [[ -x $CORE ]]; then
+    HYPRAZUR_PATH="$HYPRAZUR_PATH" "$CORE" "$mod" "$@" || rc=$?
+    ((rc == 3)) || return "$rc"
+  fi
+  python3 "$HYPRAZUR_PATH/lib/$mod.py" "$@"
+}
+# Settings: the core answers what it has ported, lib/settings.py the rest.
+settings_py() { backend settings "$@"; }
 shell_running() { qs -p "$SHELL_PATH" ipc show >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- themes ---
@@ -79,7 +101,7 @@ theme_render() {
   (
     flock 9
     next=$(mktemp -d "$CURRENT/.theme.XXXXXX")
-    if ! python3 "$HYPRAZUR_PATH/lib/theme.py" render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"; then
+    if ! backend theme render "$dir" "$next" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed"; then
       rm -rf "$next"
       exit 1
     fi
@@ -147,7 +169,7 @@ theme_save() {
   fi
   local base=""
   [[ -n $from ]] && base=$(theme_dir "$from" || true)
-  python3 "$HYPRAZUR_PATH/lib/theme.py" save "$CONFIG/themes/$name" "$json" ${base:+"$base"}
+  backend theme save "$CONFIG/themes/$name" "$json" ${base:+"$base"}
   if (( apply )) || [[ $(theme_current) == "$name" ]]; then
     theme_set "$name" >/dev/null
   fi
@@ -171,7 +193,7 @@ theme_trust() {
   local name=${1:-} dir files f answer
   [[ -n $name ]] || die "usage: hyprazur theme trust <name>"
   dir=$(theme_dir "$name") || die "no theme named '$name'"
-  files=$(python3 "$HYPRAZUR_PATH/lib/theme.py" overrides "$dir" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed")
+  files=$(backend theme overrides "$dir" "$CONFIG/themed" "$HYPRAZUR_PATH/default/themed")
   [[ -n $files ]] || { echo "$name has no config files of its own: nothing to trust."; return 0; }
   echo "$name ships its own config files. They can run commands as you, so only trust"
   echo "themes from people you trust. Review them first:"
@@ -266,9 +288,9 @@ follow_wallpaper() {
   base=$(cat "$CURRENT/theme-base" 2>/dev/null || theme_current)
   [[ $base == wallpaper ]] && base=everforest
   base_dir=$(theme_dir "$base") || base_dir=$(theme_dir everforest)
-  mode=$(python3 "$HYPRAZUR_PATH/lib/theme.py" colors "$base_dir" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode","dark"))')
-  palette=$(python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "$file" "$mode") || return 0
-  python3 "$HYPRAZUR_PATH/lib/theme.py" save "$target" "$palette" >/dev/null || return 0
+  mode=$(backend theme colors "$base_dir" | jq -r '.mode // "dark"')
+  palette=$(backend theme from-image "$file" "$mode") || return 0
+  backend theme save "$target" "$palette" >/dev/null || return 0
   # Wallpapers to pick from: the base theme's (a link, refreshed when the base changes).
   if [[ -d $base_dir/backgrounds ]] && [[ ! -e $target/backgrounds || -L $target/backgrounds ]]; then
     ln -sfn "$(readlink -f "$base_dir/backgrounds")" "$target/backgrounds"
@@ -312,7 +334,7 @@ launch_browser() {
 terminal_name() {
   # System Settings > Default Apps > Terminal (kitty if unset).
   local t
-  t=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("apps",{}).get("terminal",""))' "$CONFIG/settings.json" 2>/dev/null || true)
+  t=$(jq -r '.apps.terminal // empty' "$CONFIG/settings.json" 2>/dev/null || true)
   echo "${t:-kitty}"
 }
 
@@ -359,7 +381,7 @@ term() {
 
 launch_editor() {
   local editor
-  editor=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("apps",{}).get("editor",""))' "$CONFIG/settings.json" 2>/dev/null || true)
+  editor=$(jq -r '.apps.editor // empty' "$CONFIG/settings.json" 2>/dev/null || true)
   editor=${editor:-${VISUAL:-${EDITOR:-}}}
   if [[ -z $editor ]]; then
     for candidate in code zeditor nvim micro nano; do
@@ -463,33 +485,9 @@ toggle() {
       # Mute or unmute just the focused window's sound (its own process and children:
       # browsers play audio from a child process).
       local pid result
-      pid=$(hyprctl activewindow -j | python3 -c 'import json,sys; print(json.load(sys.stdin).get("pid", ""))')
+      pid=$(hyprctl activewindow -j | jq -r '.pid // empty')
       [[ $pid =~ ^[0-9]+$ ]] || exit 0
-      result=$(pactl -f json list sink-inputs | python3 -c '
-import json, os, subprocess, sys
-root = int(sys.argv[1])
-parents = {}
-for d in os.listdir("/proc"):
-    if d.isdigit():
-        try:
-            parents[int(d)] = int(open(f"/proc/{d}/stat").read().rsplit(")", 1)[1].split()[1])
-        except (OSError, IndexError, ValueError):
-            pass
-def mine(pid):
-    while pid and pid != 1:
-        if pid == root:
-            return True
-        pid = parents.get(pid, 0)
-    return False
-streams = [s for s in json.load(sys.stdin) if mine(int(s["properties"].get("application.process.id", 0) or 0))]
-if not streams:
-    print("none")
-    sys.exit()
-mute = any(not s["mute"] for s in streams)
-for s in streams:
-    subprocess.run(["pactl", "set-sink-input-mute", str(s["index"]), "1" if mute else "0"])
-print("muted" if mute else "unmuted")
-' "$pid")
+      result=$(pactl -f json list sink-inputs | backend tools mute-window "$pid")
       case $result in
         muted) notify "Window muted" "SUPER + ALT + M again to unmute it" -i audio-volume-muted ;;
         unmuted) notify "Window unmuted" "" -i audio-volume-high ;;
@@ -533,14 +531,14 @@ capture() {
       ;;
     screen)
       local output
-      output=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
+      output=$(hyprctl monitors -j | jq -er 'first(.[] | select(.focused) | .name)')
       grim -o "$output" "$file"
       wl-copy <"$file"
       notify "Screenshot saved" "$file" -i "$file"
       ;;
     window)
       local geo
-      geo=$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); x,y=w["at"]; W,H=w["size"]; print(f"{x},{y} {W}x{H}")')
+      geo=$(hyprctl activewindow -j | jq -er 'select(.at and .size) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')
       grim -g "$geo" "$file"
       wl-copy <"$file"
       notify "Window screenshot saved" "$file" -i "$file"
@@ -560,7 +558,7 @@ capture() {
         notify "Choose what to record" "ALT+PRINT again to stop" -i media-record
       else
         # (gpu-screen-recorder reads the screen through its own KMS helper, without asking.)
-        target=$(hyprctl monitors -j | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
+        target=$(hyprctl monitors -j | jq -er 'first(.[] | select(.focused) | .name)')
         notify "Recording $target" "ALT+PRINT again to stop" -i media-record
       fi
       app2unit -- gpu-screen-recorder -w "$target" -f 60 -a default_output -o "$vdir/recording_$stamp.mp4" &
@@ -646,32 +644,7 @@ brightness() {
 lockout_status() {
   # Prints a human message while pam_faillock has the account locked, else nothing.
   # Shown on the lock screens so a lockout never looks like a wrong password.
-  faillock --user "$USER" 2>/dev/null | python3 -c '
-import re, sys, time
-from datetime import datetime
-conf = {"deny": 3, "unlock_time": 600, "fail_interval": 900}
-try:
-    for line in open("/etc/security/faillock.conf"):
-        m = re.match(r"^\s*(deny|unlock_time|fail_interval)\s*=\s*(\d+)", line)
-        if m:
-            conf[m.group(1)] = int(m.group(2))
-except OSError:
-    pass
-now = time.time()
-fails = []
-for line in sys.stdin:
-    m = re.match(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s.*\sV\s*$", line)
-    if m:
-        t = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
-        if now - t <= conf["fail_interval"]:
-            fails.append(t)
-if conf["deny"] and len(fails) >= conf["deny"] and conf["unlock_time"]:
-    left = max(fails) + conf["unlock_time"] - now
-    if left > 0:
-        mins, secs = divmod(int(left) + 1, 60)
-        wait = f"{mins} min {secs:02d} s" if mins else f"{secs} s"
-        print(f"Too many failed attempts: locked for {wait}. Your password will work after that.")
-'
+  faillock --user "$USER" 2>/dev/null | backend tools lockout
 }
 
 # --------------------------------------------------------------- welcome ---
@@ -913,7 +886,7 @@ qt_rebuilds() {
   # (the shell; hyprqt6engine is loaded into every Qt app).
   local report pkgs answer
   report=$(settings_py qt-check 2>/dev/null) || return 0
-  pkgs=$(python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)["rebuild"]))' <<<"$report")
+  pkgs=$(jq -r '.rebuild | join(" ")' <<<"$report")
   if [[ -n $pkgs ]] && have yay; then
     echo "==> These AUR packages were built for the previous Qt and need a rebuild: $pkgs"
     read -r -p "    Rebuild them now? [Y/n] " answer
@@ -933,7 +906,15 @@ update_hyprazur() {
   # updates config stubs you haven't edited and runs new migrations. Your files stay.
   local src rev
   if [[ -L $HYPRAZUR_PATH ]]; then
-    echo "==> HyprAzur runs from $(readlink -f "$HYPRAZUR_PATH") (--dev install): update it with git there"
+    echo "==> HyprAzur runs from $(readlink -f "$HYPRAZUR_PATH") (--dev install): update it with git there."
+    if [[ ! -x $CORE ]] || core_stale; then
+      if have cargo; then
+        echo "==> Rebuilding the backend from its source"
+        core_build || echo "    The backend didn't build; the previous one stays in use." >&2
+      else
+        echo "    The backend needs rebuilding: cargo build --release --locked   (in its core/ folder)"
+      fi
+    fi
     return 0
   fi
   src=$(cat "$STATE/source" 2>/dev/null) || true
@@ -1052,37 +1033,7 @@ keys() {
     return
   fi
   # Every binding that has a description, as "KEYS<TAB>description".
-  # Hyprland reports keycode binds (code:N) with an empty key, so those keys are
-  # inferred from their descriptions, and per-workspace binds are collapsed.
-  hyprctl binds -j | python3 -c '
-import json, re, sys
-mods = [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")]
-names = {"mouse:272": "LMB", "mouse:273": "RMB", "mouse_down": "Scroll", "mouse_up": "Scroll",
-         "grave": "`", "comma": ",", "BACKSPACE": "Backspace", "RETURN": "Return", "SPACE": "Space",
-         "ESCAPE": "Esc", "TAB": "Tab", "PRINT": "Print"}
-seen, workspaces, rows = set(), {}, []
-for b in json.load(sys.stdin):
-    desc = b.get("description") or ""
-    if not desc:
-        continue
-    mod = [n for bit, n in mods if b.get("modmask", 0) & bit]
-    key = b.get("key", "")
-    if not key:
-        m = re.match(r"^(.*workspace) (\d+)$", desc)
-        if m:
-            workspaces.setdefault((tuple(mod), m.group(1)), []).append(int(m.group(2)))
-            continue
-        key = "-" if desc.startswith("Shrink") else "=" if desc.startswith("Grow") else "?"
-    key = names.get(key, key)
-    combo = " + ".join(mod + [key])
-    if (combo, desc) not in seen:
-        seen.add((combo, desc))
-        rows.append((combo, desc))
-for (mod, prefix), nums in workspaces.items():
-    rows.append((" + ".join(list(mod) + ["1…0"]), f"{prefix} 1–{max(nums)}"))
-for combo, desc in rows:
-    print(f"{combo}\t{desc}")
-'
+  hyprctl binds -j | backend tools keys
 }
 
 # -------------------------------------------------------------- settings ---
@@ -1136,7 +1087,7 @@ case $cmd in
     case ${1:-current} in
       list)
         if [[ ${2:-} == --json ]]; then
-          python3 "$HYPRAZUR_PATH/lib/theme.py" list "$CONFIG/themes" "$HYPRAZUR_PATH/themes"
+          backend theme list "$CONFIG/themes" "$HYPRAZUR_PATH/themes"
         else
           theme_list
         fi
@@ -1144,10 +1095,10 @@ case $cmd in
       current) theme_current ;;
       set) shift; theme_set "${1:-}" ;;
       refresh) theme_refresh ;;
-      colors) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" colors "$(theme_dir "${1:-$(theme_current)}")" ;;
+      colors) shift; backend theme colors "$(theme_dir "${1:-$(theme_current)}")" ;;
       save) shift; theme_save "$@" ;;
       delete) shift; theme_delete "${1:-}" ;;
-      from-image) shift; python3 "$HYPRAZUR_PATH/lib/theme.py" from-image "${1:?usage: hyprazur theme from-image <picture> [dark|light]}" "${2:-dark}" ;;
+      from-image) shift; backend theme from-image "${1:?usage: hyprazur theme from-image <picture> [dark|light]}" "${2:-dark}" ;;
       add-wallpaper) shift; theme_add_wallpaper "$@" ;;
       trust) shift; theme_trust "${1:-}" ;;
       *) die "usage: hyprazur theme list|current|set <name>|refresh|colors [name]|save <name> <json> [--from <theme>] [--apply]|delete <name>|from-image <picture> [dark|light]|add-wallpaper <name> <picture>...|trust <name>" ;;
@@ -1157,7 +1108,7 @@ case $cmd in
     # hyprazur hardware [detect|plan|apply]: the hardware profile and the settings that suit it.
     case ${1:-plan} in
       apply) settings_py apply hardware ;;
-      detect|plan) python3 "$HYPRAZUR_PATH/lib/hardware.py" "$1" ;;
+      detect|plan) backend hardware "$1" ;;
       *) die "usage: hyprazur hardware detect|plan|apply" ;;
     esac
     ;;
@@ -1168,7 +1119,7 @@ case $cmd in
         webapp_file="$HOME/.local/share/applications/hyprazur-webapp-${2:?usage: hyprazur webapp open <id>}.desktop"
         [[ -f $webapp_file ]] || die "no web app called ${2}"
         app2unit "$(basename "$webapp_file")" ;;
-      *) python3 "$HYPRAZUR_PATH/lib/webapps.py" "$@" ;;
+      *) backend webapps "$@" ;;
     esac
     ;;
   bg)

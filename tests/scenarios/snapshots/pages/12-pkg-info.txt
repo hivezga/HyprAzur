@@ -1,0 +1,2 @@
+{"kitty": {"description": "A terminal: fast", "version": "0.40-1"}, "oldqt": {"description": "", "version": ""}, "foot": {"description": "Wayland terminal", "version": ""}}
+rc=0

@@ -1,0 +1,4 @@
+.
+./icons
+./profiles
+./profiles/my-mail-work

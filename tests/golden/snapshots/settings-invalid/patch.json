@@ -1,0 +1,14 @@
+{
+  "changed": [],
+  "domains": [],
+  "errors": [
+    "bar.height: 500 is outside 24–56",
+    "unknown setting: no.such.key",
+    "apps.terminal: 'not-a-terminal' is not one of ['kitty', 'foot', 'alacritty', 'ghostty', 'wezterm', 'konsole', 'gnome-terminal', 'xterm']"
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

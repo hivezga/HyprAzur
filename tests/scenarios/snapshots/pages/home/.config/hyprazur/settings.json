@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "apps": {
+    "terminal": "foot"
+  },
+  "bar": {
+    "height": 44
+  },
+  "displays": {
+    "managed": true,
+    "monitors": [
+      {
+        "name": "DP-1",
+        "description": "Dell",
+        "mode": "2560x1440@144",
+        "position": "0x0",
+        "scale": 1.25,
+        "transform": 0,
+        "enabled": true,
+        "bitdepth": 10,
+        "hdr": true
+      },
+      {
+        "name": "HDMI-A-1",
+        "description": "",
+        "mode": "1920x1080@60",
+        "position": "2560x0",
+        "scale": 1.0,
+        "transform": 0,
+        "enabled": false,
+        "bitdepth": 8,
+        "hdr": false
+      }
+    ],
+    "workspaces": [
+      {
+        "workspace": "1",
+        "monitor": "DP-1",
+        "default": true,
+        "persistent": false
+      },
+      {
+        "workspace": "2",
+        "monitor": "HDMI-A-1",
+        "default": false,
+        "persistent": true
+      }
+    ]
+  },
+  "gaming": {
+    "classes": {
+      "steam:570": "dota2",
+      "exe:hades.exe": ""
+    },
+    "libraries": [
+      "~/Games/lib3/",
+      "~/Games/bnet",
+      "@HOME@/Games//plain",
+      "~/Games/missing",
+      "@HOME@/.local/share/Steam"
+    ]
+  }
+}

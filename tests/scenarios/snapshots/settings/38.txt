@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["bar.height"], "domains": ["shell"], "reloads": [], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

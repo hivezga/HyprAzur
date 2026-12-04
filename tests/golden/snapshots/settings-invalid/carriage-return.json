@@ -1,0 +1,12 @@
+{
+  "changed": [],
+  "domains": [],
+  "errors": [
+    "appearance.fonts.mono: must be a single line"
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

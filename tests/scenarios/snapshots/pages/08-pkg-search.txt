@@ -1,0 +1,2 @@
+[{"repo": "extra", "name": "kitty", "version": "0.40-1", "description": "A terminal", "installed": true}, {"repo": "extra", "name": "kitty-terminfo", "version": "0.40-1", "description": "Terminfo", "installed": false}, {"repo": "core/a", "name": "b", "version": "1", "description": "", "installed": false}]
+rc=0

@@ -1,0 +1,2 @@
+{"ok": false, "errors": ["shell.json is not valid JSON; left it alone"]}
+rc=0

@@ -1,0 +1,5 @@
+{
+  "cpu": {"vendor": "amd", "model": "AMD Ryzen 7 7800X3D 8-Core Processor", "cores": 8, "threads": 16, "ccds": 1, "x3d": true, "x3dDualCcd": false, "x3dMode": "", "hybrid": false, "pstate": "amd-pstate-epp", "boost": true},
+  "gpus": [{"slot": "0000:03:00.0", "vendor": "amd", "vendorId": "0x1002", "deviceId": "0x744c", "name": "Radeon RX 7900 XT", "driver": "amdgpu", "bootVga": true, "card": "/dev/dri/card1", "renderNode": "/dev/dri/renderD128", "vramGiB": 20, "integrated": false}],
+  "display": "0000:03:00.0", "hybrid": false, "offloadGpu": "", "laptop": false, "memoryGiB": 32, "browsers": []
+}

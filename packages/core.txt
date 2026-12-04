@@ -16,3 +16,6 @@ xdg-desktop-portal-gtk
 qt5-wayland
 qt6-wayland
 xdg-terminal-exec
+
+# Builds the backend (core/) during install and update
+rust

@@ -1,0 +1,7 @@
+{
+  "browser": "chromium",
+  "desktop": "hyprazur-webapp-whatsapp.desktop",
+  "icon": "applications-internet",
+  "id": "whatsapp",
+  "ok": true
+}

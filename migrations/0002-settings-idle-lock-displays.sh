@@ -2,8 +2,8 @@
 # System Settings P2: hypridle/hyprsunset/hyprlock now source generated files,
 # and toggles.lua pulls in the display layout. Generate them all.
 set -euo pipefail
-HYPRAZUR_PATH="${HYPRAZUR_PATH:-$HOME/.local/share/hyprazur}"
-python3 "$HYPRAZUR_PATH/lib/settings.py" apply --all >/dev/null
+export HYPRAZUR_PATH="${HYPRAZUR_PATH:-$HOME/.local/share/hyprazur}"
+"$HYPRAZUR_PATH/bin/hyprazur" settings apply --all >/dev/null
 
 # hyprsunset reads the generated config through a drop-in (it can't `source`).
 mkdir -p "$HOME/.config/systemd/user"

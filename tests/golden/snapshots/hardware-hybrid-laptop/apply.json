@@ -1,0 +1,12 @@
+{
+  "browsers": [],
+  "env": {
+    "LIBVA_DRIVER_NAME": "iHD",
+    "MESA_SHADER_CACHE_MAX_SIZE": "12G",
+    "NVD_BACKEND": "direct",
+    "__GL_SHADER_DISK_CACHE_SIZE": "12000000000"
+  },
+  "ok": true,
+  "relogin": true,
+  "restartBrowser": []
+}

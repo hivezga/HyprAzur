@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "advanced": {
+    "hyprland": {
+      "misc.vrr": 1,
+      "general.col.active_border": "rgb(ffffff)"
+    }
+  },
+  "appearance": {
+    "accent": "green",
+    "cursor": {
+      "size": 32
+    },
+    "fonts": {
+      "mono": "Fira Code",
+      "ui": "Inter"
+    }
+  },
+  "apps": {
+    "rules": [
+      {
+        "match": "steam_app_1",
+        "name": "A game",
+        "workspace": "3"
+      }
+    ]
+  },
+  "bar": {
+    "clockFormat": "HH:mm",
+    "height": 40,
+    "margin": 8
+  },
+  "desktop": {
+    "animations": {
+      "speed": 1.5,
+      "style": "springy"
+    },
+    "blur": {
+      "enabled": false
+    },
+    "opacity": {
+      "terminalActive": 0.9
+    },
+    "rounding": {
+      "radius": 12
+    }
+  },
+  "env": {
+    "extra": {
+      "MANGOHUD": "1"
+    }
+  },
+  "gaming": {
+    "mangohud": {
+      "fontSize": 24
+    },
+    "tearing": true
+  },
+  "hardware": {
+    "shaderCache": false
+  },
+  "idle": {
+    "lockAfter": 600,
+    "screenOffAfter": 660
+  },
+  "keyboard": {
+    "layouts": [
+      {
+        "layout": "us",
+        "variant": ""
+      },
+      {
+        "layout": "es",
+        "variant": ""
+      }
+    ],
+    "repeatRate": 40
+  },
+  "lock": {
+    "blurPasses": 2
+  },
+  "mouse": {
+    "sensitivity": -0.2
+  },
+  "nightlight": {
+    "mode": "schedule",
+    "temperature": 4000
+  },
+  "sound": {
+    "eq": {
+      "bands": [
+        3,
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        3
+      ],
+      "enabled": true,
+      "preamp": -3.0
+    },
+    "maxVolume": 120
+  },
+  "terminal": {
+    "fish": {
+      "abbrs": {
+        "gs": "git status",
+        "q": "it's"
+      }
+    },
+    "kitty": {
+      "fontSize": 12.5,
+      "padding": 10
+    }
+  },
+  "touchpad": {
+    "naturalScroll": true
+  }
+}

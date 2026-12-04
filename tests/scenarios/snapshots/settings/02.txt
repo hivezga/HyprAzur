@@ -1,0 +1,2 @@
+{"ok": true, "reloads": ["nightlight", "hardware"], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

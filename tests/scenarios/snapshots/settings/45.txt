@@ -1,0 +1,2 @@
+{"ok": false, "changed": ["apps.rules"], "domains": ["hyprland"], "reloads": [], "warnings": [], "errors": ["hyprland: can't apply this value (could not convert string to float: 'half')"], "relogin": false, "restartShell": false}
+rc=1

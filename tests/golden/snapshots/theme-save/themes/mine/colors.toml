@@ -1,0 +1,7 @@
+# Made with System Settings > Appearance > Create a theme.
+mode = "dark"
+
+accent = "#7fbbb3"
+background = "#101418"
+foreground = "#d8dee9"
+red = "#e67e80"

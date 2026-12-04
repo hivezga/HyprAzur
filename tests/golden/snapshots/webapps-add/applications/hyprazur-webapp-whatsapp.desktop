@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=WhatsApp
+Comment=web.whatsapp.com — web app
+Exec=chromium "--app=https://web.whatsapp.com/new"
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=chromium-web.whatsapp.com__new-Default
+X-HyprAzur-WebApp=true
+X-HyprAzur-Url=https://web.whatsapp.com/new
+X-HyprAzur-Profile=shared

@@ -1,0 +1,5 @@
+.
+./icons
+./icons/whatsapp.png
+./profiles
+./profiles/my-mail-work

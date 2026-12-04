@@ -1,0 +1,42 @@
+[
+  {
+    "desktop": "hyprazur-webapp-docs.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "docs",
+    "name": "Docs",
+    "separateProfile": false,
+    "url": "http://[::1]:8080",
+    "windowClass": "chromium-::1__-Default"
+  },
+  {
+    "desktop": "hyprazur-webapp-my-mail-work.desktop",
+    "hidden": true,
+    "icon": "applications-internet",
+    "id": "my-mail-work",
+    "name": "My Mail (Work)",
+    "separateProfile": true,
+    "url": "https://Mail.Example.com/u/0/?tab=1#inbox",
+    "windowClass": "chromium-mail.example.com__u_0_-Default"
+  },
+  {
+    "desktop": "hyprazur-webapp-sale-50-home-now.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "sale-50-home-now",
+    "name": "Sale 50% $HOME \"now\"",
+    "separateProfile": false,
+    "url": "https://user:pw@shop.example.com:8443/a/b?q=50%&x=$HOME",
+    "windowClass": "chromium-shop.example.com__a_b-Default"
+  },
+  {
+    "desktop": "hyprazur-webapp-whatsapp.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "whatsapp",
+    "name": "WhatsApp",
+    "separateProfile": false,
+    "url": "https://web.whatsapp.com/new",
+    "windowClass": "chromium-web.whatsapp.com__new-Default"
+  }
+]

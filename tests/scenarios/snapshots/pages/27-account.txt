@@ -1,0 +1,2 @@
+{"realName":"ada lovelace king","picture":"@HOME@/.face"}
+rc=0

@@ -49,6 +49,10 @@ See [PLAN.md](PLAN.md) for the design and decisions.
 
 Then log out and pick **Hyprland (uwsm-managed)** in the login screen.
 
+The backend (`core/`, Rust) is built by `install.sh` when Rust is installed. Without Rust it
+downloads the build GitHub made from the same source, and only if there is none does it offer
+to install Rust.
+
 Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
 
 ## Everyday keys

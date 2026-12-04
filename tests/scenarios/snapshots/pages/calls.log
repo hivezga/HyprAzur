@@ -1,0 +1,131 @@
+## 1: games
+sqlite3 -json file:@HOME@/.local/share/lutris/pga.db?mode=ro select name, slug, runner, directory, configpath from games where installed = 1
+## 2: updates
+checkupdates 
+yay -Qua
+pacman -Sp --print-format %r %n linux kitty
+## 3: updates
+checkupdates 
+yay -Qua
+## 4: updates
+checkupdates 
+yay -Qua
+## 5: updates
+checkupdates 
+yay -Qua
+## 6: updates
+checkupdates 
+yay -Qua
+pacman -Sp --print-format %r %n linux kitty
+## 7: updates
+checkupdates 
+pacman -Sp --print-format %r %n linux kitty
+## 8: pkg-search kitty
+pacman -Ss kitty
+## 9: updates
+yay -Qua
+## 10: pkg-search kitty
+pacman -Ss kitty
+yay -Ssa kitty
+## 11: pkg-search kitty term
+pacman -Ss kitty term
+yay -Ssa kitty term
+## 12: pkg-info kitty foot oldqt
+pacman -Qi kitty foot oldqt
+pacman -Si foot
+## 13: software
+pacman -Qq
+hyprazur migrate --list
+## 14: qt-check
+qs --private-check-compat
+pacman -Qm
+pacman -Qi kitty oldqt
+date -d Mon 01 Jan 2024 +%s
+date -d old +%s
+## 15: qt-check
+qs --private-check-compat
+pacman -Qm
+pacman -Qi kitty oldqt
+date -d Mon 01 Jan 2024 +%s
+date -d old +%s
+## 16: default-apps
+xdg-settings get default-web-browser
+gio mime x-scheme-handler/https
+xdg-mime query default inode/directory
+gio mime inode/directory
+xdg-mime query default text/plain
+gio mime text/plain
+xdg-mime query default image/png
+gio mime image/png
+xdg-mime query default video/mp4
+gio mime video/mp4
+xdg-mime query default audio/mpeg
+gio mime audio/mpeg
+xdg-mime query default application/pdf
+gio mime application/pdf
+xdg-mime query default x-scheme-handler/mailto
+gio mime x-scheme-handler/mailto
+## 17: terminals
+## 18: set-default browser firefox.desktop
+xdg-settings set default-web-browser firefox.desktop
+xdg-mime default firefox.desktop x-scheme-handler/http x-scheme-handler/https text/html
+## 19: set-default image org.gnome.Loupe.desktop
+xdg-mime default org.gnome.Loupe.desktop image/png image/jpeg image/webp image/gif image/bmp image/tiff image/avif image/jxl image/svg+xml
+## 20: account
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+## 21: account
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+## 22: account
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+## 23: account-name   Ada   Lovelace 
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada   Lovelace
+## 24: account-name Ada Lovelace
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada Lovelace
+## 25: account-name Ada
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada
+## 26: account-picture --initials
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+fc-match -f %{file} sans:bold
+magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -font /usr/share/fonts/Sans-Bold.ttf -annotate +0+0 AL ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+hyprazur lock-background
+## 27: account
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+## 28: account-picture --initials
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
+fc-match -f %{file} sans:bold
+magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -annotate +0+0 @OWN INITIAL@ ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+hyprazur lock-background
+## 29: account-picture ~/pic.jpg
+magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+hyprazur lock-background
+## 30: account-picture @HOME@/pic.jpg
+magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+## 31: account-picture --remove
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s 
+hyprazur lock-background
+## 32: account-picture --remove
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s 
+hyprazur lock-background
+## 33: account-picture --initials
+## 34: displays-import
+hyprctl monitors all -j
+hyprctl workspacerules -j
+## 35: get displays.monitors
+## 36: get displays.workspaces
+## 37: displays-import
+hyprctl monitors all -j
+hyprctl workspacerules -j
+## 38: import-legacy
+## 39: import-legacy
+## 40: import-legacy
+## 41: get apps.terminal
+## 42: import-legacy
+## 43: import-legacy
+## 44: import-legacy

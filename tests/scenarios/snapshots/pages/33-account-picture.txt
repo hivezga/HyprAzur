@@ -1,0 +1,2 @@
+{"ok": false, "errors": ["ImageMagick (magick) is needed to crop the picture"]}
+rc=0

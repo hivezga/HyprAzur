@@ -1,0 +1,2 @@
+{"ok": false, "errors": ["couldn't read that picture: magick: no decode delegate"]}
+rc=0

@@ -1,0 +1,2 @@
+{"repo": 0, "aur": 0, "packages": [], "items": [], "error": "plain failure"}
+rc=0

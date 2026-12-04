@@ -1,0 +1,14 @@
+{
+  "changed": [
+    "bar.clockFormat"
+  ],
+  "domains": [
+    "shell"
+  ],
+  "errors": [],
+  "ok": true,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}
