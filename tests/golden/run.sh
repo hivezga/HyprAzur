@@ -235,6 +235,8 @@ case_hardware_nvidia_no_va() { hardware_case hw-nvidia-desktop ""; }
 case_hardware_hybrid_laptop() { hardware_case hw-hybrid-laptop iHD,nvidia; }
 case_hardware_amd_desktop() { hardware_case hw-amd-desktop radeonsi; }
 case_hardware_options_off() {
+  # The patch applies the hardware settings too: on the described machine, not on this PC.
+  EXTRA=(HYPRAZUR_HW_PROFILE="$FIX/hw-nvidia-desktop.json" HYPRAZUR_HW_VA=nvidia)
   be settings patch '{"hardware.sessionEnv": false, "hardware.browserVideo": false}' >/dev/null
   hardware_case hw-nvidia-desktop nvidia
 }
