@@ -1,2 +1,2 @@
-{"realName":"@USER@","picture":"@HOME@/icon.png"}
+{"realName":"@OWN NAME@","picture":"@HOME@/icon.png"}
 rc=0

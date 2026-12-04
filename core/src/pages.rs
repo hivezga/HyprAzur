@@ -265,8 +265,8 @@ fn desktop_name(desktop_id: &str) -> String {
     let home = paths::home();
     let folders = [
         home.join(".local/share/applications"),
-        PathBuf::from("/usr/share/applications"),
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+        paths::system("/usr/share/applications"),
+        paths::system("/var/lib/flatpak/exports/share/applications"),
         home.join(".local/share/flatpak/exports/share/applications"),
     ];
     let entries = folders.iter().map(|folder| folder.join(desktop_id)).filter(|path| path.is_file()).filter_map(|path| read(&path));
@@ -330,7 +330,7 @@ fn software() -> Value {
         let set = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         sets.insert(set, json!({"total": names.len(), "missing": missing, "packages": names}));
     }
-    let log = read(Path::new("/var/log/pacman.log")).unwrap_or_default();
+    let log = read(&paths::system("/var/log/pacman.log")).unwrap_or_default();
     let upgrade = tail(&log, 20000).filter(|line| line.contains("starting full system upgrade")).last();
     let last: String = upgrade.map(|line| line.chars().skip(1).take(16).collect::<String>().replace('T', " ")).unwrap_or_default();
     let cli = shown(&paths::home().join(".local/bin/hyprazur"));
@@ -466,7 +466,7 @@ fn qt_minor_upgrade(log: &str) -> Option<(String, String)> {
 fn qt_check() -> Value {
     let compatible = !run(&["qs", "--private-check-compat"], 10).is_some_and(|d| d.code == Some(1));
     let mut out = json!({"quickshell": compatible, "rebuild": [], "qt": ""});
-    let Some((since, qt)) = read(Path::new("/var/log/pacman.log")).and_then(|log| qt_minor_upgrade(&log)) else { return out };
+    let Some((since, qt)) = read(&paths::system("/var/log/pacman.log")).and_then(|log| qt_minor_upgrade(&log)) else { return out };
     out["qt"] = json!(qt);
     let Some(upgraded) = local_seconds(&since) else { return out };
     let foreign = printed(&["pacman", "-Qm"], 20);
@@ -884,8 +884,8 @@ fn real_name(me: &User) -> String {
 fn account() -> Res<Value> {
     let me = user()?;
     let icon = accounts_get("IconFile");
-    let mut configs = sorted(entries(Path::new("/etc/sddm.conf.d")).into_iter().filter(|p| p.extension().is_some_and(|e| e == "conf")).collect());
-    configs.push(PathBuf::from("/etc/sddm.conf"));
+    let mut configs = sorted(entries(&paths::system("/etc/sddm.conf.d")).into_iter().filter(|p| p.extension().is_some_and(|e| e == "conf")).collect());
+    configs.push(paths::system("/etc/sddm.conf"));
     let autologin = configs.iter().filter_map(|conf| read(conf)).filter_map(|conf| SDDM_USER.captures(&conf).map(|m| m[1].to_string())).next_back();
     let picture = if face().is_file() { shown(&face()) } else { Some(icon).filter(|i| !i.is_empty() && Path::new(i).is_file()).unwrap_or_default() };
     Ok(json!({

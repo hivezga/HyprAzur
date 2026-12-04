@@ -72,46 +72,46 @@ xdg-mime default firefox.desktop x-scheme-handler/http x-scheme-handler/https te
 ## 19: set-default image org.gnome.Loupe.desktop
 xdg-mime default org.gnome.Loupe.desktop image/png image/jpeg image/webp image/gif image/bmp image/tiff image/avif image/jxl image/svg+xml
 ## 20: account
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User IconFile
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 ## 21: account
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User IconFile
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 ## 22: account
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User IconFile
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 ## 23: account-name   Ada   Lovelace 
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s Ada   Lovelace
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada   Lovelace
 ## 24: account-name Ada Lovelace
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s Ada Lovelace
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada Lovelace
 ## 25: account-name Ada
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetRealName s Ada
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetRealName s Ada
 ## 26: account-picture --initials
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 fc-match -f %{file} sans:bold
 magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -font /usr/share/fonts/Sans-Bold.ttf -annotate +0+0 AL ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
 hyprazur lock-background
 ## 27: account
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User IconFile
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User IconFile
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 ## 28: account-picture --initials
-busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User RealName
+busctl --system -j get-property org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User RealName
 fc-match -f %{file} sans:bold
-magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -annotate +0+0 H ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -annotate +0+0 @OWN INITIAL@ ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
 hyprazur lock-background
 ## 29: account-picture ~/pic.jpg
 magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
 hyprazur lock-background
 ## 30: account-picture @HOME@/pic.jpg
 magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
 ## 31: account-picture --remove
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetIconFile s 
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s 
 hyprazur lock-background
 ## 32: account-picture --remove
-busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User1000 org.freedesktop.Accounts.User SetIconFile s 
+busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s 
 hyprazur lock-background
 ## 33: account-picture --initials
 ## 34: displays-import

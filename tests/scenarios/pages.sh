@@ -62,14 +62,18 @@ printf 'game:\n  arch: win64\n  exe: "%s/Battle.net Launcher.exe"\n  prefix: x\n
 mkdir -p "$H/.local/share/applications"; printf '[Desktop Entry]\nType=Application\nName= My App \nName[es]=Mi\n' > "$H/.local/share/applications/mine.desktop"; printf '[Desktop Entry]\nExec=x\n' > "$H/.local/share/applications/firefox.desktop"
 echo "{\"gaming\": {\"libraries\": [\"~/Games/lib3/\", \"~/Games/bnet\", \"$G//plain\", \"~/Games/missing\", \"$SR\"], \"classes\": {\"steam:570\": \"dota2\", \"exe:hades.exe\": \"\"}}}" > "$H/.config/hyprazur/settings.json"
 echo '{"accent": "#ff0000"}' > "$H/.local/state/hyprazur/current/theme/colors.json"
+# The system files the commands read (HYPRAZUR_SYSROOT), so no answer depends on this PC.
+mkdir -p "$H/sys/var/log" "$H/sys/usr/share/applications"
+printf '[2026-09-01T09:00:00+0000] [ALPM] upgraded qt6-base (6.11.2-1 -> 6.11.3-1)\n[2026-10-01T10:00:00+0000] [ALPM] upgraded qt6-base (6.11.3-1 -> 6.12.0-1)\n[2026-10-02T10:00:00+0000] [ALPM] upgraded kitty (0.39-1 -> 0.40-1)\n' > "$H/sys/var/log/pacman.log"
+printf '[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n' > "$H/sys/usr/share/applications/firefox.desktop"
 n=0
 s() {
   n=$((n+1)); local out rc=0
   echo "## $n: $*" >> "$H/calls.log"
-  local env=(HOME="$H" HYPRAZUR_PATH="$REPO" PATH="$H/bin" LANG=C.UTF-8 TZ=UTC)
+  local env=(HOME="$H" HYPRAZUR_PATH="$REPO" PATH="$H/bin" LANG=C.UTF-8 TZ=UTC HYPRAZUR_SYSROOT="$H/sys")
   out=$(env -i "${env[@]}" "$CORE" settings "$@" 2>&1) || rc=$?
   # The rest of an account (groups, login shell, uid) is this PC's, not the scenario's.
-  if [[ $1 == account ]]; then out=$(jq -c "{realName, picture}" <<<"$out"); fi
+  if [[ $1 == account ]]; then out=$(jq -c '{realName: (.realName | if . == "ada lovelace king" then . else "@OWN NAME@" end), picture}' <<<"$out"); fi
   printf '%s\nrc=%s\n' "$out" "$rc" | sed -e "s#$H#@HOME@#g" -e "s#$(id -un)#@USER@#gI" > "$OUTDIR/$(printf %02d $n)-$1.txt"
 }
 flag() { : > "$H/$1"; }; unflag() { rm -f "$H/$1"; }
@@ -88,6 +92,6 @@ s import-legacy; echo '{nope' > "$H/.config/hyprazur/shell.json"; s import-legac
 echo '{"bar": {"height": 44}, "launcher": {"terminal": "foot"}, "unknown": {"key": 1}, "version": 3}' > "$H/.config/hyprazur/shell.json"; s import-legacy; s get apps.terminal; s import-legacy
 echo '{"bar": {"height": 900}}' > "$H/.config/hyprazur/shell.json"; s import-legacy; : > "$H/.config/hyprazur/shell.json"; s import-legacy
 # xkb, about and hypr-options read this PC (layout lists, kernel, Hyprland), so they are not here.
-mv "$H/calls.log" "$OUTDIR/calls.log"; sed -i -e "s#$H#@HOME@#g" -e "s#$(id -un)#@USER@#gI" "$OUTDIR/calls.log"
+mv "$H/calls.log" "$OUTDIR/calls.log"; me=$(id -un); sed -i -E -e "s#Accounts/User[0-9]+#Accounts/User@UID@#g" -e "s#-annotate \\+0\\+0 $(tr a-z A-Z <<<"${me:0:1}") #-annotate +0+0 @OWN INITIAL@ #" -e "s#$H#@HOME@#g" -e "s#$(id -un)#@USER@#gI" "$OUTDIR/calls.log"
 mkdir -p "$OUTDIR/home"; cp -r "$H/.config" "$OUTDIR/home/"
 grep -rl "$H" "$OUTDIR/home" | while read -r f; do sed -i "s#$H#@HOME@#g" "$f"; done

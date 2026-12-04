@@ -9,6 +9,15 @@ pub fn home() -> PathBuf {
     PathBuf::from(env::var_os("HOME").unwrap_or_default())
 }
 
+/// A file or folder of the system ("/var/log/pacman.log") that is only read. Tests point
+/// $HYPRAZUR_SYSROOT at a folder that stands in for "/".
+pub fn system(path: &str) -> PathBuf {
+    match env::var_os("HYPRAZUR_SYSROOT") {
+        Some(root) if !root.is_empty() => PathBuf::from(root).join(path.trim_start_matches('/')),
+        _ => PathBuf::from(path),
+    }
+}
+
 /// HyprAzur's own files: $HYPRAZUR_PATH, or ~/.local/share/hyprazur.
 pub fn hyprazur() -> PathBuf {
     match env::var_os("HYPRAZUR_PATH") {
