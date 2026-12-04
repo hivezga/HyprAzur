@@ -198,6 +198,8 @@ The earlier caution still applies to step 6: the settings port goes faster and s
 
 Install and update (done 2026-12-04): `install.sh` builds `core/` with `cargo build --release --locked` before it replaces anything, so a failed build changes nothing, and `hyprazur update` gets the same step because it re-runs `install.sh`. Without Rust it says so and installs no binary, so Python answers. `rust` is in `packages/core.txt`.
 
+CI and ready-made builds (2026-12-04): `.github/workflows/ci.yml` builds, lints and tests the backend on a clean Arch Linux for every push and pull request, builds it with the oldest supported Rust, and checks the shell scripts. `.github/workflows/backend-release.yml` publishes the binary for every change to `core/` on `main`, named after the git tree hash of `core/`; `install.sh` downloads the one for its own source when Rust isn't installed, and checks its SHA-256.
+
 Open points:
 - Done 2026-12-04: a fresh machine runs `install.sh` before `system/apply.sh` installs the packages, so `install.sh` now offers to install Rust itself (`sudo pacman -S --needed rust`, asked on a terminal) before it builds. Declined or not on a terminal, it still installs without the binary and Python answers; once Python is removed (step 7) that case has to stop instead.
 - The build downloads its libraries from crates.io (versions and checksums pinned by `core/Cargo.lock`). Vendoring them into the repo would make the build work offline.

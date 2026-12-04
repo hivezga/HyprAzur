@@ -101,16 +101,49 @@ mkdir -p "$STATE"
 # build that fails leaves the installed HyprAzur as it was. bin/hyprazur uses lib/*.py
 # for whatever the backend doesn't cover, and for everything when it isn't there.
 CORE_BIN="$REPO/core/target/release/hyprazur-core"
-# A new machine runs this before system/apply.sh installs the packages, so Rust may not be
-# there yet. It is the one package this installer offers to install itself.
-if ! command -v cargo >/dev/null && command -v pacman >/dev/null && [[ -t 0 ]]; then
+# Without Rust, the backend GitHub built from this very source is downloaded instead. Builds
+# are published under the git tree hash of core/ (.github/workflows/backend-release.yml), so
+# only a clone whose core/ is unchanged can ask for one, and it gets exactly its own code.
+RELEASES="https://github.com/hivezga/HyprAzur/releases/download"
+fetch_core() {
+  local tree dir=$STATE/core-download name=hyprazur-core-x86_64
+  [[ $(uname -m) == x86_64 ]] && command -v curl >/dev/null && command -v sha256sum >/dev/null || return 1
+  git -C "$REPO" diff --quiet HEAD -- core 2>/dev/null || return 1
+  [[ -z $(git -C "$REPO" status --porcelain -- core 2>/dev/null) ]] || return 1
+  tree=$(git -C "$REPO" rev-parse --verify --quiet HEAD:core) || return 1
+  rm -rf "$dir"; mkdir -p "$dir"
+  curl -fsL --max-time 120 -o "$dir/$name" "$RELEASES/core-$tree/$name" || return 1
+  curl -fsL --max-time 30 -o "$dir/$name.sha256" "$RELEASES/core-$tree/$name.sha256" || return 1
+  (cd "$dir" && sha256sum --check --status "$name.sha256") || return 1
+  chmod +x "$dir/$name"
+  "$dir/$name" theme >/dev/null 2>&1 || (($? == 2)) || return 1   # it runs here (usage: exit 2)
+}
+FETCHED=0
+if ! command -v cargo >/dev/null; then
+  say "Downloading the backend (Rust isn't installed, so it isn't built here)"
+  if fetch_core; then
+    FETCHED=1
+  else
+    echo "    No ready-made backend for this version of the source."
+  fi
+fi
+# Failing that, on a new machine (this runs before system/apply.sh installs the packages)
+# Rust is the one package this installer offers to install itself.
+if ((!FETCHED)) && ! command -v cargo >/dev/null && command -v pacman >/dev/null && [[ -t 0 ]]; then
   read -rp "    The backend is built with Rust, which isn't installed. Install it now (sudo pacman -S --needed rust)? [Y/n] " answer
   if [[ $answer != [nN]* ]]; then
     sudo pacman -S --needed rust || echo "    Rust wasn't installed." >&2
     hash -r
   fi
 fi
-if command -v cargo >/dev/null; then
+if ((FETCHED)); then
+  if [[ $MODE == dev ]]; then
+    # A --dev install runs the backend from the clone, where a build would have put it.
+    install -D "$STATE/core-download/hyprazur-core-x86_64" "$CORE_BIN"
+  else
+    CORE_BIN="$STATE/core-download/hyprazur-core-x86_64"
+  fi
+elif command -v cargo >/dev/null; then
   say "Building the backend (about a minute the first time)"
   # --locked: exactly the library versions recorded in core/Cargo.lock.
   if ! (cd "$REPO/core" && nice -n 19 cargo build --release --locked) >"$STATE/core-build.log" 2>&1; then

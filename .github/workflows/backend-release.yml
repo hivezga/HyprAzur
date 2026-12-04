@@ -1,0 +1,38 @@
+# Publishes the built backend so install.sh can download it instead of building it (no Rust
+# needed on the user's PC). Each build is named after the exact source it came from: the git
+# tree hash of core/, which install.sh works out for its own clone and asks for by name.
+name: Backend release
+
+on:
+  push:
+    branches: [main]
+    paths: ['core/**', '.github/workflows/backend-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: core
+        run: cargo build --release --locked
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse HEAD:core)
+          tag="core-$tree"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          mkdir out
+          cp core/target/release/hyprazur-core out/hyprazur-core-x86_64
+          (cd out && sha256sum hyprazur-core-x86_64 > hyprazur-core-x86_64.sha256)
+          gh release create "$tag" out/* --prerelease --target "$GITHUB_SHA" \
+            --title "Backend build ${tree:0:12}" \
+            --notes "hyprazur-core built from core/ at tree $tree (commit $GITHUB_SHA). install.sh downloads this when Rust isn't installed."
