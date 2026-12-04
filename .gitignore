@@ -6,9 +6,6 @@ docs/*/
 # Local Claude Code session settings
 .claude/settings.local.json
 
-__pycache__/
-*.pyc
-
 # graphify knowledge graph (rebuild with: graphify update .)
 graphify-out/
 

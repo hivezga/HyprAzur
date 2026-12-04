@@ -64,7 +64,7 @@ Singleton {
   }
 
   // With the equalizer on, picking an output moves the equalizer there instead
-  // (lib/settings.py restarts it with the new target and keeps it the default).
+  // (the backend restarts it with the new target and keeps it the default).
   function setDefaultSink(node) {
     if (eqEnabled && node && node.name !== eqSinkName) {
       if (node.name !== eqTarget) Settings.set("sound.eq.target", node.name)

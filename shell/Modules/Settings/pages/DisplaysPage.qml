@@ -9,7 +9,7 @@ import "../rows"
 
 // Arrangement, resolution, refresh rate, scale and rotation per display, workspaces,
 // VRR, brightness and Night Light. Layout changes ask for confirmation and revert
-// on their own after 20 s (lib/settings.py), in case a mode leaves a screen black.
+// on their own after 20 s (a timer the backend sets), in case a mode leaves a screen black.
 ColumnLayout {
   id: page
   property var nav

@@ -20,7 +20,7 @@ ColumnLayout {
   property var openClasses: []
   property string newClass: ""
   property string mangoLink: ""
-  // Launch options for this hardware (lib/hardware.py).
+  // Launch options for this hardware (core/src/hardware.rs).
   property var hwGaming: ({ rtx: false, launch: "game-performance %command%" })
   property var library: ({ games: [], sources: [] })
   readonly property var games: library.games || []

@@ -28,8 +28,7 @@ notify() {
 launch() { exec app2unit -- "$@"; }
 
 shell_ipc() { qs -p "$SHELL_PATH" ipc call "$@" >/dev/null 2>&1; }
-# backend <module> <args...>: the Rust core (core/) where it has that module, lib/<module>.py
-# where it doesn't yet (the core answers 3) or isn't built.
+# backend <module> <args...>: the compiled backend (core/, Rust), which install.sh builds or downloads.
 CORE="$HYPRAZUR_PATH/core/target/release/hyprazur-core"
 # A --dev install runs the checkout's own build, which a `git pull` or an edit leaves behind.
 core_stale() {
@@ -39,18 +38,17 @@ core_stale() {
 }
 core_build() { (cd "$HYPRAZUR_PATH/core" && nice -n 19 cargo build --release --locked); }
 backend() {
-  local mod=$1 rc=0; shift
+  local mod=$1; shift
   if core_stale; then
     echo "hyprazur: the backend is older than its source (core/); rebuild it with: hyprazur update" >&2
   fi
-  if [[ -x $CORE ]]; then
-    HYPRAZUR_PATH="$HYPRAZUR_PATH" "$CORE" "$mod" "$@" || rc=$?
-    ((rc == 3)) || return "$rc"
+  if [[ ! -x $CORE ]]; then
+    echo "hyprazur: the backend isn't there ($CORE); run install.sh again from your HyprAzur folder" >&2
+    return 1
   fi
-  python3 "$HYPRAZUR_PATH/lib/$mod.py" "$@"
+  HYPRAZUR_PATH="$HYPRAZUR_PATH" "$CORE" "$mod" "$@"
 }
-# Settings: the core answers what it has ported, lib/settings.py the rest.
-settings_py() { backend settings "$@"; }
+settings_backend() { backend settings "$@"; }
 shell_running() { qs -p "$SHELL_PATH" ipc show >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- themes ---
@@ -74,7 +72,7 @@ theme_current() { cat "$CURRENT/theme.name" 2>/dev/null || echo everforest; }
 
 theme_apply_apps() {
   # GTK / libadwaita: color scheme by mode, plus fonts, cursor and icons from System Settings.
-  settings_py apply gtk >/dev/null || true
+  settings_backend apply gtk >/dev/null || true
 
   # btop reads themes from its own dir.
   if [[ -f $CURRENT/theme/btop.theme ]]; then
@@ -268,8 +266,8 @@ lock_background() {
   local src out="$CURRENT/lock-background.png" size passes sigma
   src=$(readlink -f "$CURRENT/background" 2>/dev/null) || return 0
   [[ -f $src ]] && have magick || return 0
-  size=$(settings_py get lock.blurSize 2>/dev/null || echo 7)
-  passes=$(settings_py get lock.blurPasses 2>/dev/null || echo 4)
+  size=$(settings_backend get lock.blurSize 2>/dev/null || echo 7)
+  passes=$(settings_backend get lock.blurPasses 2>/dev/null || echo 4)
   [[ $size =~ ^[0-9]+$ && $passes =~ ^[0-9]+$ ]] || { size=7; passes=4; }
   sigma=$(( size * passes / 3 ))
   if (( passes == 0 )); then
@@ -284,7 +282,7 @@ follow_wallpaper() {
   # The palette is saved as your theme "wallpaper", in the light/dark mode of the theme
   # you picked last, and borrows that theme's wallpapers for the picker.
   local file=$1 base base_dir mode palette target="$CONFIG/themes/wallpaper"
-  [[ $(settings_py get appearance.followWallpaper 2>/dev/null) == true ]] || return 0
+  [[ $(settings_backend get appearance.followWallpaper 2>/dev/null) == true ]] || return 0
   base=$(cat "$CURRENT/theme-base" 2>/dev/null || theme_current)
   [[ $base == wallpaper ]] && base=everforest
   base_dir=$(theme_dir "$base") || base_dir=$(theme_dir everforest)
@@ -552,7 +550,7 @@ capture() {
       fi
       mkdir -p "$vdir"
       local target
-      if [[ $(settings_py get privacy.recording.ask 2>/dev/null) == true ]]; then
+      if [[ $(settings_backend get privacy.recording.ask 2>/dev/null) == true ]]; then
         # Privacy & Security: pick the screen or window in the screen-sharing dialog.
         target=portal
         notify "Choose what to record" "ALT+PRINT again to stop" -i media-record
@@ -597,7 +595,7 @@ capture_freeze() {
   # copy of every screen. System Settings > Screenshots can turn it off.
   FREEZE_PID=""
   have hyprpicker || return 0
-  [[ $(settings_py get capture.freeze 2>/dev/null) == false ]] && return 0
+  [[ $(settings_backend get capture.freeze 2>/dev/null) == false ]] && return 0
   hyprpicker -r -z >/dev/null 2>&1 &
   FREEZE_PID=$!
   sleep 0.12
@@ -885,7 +883,7 @@ qt_rebuilds() {
   # After a Qt minor upgrade, Qt-private-API packages must be rebuilt or they crash
   # (the shell; hyprqt6engine is loaded into every Qt app).
   local report pkgs answer
-  report=$(settings_py qt-check 2>/dev/null) || return 0
+  report=$(settings_backend qt-check 2>/dev/null) || return 0
   pkgs=$(jq -r '.rebuild | join(" ")' <<<"$report")
   if [[ -n $pkgs ]] && have yay; then
     echo "==> These AUR packages were built for the previous Qt and need a rebuild: $pkgs"
@@ -1010,7 +1008,7 @@ pkg() {
   local action=${1:-}
   shift || true
   case $action in
-    search) settings_py pkg-search "$@" ;;
+    search) settings_backend pkg-search "$@" ;;
     install|remove)
       (($#)) || die "usage: hyprazur pkg $action <package>..."
       [[ -t 0 ]] || die "run 'hyprazur pkg $action' in a terminal (it needs your password)"
@@ -1045,8 +1043,8 @@ settings() {
       [[ ${1:-} == open ]] && shift
       shell_ipc settings open "${1:-}" || die "the HyprAzur shell isn't running"
       ;;
-    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals|software|updates|pkg-search|pkg-info|games|account|account-name|account-picture) settings_py "$@" ;;
-    -h|--help|help) settings_py help ;;
+    get|effective|patch|set|reset|apply|check|list|about|import-legacy|revert|confirm|xkb|hypr-options|displays-import|default-apps|set-default|terminals|software|updates|pkg-search|pkg-info|games|account|account-name|account-picture) settings_backend "$@" ;;
+    -h|--help|help) settings_backend help ;;
     *) shell_ipc settings open "$1" || die "the HyprAzur shell isn't running" ;;
   esac
 }
@@ -1107,7 +1105,7 @@ case $cmd in
   hardware)
     # hyprazur hardware [detect|plan|apply]: the hardware profile and the settings that suit it.
     case ${1:-plan} in
-      apply) settings_py apply hardware ;;
+      apply) settings_backend apply hardware ;;
       detect|plan) backend hardware "$1" ;;
       *) die "usage: hyprazur hardware detect|plan|apply" ;;
     esac

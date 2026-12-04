@@ -1,4 +1,4 @@
-//! Where HyprAzur keeps things. The same places lib/*.py use, from the same variables.
+//! Where HyprAzur keeps things. The same places the Python backend used, from the same variables.
 #![allow(dead_code)] // used as modules are ported
 
 use std::env;

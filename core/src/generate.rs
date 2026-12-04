@@ -1,5 +1,5 @@
 //! What System Settings writes: one function per generated file, each a pure function of
-//! your settings (the same text lib/settings.py's gen_* functions produce).
+//! your settings (the same text the Python backend produced).
 
 use crate::settings::effective_flat;
 use crate::{paths, py, Res};
@@ -867,7 +867,7 @@ context.modules = [
 
 // ------------------------------------------------------------------ domains --
 
-/// The domains that write a file, in the order lib/settings.py lists them.
+/// The domains that write a file, in the order they have always been listed.
 pub const DOMAINS: [&str; 13] =
     ["hyprland", "clipboard", "vars", "kitty", "shellenv", "env", "idle", "nightlight", "lock", "fish", "wireplumber", "eq", "displays"];
 

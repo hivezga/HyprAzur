@@ -1,7 +1,8 @@
 # Golden tests
 
-These record what the backend prints and writes, so the move from Python (`lib/*.py`) to
-Rust (`core/`) can be checked command by command. The plan is in `docs/rust-evaluation.md`.
+These record what the backend (`core/`) prints and writes, command by command. They were
+recorded from the Python scripts it replaced, so they are also the proof that it still
+behaves the same. The history is in `docs/rust-evaluation.md`.
 
 ```bash
 tests/golden/run.sh

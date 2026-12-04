@@ -8,7 +8,7 @@ import qs.Services
 import "../rows"
 
 // Graphics & Hardware: what this machine has (CPU, GPUs) and the settings
-// HyprAzur applies to suit it (lib/hardware.py).
+// HyprAzur applies to suit it (core/src/hardware.rs).
 ColumnLayout {
   id: page
   property var nav

@@ -32,7 +32,7 @@ fn re(pattern: &str) -> Regex {
 static TIME: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:([01]?\d|2[0-3]):[0-5]\d)$"));
 static LAYOUT: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{2,3}(\([^)]*\))?$"));
 static OPTION: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$"));
-// `\n?\z`: one trailing newline passes, as it did in lib/settings.py (Lua output escapes it).
+// `\n?\z`: one trailing newline passes, as it always has (Lua output escapes it).
 static COMBO: LazyLock<Regex> = LazyLock::new(|| re(r"^((SUPER|CTRL|ALT|SHIFT|MOD[2-5]) \+ )*[A-Za-z0-9_:.+-]+\n?\z"));
 static WORKSPACE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d{1,2}|special(:[\w-]+)?|name:[\w -]+)\n?\z"));
 static SIZE: LazyLock<Regex> = LazyLock::new(|| re(r"^\d{2,5}x\d{2,5}$"));
@@ -605,8 +605,8 @@ pub fn apply_domains(flat: &Settings, schema: &Settings, domains: &[String]) -> 
 
 // ---------------------------------------------------------------- storage --
 
-/// One settings change at a time, across every program that makes them (lib/settings.py
-/// takes the same lock). Released when dropped.
+/// One settings change at a time, across every program that makes them.
+/// Released when dropped.
 pub struct Lock(#[allow(dead_code)] Option<fs::File>);
 
 pub fn lock() -> Res<Lock> {
