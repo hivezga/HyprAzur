@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["terminal.fish.abbrs"], "domains": ["fish"], "reloads": [], "warnings": ["New terminal windows pick this up."], "errors": [], "relogin": false, "restartShell": false}
+rc=0

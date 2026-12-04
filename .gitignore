@@ -11,3 +11,6 @@ __pycache__/
 
 # graphify knowledge graph (rebuild with: graphify update .)
 graphify-out/
+
+# Rust build output
+core/target/

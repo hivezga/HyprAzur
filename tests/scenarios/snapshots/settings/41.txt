@@ -1,0 +1,2 @@
+{"ok": false, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": ["desktop.opacity.active: 0.1235 is outside 0.3\u20131.0"], "relogin": false, "restartShell": false}
+rc=1

@@ -1,0 +1,16 @@
+{
+  "changed": [
+    "apps.rules"
+  ],
+  "domains": [
+    "hyprland"
+  ],
+  "errors": [
+    "hyprland: can't apply this value (could not convert string to float: 'abc')"
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

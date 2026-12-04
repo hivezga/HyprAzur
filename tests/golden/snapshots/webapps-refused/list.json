@@ -1,0 +1,12 @@
+[
+  {
+    "desktop": "hyprazur-webapp-webapp.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "webapp",
+    "name": "!!!",
+    "separateProfile": false,
+    "url": "https://example.com",
+    "windowClass": "chromium-example.com__-Default"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "changed": [],
+  "domains": [],
+  "errors": [
+    "The screen can't turn off before it locks: set “Turn screens off” to at least the lock time."
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

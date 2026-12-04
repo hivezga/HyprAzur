@@ -1,0 +1,8 @@
+{
+  "cpu": {"vendor": "intel", "model": "Intel(R) Core(TM) i7-13700H", "cores": 14, "threads": 20, "ccds": 1, "x3d": false, "x3dDualCcd": false, "x3dMode": "", "hybrid": true, "pstate": "intel_pstate", "boost": true},
+  "gpus": [
+    {"slot": "0000:00:02.0", "vendor": "intel", "vendorId": "0x8086", "deviceId": "0xa7a0", "name": "Raptor Lake-P Iris Xe Graphics", "driver": "i915", "bootVga": true, "card": "/dev/dri/card1", "renderNode": "/dev/dri/renderD128", "vramGiB": 0, "integrated": true},
+    {"slot": "0000:01:00.0", "vendor": "nvidia", "vendorId": "0x10de", "deviceId": "0x28a0", "name": "GeForce RTX 4060 Max-Q / Mobile", "driver": "nvidia", "bootVga": false, "card": "/dev/dri/card0", "renderNode": "/dev/dri/renderD129", "vramGiB": 8, "integrated": false, "proprietary": true, "gsp": true, "driverVersion": "620.85.02", "openModules": true, "modeset": true}
+  ],
+  "display": "0000:00:02.0", "hybrid": true, "offloadGpu": "0000:01:00.0", "laptop": true, "memoryGiB": 16, "browsers": []
+}

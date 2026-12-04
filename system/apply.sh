@@ -58,6 +58,10 @@ DONE=()
 
 # Login/boot look: the shipped Everforest assets, or a theme rendered for you
 # (as your user, before any sudo) into ~/.local/state/hyprazur/system-assets.
+# The compiled backend draws the images and edits limine.conf; the Python scripts it
+# replaces still run where it hasn't been built.
+CORE="$REPO/core/target/release/hyprazur-core"
+[[ -x $CORE ]] || CORE=""
 SDDM_SRC="$HERE/sddm/hyprazur"
 PLYMOUTH_SRC="$HERE/plymouth/hyprazur"
 LIMINE_PNG="$HERE/assets/limine.png"
@@ -68,7 +72,11 @@ if [[ -n $THEME ]]; then
   [[ -f $theme_dir/colors.toml ]] || { echo "apply.sh: no theme named $THEME" >&2; exit 2; }
   stage="$HOME/.local/state/hyprazur/system-assets/$THEME"
   printf '\n\033[1;36m==>\033[0m %s\n' "Rendering the $THEME look for login and boot"
-  python3 "$HERE/render-system.py" "$theme_dir" "$stage" ${WALLPAPER:+--wallpaper "$WALLPAPER"}
+  if [[ -n $CORE ]]; then
+    HYPRAZUR_PATH="$REPO" "$CORE" system render "$theme_dir" "$stage" ${WALLPAPER:+--wallpaper "$WALLPAPER"}
+  else
+    python3 "$HERE/render-system.py" "$theme_dir" "$stage" ${WALLPAPER:+--wallpaper "$WALLPAPER"}
+  fi
   SDDM_SRC="$stage/sddm/hyprazur"
   PLYMOUTH_SRC="$stage/plymouth/hyprazur"
   LIMINE_PNG="$stage/limine.png"
@@ -329,7 +337,9 @@ elif limine_themed || ask "Theme the Limine boot menu? (edits /boot/limine.conf,
     run sudo cp /boot/limine.conf "$original"
   fi
   run sudo cp /boot/limine.conf "$backup"
-  if ! run sudo python3 "$HERE/limine-theme.py" "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}; then
+  limine_theme=(python3 "$HERE/limine-theme.py")
+  [[ -n $CORE ]] && limine_theme=("$CORE" system limine-theme)
+  if ! run sudo "${limine_theme[@]}" "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}; then
     echo "    !! theming failed — restoring the previous limine.conf"
     run sudo cp "$backup" /boot/limine.conf
   elif ! run sudo limine-enroll-config; then
@@ -360,6 +370,9 @@ fi
 # What was applied and in which look, for System Settings > Login & Boot (world-readable).
 if (( ! DRY )) && (( ${#DONE[@]} )); then
   status=$(cat /var/lib/hyprazur/system.json 2>/dev/null || echo '{}')
+  if [[ -n $CORE ]]; then
+    status=$("$CORE" system status "$status" "${THEME:-everforest}" "${DONE[@]}")
+  else
   status=$(python3 - "$status" "${THEME:-everforest}" "${DONE[@]}" <<'PY'
 import json, sys, time
 data = json.loads(sys.argv[1] or "{}")
@@ -372,6 +385,7 @@ for step in steps:
 print(json.dumps(data, indent=2))
 PY
 )
+  fi
   printf '%s\n' "$status" | sudo install -Dm644 /dev/stdin /var/lib/hyprazur/system.json
 fi
 

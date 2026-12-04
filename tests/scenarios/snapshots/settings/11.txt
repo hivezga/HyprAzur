@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["nightlight.mode", "nightlight.temperature"], "domains": ["nightlight"], "reloads": ["nightlight"], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

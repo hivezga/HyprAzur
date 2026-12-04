@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["appearance.fonts.ui"], "domains": ["themed", "gtk"], "reloads": [], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

@@ -1,0 +1,2 @@
+{"repo": 2, "aur": 1, "packages": ["linux", "kitty", "hyprqt6engine"], "items": [{"name": "linux", "old": "6.1-1", "new": "6.2-1", "source": "repo", "repo": "core"}, {"name": "kitty", "old": "0.40-1", "new": "0.41-1", "source": "repo", "repo": "extra"}, {"name": "hyprqt6engine", "old": "1", "new": "2", "source": "aur"}], "error": ""}
+rc=0

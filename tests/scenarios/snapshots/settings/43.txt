@@ -1,0 +1,2 @@
+{"ok": false, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": ["bar.height: expected a number", "lock.avatar: expected true/false", "apps.rules: expected a list", "env.extra: expected an object", "apps.terminal: 'x\"y' is not one of ['kitty', 'foot', 'alacritty', 'ghostty', 'wezterm', 'konsole', 'gnome-terminal', 'xterm']", "appearance.fonts.ui: expected text"], "relogin": false, "restartShell": false}
+rc=1

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Music
+Comment=music.example.com — web app
+Exec=brave "--app=https://music.example.com/"
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=brave-music.example.com__-Default
+X-HyprAzur-WebApp=true
+X-HyprAzur-Url=https://music.example.com/
+X-HyprAzur-Profile=shared

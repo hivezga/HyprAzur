@@ -1,0 +1,703 @@
+{
+  "advanced.hyprland": {
+    "set": false,
+    "value": {}
+  },
+  "appearance.accent": {
+    "set": false,
+    "value": ""
+  },
+  "appearance.cursor.size": {
+    "set": false,
+    "value": 24
+  },
+  "appearance.cursor.theme": {
+    "set": false,
+    "value": "Bibata-Modern-Classic"
+  },
+  "appearance.followWallpaper": {
+    "set": false,
+    "value": true
+  },
+  "appearance.fonts.mono": {
+    "set": false,
+    "value": "JetBrainsMono Nerd Font"
+  },
+  "appearance.fonts.monoSize": {
+    "set": false,
+    "value": 11
+  },
+  "appearance.fonts.ui": {
+    "set": false,
+    "value": "Noto Sans"
+  },
+  "appearance.fonts.uiSize": {
+    "set": false,
+    "value": 11
+  },
+  "appearance.iconTheme": {
+    "set": false,
+    "value": "auto"
+  },
+  "appearance.screenCorners": {
+    "set": false,
+    "value": 16
+  },
+  "appearance.shell.fontScale": {
+    "set": false,
+    "value": 1.0
+  },
+  "appearance.shell.opacity": {
+    "set": false,
+    "value": 0.82
+  },
+  "appearance.wallpaperTransition": {
+    "set": false,
+    "value": "grow"
+  },
+  "apps.editor": {
+    "set": false,
+    "value": ""
+  },
+  "apps.rules": {
+    "set": false,
+    "value": []
+  },
+  "apps.terminal": {
+    "set": false,
+    "value": "kitty"
+  },
+  "bar.clockFormat": {
+    "set": false,
+    "value": "ddd d MMM   HH:mm"
+  },
+  "bar.floating": {
+    "set": false,
+    "value": true
+  },
+  "bar.height": {
+    "set": false,
+    "value": 36
+  },
+  "bar.layout": {
+    "set": false,
+    "value": {
+      "center": [
+        "media",
+        "clock",
+        "weather"
+      ],
+      "end": [
+        "privacy",
+        "recording",
+        "keyboard",
+        "updates",
+        "tray",
+        "stats",
+        "caffeine",
+        "controlCenter",
+        "notifications",
+        "power"
+      ],
+      "start": [
+        "logo",
+        "workspaces",
+        "windowTitle"
+      ]
+    }
+  },
+  "bar.logo.color": {
+    "set": false,
+    "value": "accent"
+  },
+  "bar.logo.icon": {
+    "set": false,
+    "value": ""
+  },
+  "bar.logo.image": {
+    "set": false,
+    "value": ""
+  },
+  "bar.margin": {
+    "set": false,
+    "value": 12
+  },
+  "bar.monitors": {
+    "set": false,
+    "value": []
+  },
+  "bar.position": {
+    "set": false,
+    "value": "top"
+  },
+  "bar.tray.hidden": {
+    "set": false,
+    "value": []
+  },
+  "bar.workspaceStyle": {
+    "set": false,
+    "value": "dots"
+  },
+  "capture.freeze": {
+    "set": false,
+    "value": true
+  },
+  "desktop.animations.enabled": {
+    "set": false,
+    "value": null
+  },
+  "desktop.animations.speed": {
+    "set": false,
+    "value": 1.0
+  },
+  "desktop.animations.style": {
+    "set": false,
+    "value": "springy"
+  },
+  "desktop.behavior.focusOnActivate": {
+    "set": false,
+    "value": null
+  },
+  "desktop.behavior.hideCursorOnKey": {
+    "set": false,
+    "value": null
+  },
+  "desktop.behavior.resizeOnBorder": {
+    "set": false,
+    "value": null
+  },
+  "desktop.behavior.workspaceBackAndForth": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.enabled": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.noise": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.passes": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.popups": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.size": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.vibrancy": {
+    "set": false,
+    "value": null
+  },
+  "desktop.blur.xray": {
+    "set": false,
+    "value": null
+  },
+  "desktop.border.size": {
+    "set": false,
+    "value": null
+  },
+  "desktop.dim.inactive": {
+    "set": false,
+    "value": null
+  },
+  "desktop.dim.special": {
+    "set": false,
+    "value": null
+  },
+  "desktop.dim.strength": {
+    "set": false,
+    "value": null
+  },
+  "desktop.gaps.inner": {
+    "set": false,
+    "value": null
+  },
+  "desktop.gaps.outer": {
+    "set": false,
+    "value": null
+  },
+  "desktop.groupbar.fontSize": {
+    "set": false,
+    "value": null
+  },
+  "desktop.groupbar.height": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.default": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.forceSplit": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.masterNew": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.masterOrientation": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.masterRatio": {
+    "set": false,
+    "value": null
+  },
+  "desktop.layout.preserveSplit": {
+    "set": false,
+    "value": null
+  },
+  "desktop.opacity.active": {
+    "set": false,
+    "value": null
+  },
+  "desktop.opacity.inactive": {
+    "set": false,
+    "value": null
+  },
+  "desktop.opacity.terminalActive": {
+    "set": false,
+    "value": 0.96
+  },
+  "desktop.opacity.terminalInactive": {
+    "set": false,
+    "value": 0.92
+  },
+  "desktop.rounding.power": {
+    "set": false,
+    "value": null
+  },
+  "desktop.rounding.radius": {
+    "set": false,
+    "value": null
+  },
+  "desktop.shadow.enabled": {
+    "set": false,
+    "value": null
+  },
+  "desktop.shadow.power": {
+    "set": false,
+    "value": null
+  },
+  "desktop.shadow.range": {
+    "set": false,
+    "value": null
+  },
+  "displays.autoHdr": {
+    "set": false,
+    "value": null
+  },
+  "displays.managed": {
+    "set": false,
+    "value": false
+  },
+  "displays.monitors": {
+    "set": false,
+    "value": []
+  },
+  "displays.vrr": {
+    "set": false,
+    "value": null
+  },
+  "displays.workspaces": {
+    "set": false,
+    "value": []
+  },
+  "env.extra": {
+    "set": false,
+    "value": {}
+  },
+  "gaming.classes": {
+    "set": false,
+    "value": {}
+  },
+  "gaming.directScanout": {
+    "set": false,
+    "value": null
+  },
+  "gaming.immediate": {
+    "set": false,
+    "value": []
+  },
+  "gaming.libraries": {
+    "set": false,
+    "value": []
+  },
+  "gaming.mangohud.alpha": {
+    "set": false,
+    "value": 0.6
+  },
+  "gaming.mangohud.fontSize": {
+    "set": false,
+    "value": 20
+  },
+  "gaming.mangohud.fpsLimit": {
+    "set": false,
+    "value": 0
+  },
+  "gaming.mangohud.metrics": {
+    "set": false,
+    "value": [
+      "gpu_stats",
+      "gpu_temp",
+      "cpu_stats",
+      "cpu_temp",
+      "vram",
+      "ram",
+      "fps",
+      "frametime",
+      "frame_timing"
+    ]
+  },
+  "gaming.mangohud.position": {
+    "set": false,
+    "value": "top-left"
+  },
+  "gaming.mangohud.toggleKey": {
+    "set": false,
+    "value": "Shift_R+F12"
+  },
+  "gaming.performanceAuto": {
+    "set": false,
+    "value": true
+  },
+  "gaming.tearing": {
+    "set": false,
+    "value": null
+  },
+  "hardware.browserVideo": {
+    "set": false,
+    "value": true
+  },
+  "hardware.offloadApps": {
+    "set": false,
+    "value": true
+  },
+  "hardware.sessionEnv": {
+    "set": false,
+    "value": true
+  },
+  "hardware.shaderCache": {
+    "set": false,
+    "value": true
+  },
+  "idle.engine": {
+    "set": false,
+    "value": "hypridle"
+  },
+  "idle.lockAfter": {
+    "set": false,
+    "value": 300
+  },
+  "idle.lockBeforeSleep": {
+    "set": false,
+    "value": true
+  },
+  "idle.screenOffAfter": {
+    "set": false,
+    "value": 330
+  },
+  "idle.suspendAfter": {
+    "set": false,
+    "value": 0
+  },
+  "keybinds.custom": {
+    "set": false,
+    "value": []
+  },
+  "keybinds.overrides": {
+    "set": false,
+    "value": {}
+  },
+  "keyboard.capsLock": {
+    "set": false,
+    "value": "compose:caps"
+  },
+  "keyboard.extraOptions": {
+    "set": false,
+    "value": ""
+  },
+  "keyboard.layouts": {
+    "set": false,
+    "value": [
+      {
+        "layout": "us",
+        "variant": ""
+      }
+    ]
+  },
+  "keyboard.numlock": {
+    "set": false,
+    "value": null
+  },
+  "keyboard.repeatDelay": {
+    "set": false,
+    "value": null
+  },
+  "keyboard.repeatRate": {
+    "set": false,
+    "value": null
+  },
+  "keyboard.switchCombo": {
+    "set": false,
+    "value": ""
+  },
+  "lock.avatar": {
+    "set": false,
+    "value": true
+  },
+  "lock.background": {
+    "set": false,
+    "value": "wallpaper"
+  },
+  "lock.blurPasses": {
+    "set": false,
+    "value": 4
+  },
+  "lock.blurSize": {
+    "set": false,
+    "value": 7
+  },
+  "lock.brightness": {
+    "set": false,
+    "value": 0.6
+  },
+  "lock.clockFormat": {
+    "set": false,
+    "value": "%H:%M"
+  },
+  "lock.dateFormat": {
+    "set": false,
+    "value": "%A, %d %B"
+  },
+  "lock.engine": {
+    "set": false,
+    "value": "hyprlock"
+  },
+  "lock.monitor": {
+    "set": false,
+    "value": ""
+  },
+  "login.useWallpaper": {
+    "set": false,
+    "value": false
+  },
+  "mouse.accel": {
+    "set": false,
+    "value": null
+  },
+  "mouse.followMouse": {
+    "set": false,
+    "value": null
+  },
+  "mouse.leftHanded": {
+    "set": false,
+    "value": null
+  },
+  "mouse.naturalScroll": {
+    "set": false,
+    "value": null
+  },
+  "mouse.scrollFactor": {
+    "set": false,
+    "value": null
+  },
+  "mouse.sensitivity": {
+    "set": false,
+    "value": null
+  },
+  "nightlight.end": {
+    "set": false,
+    "value": "07:00"
+  },
+  "nightlight.maxGamma": {
+    "set": false,
+    "value": 150
+  },
+  "nightlight.mode": {
+    "set": false,
+    "value": "off"
+  },
+  "nightlight.start": {
+    "set": false,
+    "value": "20:30"
+  },
+  "nightlight.temperature": {
+    "set": false,
+    "value": 4500
+  },
+  "notifications.maxPopups": {
+    "set": false,
+    "value": 4
+  },
+  "notifications.monitor": {
+    "set": false,
+    "value": ""
+  },
+  "notifications.position": {
+    "set": false,
+    "value": "top-right"
+  },
+  "notifications.timeout": {
+    "set": false,
+    "value": 6000
+  },
+  "osd.timeout": {
+    "set": false,
+    "value": 1400
+  },
+  "power.powerButton": {
+    "set": false,
+    "value": "menu"
+  },
+  "privacy.clipboard.enabled": {
+    "set": false,
+    "value": true
+  },
+  "privacy.clipboard.keep": {
+    "set": false,
+    "value": "always"
+  },
+  "privacy.clipboard.maxItems": {
+    "set": false,
+    "value": 750
+  },
+  "privacy.notifications.images": {
+    "set": false,
+    "value": false
+  },
+  "privacy.recording.ask": {
+    "set": false,
+    "value": false
+  },
+  "privacy.screencopy.enforce": {
+    "set": false,
+    "value": false
+  },
+  "sound.devices": {
+    "set": false,
+    "value": {}
+  },
+  "sound.disabledCards": {
+    "set": false,
+    "value": []
+  },
+  "sound.eq.bands": {
+    "set": false,
+    "value": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "sound.eq.enabled": {
+    "set": false,
+    "value": false
+  },
+  "sound.eq.preamp": {
+    "set": false,
+    "value": 0.0
+  },
+  "sound.eq.target": {
+    "set": false,
+    "value": ""
+  },
+  "sound.maxVolume": {
+    "set": false,
+    "value": 100
+  },
+  "terminal.fish.abbrs": {
+    "set": false,
+    "value": {}
+  },
+  "terminal.fish.greeting": {
+    "set": false,
+    "value": "system"
+  },
+  "terminal.fish.modernTools": {
+    "set": false,
+    "value": true
+  },
+  "terminal.fish.starship": {
+    "set": false,
+    "value": true
+  },
+  "terminal.kitty.confirmClose": {
+    "set": false,
+    "value": false
+  },
+  "terminal.kitty.copyOnSelect": {
+    "set": false,
+    "value": false
+  },
+  "terminal.kitty.cursorShape": {
+    "set": false,
+    "value": "beam"
+  },
+  "terminal.kitty.cursorTrail": {
+    "set": false,
+    "value": 3
+  },
+  "terminal.kitty.fontFamily": {
+    "set": false,
+    "value": ""
+  },
+  "terminal.kitty.fontSize": {
+    "set": false,
+    "value": 11.5
+  },
+  "terminal.kitty.padding": {
+    "set": false,
+    "value": 14
+  },
+  "terminal.kitty.scrollback": {
+    "set": false,
+    "value": 20000
+  },
+  "terminal.kitty.tabBarStyle": {
+    "set": false,
+    "value": "powerline"
+  },
+  "touchpad.clickfinger": {
+    "set": false,
+    "value": null
+  },
+  "touchpad.disableWhileTyping": {
+    "set": false,
+    "value": null
+  },
+  "touchpad.naturalScroll": {
+    "set": false,
+    "value": null
+  },
+  "touchpad.scrollFactor": {
+    "set": false,
+    "value": null
+  },
+  "touchpad.tapToClick": {
+    "set": false,
+    "value": null
+  },
+  "weather.location": {
+    "set": false,
+    "value": {}
+  },
+  "weather.units": {
+    "set": false,
+    "value": "celsius"
+  }
+}

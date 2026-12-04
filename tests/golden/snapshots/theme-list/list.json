@@ -1,0 +1,354 @@
+[
+  {
+    "colors": {
+      "accent": "#89b4fa",
+      "background": "#1e1e2e",
+      "blue": "#89b4fa",
+      "foreground": "#cdd6f4",
+      "green": "#a6e3a1",
+      "magenta": "#f5c2e7",
+      "red": "#f38ba8",
+      "yellow": "#f9e2af"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "catppuccin",
+    "preview": "@REPO@/themes/catppuccin/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#1e66f5",
+      "background": "#eff1f5",
+      "blue": "#1e66f5",
+      "foreground": "#4c4f69",
+      "green": "#40a02b",
+      "magenta": "#ea76cb",
+      "red": "#d20f39",
+      "yellow": "#df8e1d"
+    },
+    "custom": true,
+    "mode": "light",
+    "name": "catppuccin-latte",
+    "preview": "@REPO@/themes/catppuccin-latte/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#7d82d9",
+      "background": "#060b1e",
+      "blue": "#7d82d9",
+      "foreground": "#ffcead",
+      "green": "#92a593",
+      "magenta": "#c89dc1",
+      "red": "#ed5b5a",
+      "yellow": "#e9bb4f"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "ethereal",
+    "preview": "@REPO@/themes/ethereal/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#7fbbb3",
+      "background": "#2d353b",
+      "blue": "#7fbbb3",
+      "foreground": "#d3c6aa",
+      "green": "#a7c080",
+      "magenta": "#d699b6",
+      "red": "#e67e80",
+      "yellow": "#dbbc7f"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "everforest",
+    "preview": "@REPO@/themes/everforest/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#205ea6",
+      "background": "#fffcf0",
+      "blue": "#205ea6",
+      "foreground": "#100f0f",
+      "green": "#879a39",
+      "magenta": "#ce5d97",
+      "red": "#d14d41",
+      "yellow": "#d0a215"
+    },
+    "custom": true,
+    "mode": "light",
+    "name": "flexoki-light",
+    "preview": "@REPO@/themes/flexoki-light/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#7daea3",
+      "background": "#282828",
+      "blue": "#7daea3",
+      "foreground": "#d4be98",
+      "green": "#a9b665",
+      "magenta": "#d3869b",
+      "red": "#ea6962",
+      "yellow": "#d8a657"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "gruvbox",
+    "preview": "@REPO@/themes/gruvbox/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#82fb9c",
+      "background": "#0b0c16",
+      "blue": "#829dd4",
+      "foreground": "#ddf7ff",
+      "green": "#4fe88f",
+      "magenta": "#86a7df",
+      "red": "#50f872",
+      "yellow": "#50f7d4"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "hackerman",
+    "preview": "@REPO@/themes/hackerman/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#dcd7ba",
+      "background": "#1f1f28",
+      "blue": "#7e9cd8",
+      "foreground": "#dcd7ba",
+      "green": "#76946a",
+      "magenta": "#957fb8",
+      "red": "#c34043",
+      "yellow": "#c0a36e"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "kanagawa",
+    "preview": "@REPO@/themes/kanagawa/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#b59790",
+      "background": "#0c0b0c",
+      "blue": "#b59790",
+      "foreground": "#fafcfb",
+      "green": "#87a9b0",
+      "magenta": "#c4d8e2",
+      "red": "#c38b7b",
+      "yellow": "#6b5e73"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "last-horizon",
+    "preview": "@REPO@/themes/last-horizon/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#8bc9eb",
+      "background": "#16242d",
+      "blue": "#6fb8e3",
+      "foreground": "#d6e2ee",
+      "green": "#5e95bc",
+      "magenta": "#8bc9eb",
+      "red": "#4d86b0",
+      "yellow": "#6fa4c9"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "lumon",
+    "preview": "@REPO@/themes/lumon/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#3264eb",
+      "background": "#fafafa",
+      "blue": "#3264eb",
+      "foreground": "#212121",
+      "green": "#4a2fd0",
+      "magenta": "#8a4ad7",
+      "red": "#c900c4",
+      "yellow": "#026fde"
+    },
+    "custom": true,
+    "mode": "light",
+    "name": "lupine",
+    "preview": "@REPO@/themes/lupine/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#e68e0d",
+      "background": "#121212",
+      "blue": "#e68e0d",
+      "foreground": "#bebebe",
+      "green": "#ffc107",
+      "magenta": "#d35f5f",
+      "red": "#d35f5f",
+      "yellow": "#b91c1c"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "matte-black",
+    "preview": "@REPO@/themes/matte-black/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#78824b",
+      "background": "#222222",
+      "blue": "#78824b",
+      "foreground": "#c2c2b0",
+      "green": "#5f875f",
+      "magenta": "#bb7744",
+      "red": "#685742",
+      "yellow": "#b36d43"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "miasma",
+    "preview": "@REPO@/themes/miasma/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#81a1c1",
+      "background": "#2e3440",
+      "blue": "#81a1c1",
+      "foreground": "#d8dee9",
+      "green": "#a3be8c",
+      "magenta": "#b48ead",
+      "red": "#bf616a",
+      "yellow": "#ebcb8b"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "nord",
+    "preview": "@REPO@/themes/nord/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#509475",
+      "background": "#111c18",
+      "blue": "#509475",
+      "foreground": "#c1c497",
+      "green": "#549e6a",
+      "magenta": "#d2689c",
+      "red": "#ff5345",
+      "yellow": "#459451"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "osaka-jade",
+    "preview": "@REPO@/themes/osaka-jade/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#faa968",
+      "background": "#05182e",
+      "blue": "#3f8f8a",
+      "foreground": "#f6dcac",
+      "green": "#028391",
+      "magenta": "#3f8f8a",
+      "red": "#f85525",
+      "yellow": "#e97b3c"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "retro-82",
+    "preview": "@REPO@/themes/retro-82/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#f38d70",
+      "background": "#2c2525",
+      "blue": "#f38d70",
+      "foreground": "#e6d9db",
+      "green": "#adda78",
+      "magenta": "#a8a9eb",
+      "red": "#fd6883",
+      "yellow": "#f9cc6c"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "ristretto",
+    "preview": "@REPO@/themes/ristretto/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#56949f",
+      "background": "#faf4ed",
+      "blue": "#56949f",
+      "foreground": "#575279",
+      "green": "#286983",
+      "magenta": "#907aa9",
+      "red": "#b4637a",
+      "yellow": "#ea9d34"
+    },
+    "custom": true,
+    "mode": "light",
+    "name": "rose-pine",
+    "preview": "@REPO@/themes/rose-pine/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#798186",
+      "background": "#101315",
+      "blue": "#798186",
+      "foreground": "#cacccc",
+      "green": "#9fa5a9",
+      "magenta": "#aeaeae",
+      "red": "#565d60",
+      "yellow": "#d9dbdc"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "solitude",
+    "preview": "@REPO@/themes/solitude/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#7aa2f7",
+      "background": "#1a1b26",
+      "blue": "#7aa2f7",
+      "foreground": "#a9b1d6",
+      "green": "#9ece6a",
+      "magenta": "#ad8ee6",
+      "red": "#f7768e",
+      "yellow": "#e0af68"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "tokyo-night",
+    "preview": "@REPO@/themes/tokyo-night/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#8d8d8d",
+      "background": "#000000",
+      "blue": "#8d8d8d",
+      "foreground": "#ffffff",
+      "green": "#b6b6b6",
+      "magenta": "#9b9b9b",
+      "red": "#a4a4a4",
+      "yellow": "#cecece"
+    },
+    "custom": true,
+    "mode": "dark",
+    "name": "vantablack",
+    "preview": "@REPO@/themes/vantablack/preview.png"
+  },
+  {
+    "colors": {
+      "accent": "#6e6e6e",
+      "background": "#ffffff",
+      "blue": "#1a1a1a",
+      "foreground": "#000000",
+      "green": "#3a3a3a",
+      "magenta": "#2e2e2e",
+      "red": "#2a2a2a",
+      "yellow": "#4a4a4a"
+    },
+    "custom": true,
+    "mode": "light",
+    "name": "white",
+    "preview": "@REPO@/themes/white/preview.png"
+  }
+]

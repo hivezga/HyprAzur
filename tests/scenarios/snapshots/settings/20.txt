@@ -1,0 +1,2 @@
+{"ok": false, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": ["privacy.clipboard.keep: 'session' is not one of ['always', 'logout', 'lock']"], "relogin": false, "restartShell": false}
+rc=1

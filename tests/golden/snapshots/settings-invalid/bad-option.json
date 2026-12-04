@@ -1,0 +1,12 @@
+{
+  "changed": [],
+  "domains": [],
+  "errors": [
+    "advanced.hyprland: not an option name: bad name"
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

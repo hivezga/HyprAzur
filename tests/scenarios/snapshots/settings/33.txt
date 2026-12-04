@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["appearance.cursor.size", "appearance.fonts.mono", "appearance.iconTheme"], "domains": ["hyprland", "themed", "gtk", "cursor", "env", "kitty", "shellenv"], "reloads": ["theme", "kitty"], "warnings": [], "errors": [], "relogin": true, "restartShell": true}
+rc=0

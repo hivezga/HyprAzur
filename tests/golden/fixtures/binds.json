@@ -1,0 +1,21 @@
+[
+  {"modmask": 64, "key": "RETURN", "description": "Terminal"},
+  {"modmask": 64, "key": "RETURN", "description": "Terminal"},
+  {"modmask": 65, "key": "Q", "description": "Close window"},
+  {"modmask": 64, "key": "SPACE", "description": "Launcher"},
+  {"modmask": 64, "key": "mouse:272", "description": "Move window"},
+  {"modmask": 64, "key": "mouse_down", "description": "Next workspace"},
+  {"modmask": 64, "key": "grave", "description": "Scratchpad"},
+  {"modmask": 64, "key": "", "description": "Switch to workspace 1"},
+  {"modmask": 64, "key": "", "description": "Switch to workspace 2"},
+  {"modmask": 64, "key": "", "description": "Switch to workspace 10"},
+  {"modmask": 65, "key": "", "description": "Move window to workspace 1"},
+  {"modmask": 65, "key": "", "description": "Move window to workspace 10"},
+  {"modmask": 76, "key": "", "description": "Shrink window"},
+  {"modmask": 76, "key": "", "description": "Grow window"},
+  {"modmask": 64, "key": "", "description": "Something else"},
+  {"modmask": 0, "key": "PRINT", "description": "Screenshot"},
+  {"modmask": 13, "key": "Delete", "description": "Session menu"},
+  {"modmask": 64, "key": "X", "description": ""},
+  {"modmask": 64, "key": "Y"}
+]

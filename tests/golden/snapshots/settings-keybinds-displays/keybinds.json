@@ -1,0 +1,16 @@
+{
+  "changed": [
+    "keybinds.custom",
+    "keybinds.overrides",
+    "power.powerButton"
+  ],
+  "domains": [
+    "hyprland"
+  ],
+  "errors": [],
+  "ok": true,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

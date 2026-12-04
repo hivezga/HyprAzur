@@ -1,0 +1,18 @@
+{
+  "changed": [
+    "displays.managed",
+    "displays.monitors",
+    "displays.workspaces"
+  ],
+  "domains": [
+    "displays"
+  ],
+  "errors": [],
+  "ok": true,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": [
+    "The automatic undo couldn't be set up: if the screen goes wrong, run `hyprazur settings revert` from a terminal."
+  ]
+}

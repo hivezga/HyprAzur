@@ -1,0 +1,2 @@
+{"ok": false, "changed": [], "domains": [], "reloads": [], "warnings": [], "errors": ["bar.height: 900 is outside 24\u201356"], "relogin": false, "restartShell": false}
+rc=0

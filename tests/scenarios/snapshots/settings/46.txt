@@ -1,0 +1,2 @@
+{"ok": false, "changed": ["advanced.hyprland"], "domains": ["hyprland"], "reloads": [], "warnings": [], "errors": ["hyprland: can't apply this value (general.gaps_in.top: gaps_in already has a value, so nothing can go inside it)"], "relogin": false, "restartShell": false}
+rc=1

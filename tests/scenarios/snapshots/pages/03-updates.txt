@@ -1,0 +1,2 @@
+{"repo": 0, "aur": 1, "packages": ["hyprqt6engine"], "items": [{"name": "hyprqt6engine", "old": "1", "new": "2", "source": "aur"}], "error": ""}
+rc=0

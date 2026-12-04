@@ -1,0 +1,11 @@
+{
+  "browsers": [],
+  "env": {
+    "LIBVA_DRIVER_NAME": "radeonsi",
+    "MESA_SHADER_CACHE_MAX_SIZE": "12G",
+    "VDPAU_DRIVER": "radeonsi"
+  },
+  "ok": true,
+  "relogin": true,
+  "restartBrowser": []
+}

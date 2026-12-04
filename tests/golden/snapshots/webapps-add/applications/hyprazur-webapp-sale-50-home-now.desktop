@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Sale 50% $HOME "now"
+Comment=user:pw@shop.example.com:8443 — web app
+Exec=chromium "--app=https://user:pw@shop.example.com:8443/a/b?q=50%%&x=\$HOME"
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=chromium-shop.example.com__a_b-Default
+X-HyprAzur-WebApp=true
+X-HyprAzur-Url=https://user:pw@shop.example.com:8443/a/b?q=50%&x=$HOME
+X-HyprAzur-Profile=shared

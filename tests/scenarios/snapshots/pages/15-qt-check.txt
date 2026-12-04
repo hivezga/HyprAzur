@@ -1,0 +1,2 @@
+{"quickshell": false, "rebuild": ["oldqt"], "qt": "6.12"}
+rc=0

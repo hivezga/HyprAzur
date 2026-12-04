@@ -1,0 +1,12 @@
+{
+  "changed": [],
+  "domains": [],
+  "errors": [
+    "keybinds: invalid shortcut for x"
+  ],
+  "ok": false,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

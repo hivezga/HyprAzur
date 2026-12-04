@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["apps.editor"], "domains": ["env"], "reloads": [], "warnings": [], "errors": [], "relogin": true, "restartShell": false}
+rc=0

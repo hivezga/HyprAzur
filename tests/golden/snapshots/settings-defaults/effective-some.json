@@ -1,0 +1,10 @@
+{
+  "bar.height": {
+    "set": false,
+    "value": 36
+  },
+  "desktop.gaps.inner": {
+    "set": false,
+    "value": null
+  }
+}

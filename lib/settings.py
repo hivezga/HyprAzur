@@ -1141,7 +1141,7 @@ def pregenerate(flat: dict, schema: dict, domains: list[str]) -> list[str]:
         try:
             gen(flat, schema)
         except Exception as exc:  # noqa: BLE001 - any failure means the value can't be applied
-            errors.append(f"{domain}: can't apply this value ({type(exc).__name__}: {exc})")
+            errors.append(f"{domain}: can't apply this value ({exc})")
     return errors
 
 
@@ -2008,13 +2008,22 @@ def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else "help"
     args = argv[2:]
     try:
+        if cmd == "generate":
+            schema = load_schema()
+            flat = flatten(load_user(), schema)
+            print(json.dumps({d: GENERATORS[d](flat, schema) for d in (args or GENERATORS)}))
+            return 0
         if cmd == "get":
             data = effective(args[:1])
             print(json.dumps(data[args[0]]["value"] if args else {k: v["value"] for k, v in data.items()}))
         elif cmd == "effective":
             print(json.dumps(effective(args)))
         elif cmd == "patch":
-            result = patch(json.loads(args[0]) if args else {})
+            try:
+                changes = json.loads(args[0]) if args else {}
+            except json.JSONDecodeError:
+                raise ValueError("patch: that isn't valid JSON") from None
+            result = patch(changes)
             print(json.dumps(result))
             return 0 if result["ok"] else 1
         elif cmd == "set" and len(args) == 2:

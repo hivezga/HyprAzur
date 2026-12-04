@@ -1,0 +1,13 @@
+SUPER + Return	Terminal
+SUPER + SHIFT + Q	Close window
+SUPER + Space	Launcher
+SUPER + LMB	Move window
+SUPER + Scroll	Next workspace
+SUPER + `	Scratchpad
+SUPER + CTRL + ALT + -	Shrink window
+SUPER + CTRL + ALT + =	Grow window
+SUPER + ?	Something else
+Print	Screenshot
+CTRL + ALT + SHIFT + Delete	Session menu
+SUPER + 1…0	Switch to workspace 1–10
+SUPER + SHIFT + 1…0	Move window to workspace 1–10

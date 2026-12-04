@@ -1,0 +1,2 @@
+{"ok": true, "errors": [], "picture": "@HOME@/.face"}
+rc=0

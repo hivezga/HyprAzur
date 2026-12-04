@@ -1,0 +1,14 @@
+{
+  "changed": [
+    "desktop.gaps.inner"
+  ],
+  "domains": [
+    "hyprland"
+  ],
+  "errors": [],
+  "ok": true,
+  "reloads": [],
+  "relogin": false,
+  "restartShell": false,
+  "warnings": []
+}

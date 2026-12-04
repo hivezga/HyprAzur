@@ -1,0 +1,2 @@
+{"repo": 2, "aur": 0, "packages": ["linux", "kitty"], "items": [{"name": "linux", "old": "6.1-1", "new": "6.2-1", "source": "repo", "repo": "core"}, {"name": "kitty", "old": "0.40-1", "new": "0.41-1", "source": "repo", "repo": "extra"}], "error": ""}
+rc=0

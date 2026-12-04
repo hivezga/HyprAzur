@@ -1,0 +1,967 @@
+//! Changing settings: check a change, save it, write the files it affects and reload only
+//! the programs that read them. The one writer of ~/.config/hyprazur/settings.json.
+
+use crate::generate::{self, is_control, round_to};
+use crate::settings::{effective_flat, flatten, hypr_options, hypr_request, hypr_socket, load_schema, load_user, number, same};
+use crate::sys::{self, write_if_changed, Done};
+use crate::{hardware, paths, py, Res};
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::Duration;
+
+type Settings = Map<String, Value>;
+
+/// Every domain, in the order they are applied.
+const DOMAIN_ORDER: [&str; 19] = [
+    "vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell", "idle", "nightlight", "lock", "fish",
+    "apps", "wireplumber", "eq", "hardware", "clipboard",
+];
+const REVERT_UNIT: &str = "hyprazur-settings-revert";
+const REVERT_SECONDS: u64 = 20;
+/// Set for the programs we start: `hyprazur theme refresh` calls back into
+/// `settings apply gtk`, which already runs under our lock and must not wait for it.
+const LOCKED: &str = "HYPRAZUR_SETTINGS_LOCKED";
+
+fn re(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("a valid pattern")
+}
+
+static TIME: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:([01]?\d|2[0-3]):[0-5]\d)$"));
+static LAYOUT: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{2,3}(\([^)]*\))?$"));
+static OPTION: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$"));
+// `\n?\z`: one trailing newline passes, as it did in lib/settings.py (Lua output escapes it).
+static COMBO: LazyLock<Regex> = LazyLock::new(|| re(r"^((SUPER|CTRL|ALT|SHIFT|MOD[2-5]) \+ )*[A-Za-z0-9_:.+-]+\n?\z"));
+static WORKSPACE: LazyLock<Regex> = LazyLock::new(|| re(r"^(\d{1,2}|special(:[\w-]+)?|name:[\w -]+)\n?\z"));
+static SIZE: LazyLock<Regex> = LazyLock::new(|| re(r"^\d{2,5}x\d{2,5}$"));
+static MONITOR: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w.-]+$"));
+static VARIABLE: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*$"));
+static GAIN: LazyLock<Regex> = LazyLock::new(|| re(r#""Gain" = -?[\d.]+"#));
+static ANSI: LazyLock<Regex> = LazyLock::new(|| re(r"\x1b\[[0-9;]*m"));
+static STAGE: LazyLock<Regex> = LazyLock::new(|| re(r"\S*hyprazur-verify-[^/\s]*/"));
+
+fn has_control(text: &str) -> bool {
+    text.chars().any(is_control)
+}
+
+fn cli() -> String {
+    paths::home().join(".local/bin/hyprazur").display().to_string()
+}
+
+// --------------------------------------------------------------- checking --
+
+/// A value as its key's type stores it, or why it can't be stored.
+pub fn validate(key: &str, value: &Value, spec: &Value) -> Res<Value> {
+    let kind = spec.get("type").and_then(Value::as_str).unwrap_or("");
+    match kind {
+        "bool" if !value.is_boolean() => Err(format!("{key}: expected true/false")),
+        "int" | "float" => {
+            let Value::Number(n) = value else { return Err(format!("{key}: expected a number")) };
+            let stored = match (kind, n.as_f64()) {
+                ("int", Some(f)) if n.is_f64() => json!(py::round(f) as i64),
+                ("float", Some(f)) => json!(round_to(f, 4)),
+                _ => value.clone(),
+            };
+            let (lo, hi) = (spec.get("min").unwrap_or(&Value::Null), spec.get("max").unwrap_or(&Value::Null));
+            let now = number(&stored).unwrap_or(0.0);
+            if number(lo).is_some_and(|lo| now < lo) || number(hi).is_some_and(|hi| now > hi) {
+                return Err(format!("{key}: {} is outside {}\u{2013}{}", py::str(&stored), py::str(lo), py::str(hi)));
+            }
+            Ok(stored)
+        }
+        "string" => match value.as_str() {
+            None => Err(format!("{key}: expected text")),
+            Some(text) if has_control(text) => Err(format!("{key}: must be a single line")),
+            Some(_) => Ok(value.clone()),
+        },
+        "enum" => {
+            let options = spec.get("options").unwrap_or(&Value::Null);
+            if options.as_array().is_some_and(|all| all.iter().any(|o| same(o, value))) {
+                Ok(value.clone())
+            } else {
+                Err(format!("{key}: {} is not one of {}", py::repr(value), py::repr(options)))
+            }
+        }
+        "list" if !value.is_array() => Err(format!("{key}: expected a list")),
+        "map" if !value.is_object() => Err(format!("{key}: expected an object")),
+        _ => Ok(value.clone()),
+    }
+}
+
+/// Rules that span several keys (checked on the effective values after a change).
+pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
+    let eff = effective_flat(flat, schema);
+    let get = |key: &str| eff.get(key).unwrap_or(&Value::Null);
+    let list = |key: &str| get(key).as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let entries = |key: &str| get(key).as_object().into_iter().flatten();
+    // A field as text: "" when it is missing, empty, false or 0.
+    let shown = |item: &Value, name: &str| item.get(name).filter(|v| py::truthy(v)).map(py::str).unwrap_or_default();
+    let mut errors = Vec::new();
+
+    let idle = |key: &str| number(get(key)).filter(|seconds| *seconds != 0.0);
+    if let (Some(lock), Some(off)) = (idle("idle.lockAfter"), idle("idle.screenOffAfter")) {
+        if off < lock {
+            errors.push("The screen can't turn off before it locks: set \u{201c}Turn screens off\u{201d} to at least the lock time.".to_string());
+        }
+    }
+    if idle("idle.suspendAfter").is_some_and(|sleep| sleep < 60.0) {
+        errors.push("Suspend needs at least a minute of idle time.".into());
+    }
+    for key in ["nightlight.start", "nightlight.end"] {
+        if !TIME.is_match(&py::str(get(key))) {
+            errors.push(format!("{key}: use a 24-hour time like 20:30"));
+        }
+    }
+    for item in list("keyboard.layouts") {
+        let layout = item.get("layout").map(py::str).unwrap_or_default();
+        if !item.is_object() || !LAYOUT.is_match(&layout) {
+            errors.push(format!("keyboard.layouts: not a keyboard layout: {}", py::repr(item)));
+        }
+    }
+    if !py::truthy(get("keyboard.layouts")) {
+        errors.push("Keep at least one keyboard layout.".into());
+    }
+    if py::truthy(get("displays.managed")) {
+        let monitors = list("displays.monitors");
+        // Items that aren't objects count as on here: the name check below reports them.
+        let is_on = |m: &Value| !m.is_object() || m.get("enabled").is_none_or(py::truthy);
+        if !monitors.is_empty() && !monitors.iter().any(is_on) {
+            errors.push("Keep at least one display turned on.".into());
+        }
+        for m in monitors {
+            if !m.is_object() || !m.get("name").is_some_and(py::truthy) {
+                errors.push("displays.monitors: every display needs a name".into());
+            }
+        }
+    }
+    for (name, value) in entries("advanced.hyprland") {
+        if !OPTION.is_match(name) {
+            errors.push(format!("advanced.hyprland: not an option name: {name}"));
+        }
+        if matches!(value, Value::Null | Value::Array(_) | Value::Object(_)) {
+            errors.push(format!("advanced.hyprland: {name} needs a plain value"));
+        }
+    }
+    let keys_ok = |bind: &Value| COMBO.is_match(&bind.get("keys").map(py::str).unwrap_or_default());
+    for (id, bind) in entries("keybinds.overrides") {
+        if !bind.is_object() || !(bind.get("disabled") == Some(&Value::Bool(true)) || keys_ok(bind)) {
+            errors.push(format!("keybinds: invalid shortcut for {id}"));
+        }
+    }
+    for custom in list("keybinds.custom") {
+        let id_ok = custom.get("id").map(py::str).unwrap_or_default().starts_with("custom.");
+        let action = custom.get("action").filter(|a| a.is_object()).and_then(|a| a.get("type")).and_then(Value::as_str);
+        if !custom.is_object() || !keys_ok(custom) || !id_ok || !matches!(action, Some("launch" | "exec" | "shell" | "workspace")) {
+            errors.push(format!("keybinds: invalid custom shortcut {}", py::repr(custom)));
+        }
+    }
+    let gain_ok = |b: &Value| b.is_number() && number(b).is_some_and(|g| (-12.0..=12.0).contains(&g));
+    if !get("sound.eq.bands").as_array().is_some_and(|bands| bands.len() == 10 && bands.iter().all(gain_ok)) {
+        errors.push("sound.eq.bands: needs 10 gains between -12 and 12 dB".into());
+    }
+    if !get("sound.disabledCards").as_array().is_some_and(|cards| cards.iter().all(|c| c.as_str().is_some_and(|c| !c.is_empty()))) {
+        errors.push("sound.disabledCards: needs card names".into());
+    }
+    for rule in list("apps.rules") {
+        let Some(class) = rule.get("match").and_then(Value::as_str).filter(|c| !c.trim().is_empty() && !has_control(c)) else {
+            errors.push(format!("apps.rules: every rule needs a window class to match: {}", py::repr(rule)));
+            continue;
+        };
+        if ["name", "title", "workspace", "monitor"].iter().any(|k| has_control(&shown(rule, k))) {
+            let name = shown(rule, "name");
+            errors.push(format!("apps.rules: names and titles must be a single line: {}", if name.is_empty() { class } else { &name }));
+        }
+        let (workspace, size, monitor) = (shown(rule, "workspace"), shown(rule, "size"), shown(rule, "monitor"));
+        if !workspace.is_empty() && !WORKSPACE.is_match(&workspace) {
+            errors.push(format!("apps.rules: not a workspace: {workspace}"));
+        }
+        if !size.is_empty() && !SIZE.is_match(&size) {
+            errors.push(format!("apps.rules: size must look like 1200x800: {size}"));
+        }
+        if !monitor.is_empty() && !MONITOR.is_match(&monitor) {
+            errors.push(format!("apps.rules: not a display name: {monitor}"));
+        }
+    }
+    let names = |zone: Option<&Value>| zone.is_none_or(|z| z.as_array().is_some_and(|l| l.iter().all(Value::is_string)));
+    let layout_ok = get("bar.layout")
+        .as_object()
+        .is_some_and(|l| ["start", "center", "end"].iter().all(|z| names(l.get(*z))) && l.keys().all(|k| matches!(k.as_str(), "start" | "center" | "end")));
+    if !layout_ok {
+        errors.push("bar.layout: needs start / center / end lists of module names".into());
+    }
+    let place = get("weather.location");
+    let coordinate = |name: &str| place.get(name).is_some_and(|v| v.is_number() || v.is_boolean());
+    if py::truthy(place) && !(coordinate("lat") && coordinate("lon")) {
+        errors.push("weather.location: needs numeric lat and lon (or {} for automatic)".into());
+    }
+    for (name, value) in entries("env.extra") {
+        if !VARIABLE.is_match(name) || !value.as_str().is_some_and(|v| !v.contains('\n')) {
+            errors.push(format!("env.extra: invalid variable {name}"));
+        }
+    }
+    errors
+}
+
+// --------------------------------------------------------------- programs --
+
+/// Run a program (30 s at most unless said otherwise). None when it isn't there or hangs.
+fn run_for(command: &[&str], seconds: u64) -> Option<Done> {
+    let (program, args) = command.split_first()?;
+    // Only our own command calls back into the settings and must not wait for the lock we hold.
+    // A service started from here would otherwise skip the lock for as long as it runs.
+    let env: &[(&str, &str)] = if *program == cli() { &[(LOCKED, "1")] } else { &[] };
+    sys::exec(program, args, env, seconds)
+}
+
+fn run(command: &[&str]) -> Option<Done> {
+    run_for(command, 30)
+}
+
+fn succeeded(done: Option<Done>) -> bool {
+    done.is_some_and(|d| d.ok)
+}
+
+fn hypr_config_errors() -> Vec<String> {
+    let reply = hypr_request("j/configerrors").unwrap_or_default();
+    let errors: Vec<Value> = serde_json::from_str(&reply).unwrap_or_default();
+    errors.iter().filter(|e| py::truthy(e)).map(py::str).collect()
+}
+
+/// PipeWire's id for the node with this name ("" if there is none).
+fn pw_node_id(name: &str) -> String {
+    let dump = run_for(&["pw-dump"], 10).map(|d| d.out).unwrap_or_default();
+    let objects: Vec<Value> = serde_json::from_str(&dump).unwrap_or_default();
+    let found = objects.iter().find(|o| o.pointer("/info/props/node.name").and_then(Value::as_str) == Some(name));
+    found.and_then(|o| o.get("id")).map(py::str).unwrap_or_default()
+}
+
+/// Run `Hyprland --verify-config` with generated files (name -> text under
+/// hyprazur/settings/) staged ahead of the live ones. "" if Hyprland accepts them.
+fn verify_hyprland(name: &str, text: &str) -> String {
+    use std::os::unix::fs::DirBuilderExt;
+    let entry = paths::home().join(".config/hypr/hyprland.lua");
+    if !entry.exists() || sys::which("Hyprland").is_none() {
+        return String::new();
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("hyprazur-verify-{}-{nanos}", std::process::id()));
+    let stage = tmp.join("hyprazur/settings");
+    let staged = fs::DirBuilder::new().mode(0o700).create(&tmp).and_then(|()| fs::create_dir_all(&stage)).and_then(|()| fs::write(stage.join(name), text));
+    let done = staged.as_ref().ok().and_then(|()| {
+        let (tmp, entry) = (tmp.display().to_string(), entry.display().to_string());
+        sys::exec("Hyprland", &["--verify-config", "-c", &entry], &[("HYPRAZUR_VERIFY_STATE", &tmp)], 20)
+    });
+    let _ = fs::remove_dir_all(&tmp);
+    // The change couldn't be handed to Hyprland to check (no room in the temporary folder?):
+    // refuse it, rather than load a config nobody checked.
+    if let Err(problem) = staged {
+        return format!("The change couldn't be checked with Hyprland first ({}: {problem})", tmp.display());
+    }
+    // Hyprland itself didn't answer: fall back to the error check after reloading.
+    let Some(done) = done else { return String::new() };
+    let out = done.out + &done.err;
+    if out.contains("config ok") {
+        return String::new();
+    }
+    let out = ANSI.replace_all(&out, "");
+    let last = out.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with("====") && !l.contains("DEBUG") && !l.contains("parsing result"));
+    let detail = last.map(|l| STAGE.replace_all(l.trim(), "").into_owned()).unwrap_or_else(|| "unknown error".into());
+    format!("Hyprland rejected the change: {detail}")
+}
+
+// ---------------------------------------------------------------- domains --
+
+/// What applying did, for the Settings window.
+#[derive(Default)]
+pub struct Applied {
+    reloads: Vec<String>,
+    warnings: Vec<String>,
+    errors: Vec<String>,
+    relogin: bool,
+    restart_shell: bool,
+    hypr_rejected: bool,
+}
+
+/// Runs domains, collects reload actions, and reloads Hyprland once at the end.
+struct Applier<'a> {
+    flat: &'a Settings,
+    schema: &'a Settings,
+    eff: Settings,
+    out: PathBuf,
+    state: PathBuf,
+    result: Applied,
+    hypr_written: bool,
+    hypr_created: bool,
+}
+
+fn touch(path: &Path) -> Res<()> {
+    fs::OpenOptions::new().create(true).append(true).open(path).map(drop).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn remove(path: &Path) {
+    let _ = fs::remove_file(path);
+}
+
+impl Applier<'_> {
+    fn note(&mut self, action: &str) {
+        if !self.result.reloads.iter().any(|a| a == action) {
+            self.result.reloads.push(action.into());
+        }
+    }
+
+    fn value(&self, key: &str) -> Res<&Value> {
+        self.eff.get(key).ok_or_else(|| format!("{key} has no value"))
+    }
+
+    fn text(&self, key: &str) -> Res<String> {
+        self.value(key).map(py::str)
+    }
+
+    fn on(&self, key: &str) -> bool {
+        self.eff.get(key).is_some_and(py::truthy)
+    }
+
+    /// A file Hyprland loads: never hand it one it rejects, keep the old one instead.
+    fn write_lua(&mut self, name: &str, text: &str) -> Res<()> {
+        let path = self.out.join(name);
+        let existed = path.exists();
+        if fs::read_to_string(&path).is_ok_and(|current| current == text) {
+            return Ok(());
+        }
+        let problem = verify_hyprland(name, text);
+        if !problem.is_empty() {
+            self.result.errors.push(problem);
+            self.result.hypr_rejected = true;
+            return Ok(());
+        }
+        if write_if_changed(&path, text)? {
+            self.hypr_written = true;
+            self.hypr_created |= !existed;
+        }
+        Ok(())
+    }
+
+    fn domain(&mut self, name: &str) -> Res<()> {
+        let (flat, schema) = (self.flat, self.schema);
+        match name {
+            "vars" => self.write_lua("vars.lua", &generate::vars(flat, schema)?)?,
+            "hyprland" => {
+                let before = fs::read_to_string(self.out.join("hyprland.lua")).is_ok_and(|text| text.contains("enforce_permissions"));
+                self.write_lua("hyprland.lua", &generate::hyprland(flat, schema)?)?;
+                if before != self.on("privacy.screencopy.enforce") {
+                    // Hyprland reads permission rules only when it starts.
+                    self.result.relogin = true;
+                }
+            }
+            "displays" => {
+                self.write_lua("late.lua", &generate::late(flat, schema)?)?;
+                self.ensure_late_hook()?;
+            }
+            "themed" => {
+                if self.state.join("current/theme/source").exists() {
+                    match run_for(&[&cli(), "theme", "refresh"], 60) {
+                        Some(done) if done.ok => {}
+                        Some(done) => self.result.warnings.push(format!("re-rendering the theme failed: {}", done.err.trim())),
+                        None => self.result.warnings.push("re-rendering the theme failed: hyprazur not found".into()),
+                    }
+                    self.note("theme");
+                }
+            }
+            "gtk" => self.gtk()?,
+            "cursor" => {
+                let (theme, size) = (self.text("appearance.cursor.theme")?, self.text("appearance.cursor.size")?);
+                if hypr_socket().is_some() {
+                    hypr_request(&format!("setcursor {theme} {size}"));
+                    self.note("cursor");
+                }
+                run(&["systemctl", "--user", "set-environment", &format!("XCURSOR_THEME={theme}"), &format!("XCURSOR_SIZE={size}")]);
+            }
+            "env" => {
+                let (env, hypr) = generate::env(flat, schema)?;
+                let changed = write_if_changed(&self.out.join("env"), &env)? | write_if_changed(&self.out.join("env-hyprland"), &hypr)?;
+                self.result.relogin |= changed;
+            }
+            "kitty" => {
+                if write_if_changed(&self.out.join("kitty.conf"), &generate::kitty(flat, schema)?)? {
+                    run(&["pkill", "-USR1", "-x", "kitty"]);
+                    self.note("kitty");
+                }
+            }
+            "shellenv" => self.result.restart_shell |= write_if_changed(&self.out.join("shell.env"), &generate::shellenv(flat, schema)?)?,
+            "shell" => {} // the shell watches settings.json itself
+            "idle" => {
+                if write_if_changed(&self.out.join("hypridle.conf"), &generate::hypridle(flat, schema)?)? {
+                    run(&["systemctl", "--user", "try-restart", "hypridle.service"]);
+                    self.note("hypridle");
+                }
+            }
+            "nightlight" => {
+                let changed = write_if_changed(&self.out.join("xdg/hypr/hyprsunset.conf"), &generate::hyprsunset(flat, schema)?)?;
+                let running = succeeded(run(&["systemctl", "--user", "is-active", "--quiet", "hyprsunset.service"]));
+                if self.value("nightlight.mode")? != "off" {
+                    run(&["systemctl", "--user", "enable", "hyprsunset.service"]);
+                    if changed || !running {
+                        run(&["systemctl", "--user", "restart", "hyprsunset.service"]);
+                    }
+                } else {
+                    run(&["systemctl", "--user", "disable", "--now", "hyprsunset.service"]);
+                }
+                self.note("nightlight");
+            }
+            "lock" => {
+                if self.value("lock.background")? == "wallpaper" {
+                    run_for(&[&cli(), "lock-background"], 60);
+                }
+                write_if_changed(&self.out.join("hyprlock.conf"), &generate::hyprlock(flat, schema)?)?;
+                let flag = self.state.join("shell-lock");
+                if self.value("lock.engine")? == "shell" {
+                    touch(&flag)?;
+                } else {
+                    remove(&flag);
+                }
+            }
+            "fish" => {
+                if write_if_changed(&self.out.join("fish.fish"), &generate::fish(flat, schema)?)? {
+                    self.result.warnings.push("New terminal windows pick this up.".into());
+                }
+            }
+            "apps" => {
+                let terminal = self.text("apps.terminal")?;
+                write_if_changed(&paths::home().join(".config/xdg-terminals.list"), &format!("{terminal}.desktop\n"))?;
+                run(&["systemctl", "--user", "set-environment", &format!("TERMINAL={terminal}")]);
+            }
+            "wireplumber" => {
+                let conf = paths::home().join(".config/wireplumber/wireplumber.conf.d/60-hyprazur-devices.conf");
+                if write_if_changed(&conf, &generate::wireplumber(flat, schema)?)? {
+                    run(&["systemctl", "--user", "try-restart", "wireplumber.service"]);
+                    self.note("wireplumber");
+                }
+            }
+            "eq" => self.eq()?,
+            "hardware" => {
+                // Session variables and browser flags for this machine's GPU.
+                let result = hardware::apply()?;
+                self.result.relogin |= result.get("relogin").is_some_and(py::truthy);
+                let restart: Vec<String> = result.get("restartBrowser").and_then(Value::as_array).into_iter().flatten().map(py::str).collect();
+                if !restart.is_empty() {
+                    self.result.warnings.push(format!("Restart {} to apply its new graphics settings.", restart.join(", ")));
+                }
+                self.note("hardware");
+            }
+            "clipboard" => {
+                let flag = self.state.join("clipboard-wipe-on-lock");
+                if self.value("privacy.clipboard.keep")? == "lock" {
+                    fs::create_dir_all(&self.state).map_err(|e| format!("{}: {e}", self.state.display()))?;
+                    touch(&flag)?;
+                } else {
+                    remove(&flag);
+                }
+                let dropin = paths::home().join(".config/systemd/user/cliphist.service.d/10-hyprazur.conf");
+                if write_if_changed(&dropin, &generate::cliphist(flat, schema)?)? {
+                    run(&["systemctl", "--user", "daemon-reload"]);
+                    let action = if self.on("privacy.clipboard.enabled") { "restart" } else { "stop" };
+                    run(&["systemctl", "--user", action, "cliphist.service"]);
+                    self.note("clipboard");
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn gtk(&mut self) -> Res<()> {
+        if sys::which("gsettings").is_none() {
+            return Ok(());
+        }
+        let light = generate::theme_mode() == "light";
+        let values = [
+            ("color-scheme", if light { "prefer-light" } else { "prefer-dark" }.to_string()),
+            ("gtk-theme", if light { "adw-gtk3" } else { "adw-gtk3-dark" }.to_string()),
+            ("icon-theme", generate::icon_theme(&self.eff)),
+            ("cursor-theme", self.text("appearance.cursor.theme")?),
+            ("cursor-size", self.text("appearance.cursor.size")?),
+            ("font-name", format!("{} {}", self.text("appearance.fonts.ui")?, self.text("appearance.fonts.uiSize")?)),
+            ("monospace-font-name", format!("{} {}", self.text("appearance.fonts.mono")?, self.text("appearance.fonts.monoSize")?)),
+        ];
+        for (key, value) in &values {
+            run(&["gsettings", "set", "org.gnome.desktop.interface", key, value]);
+        }
+        self.note("gtk");
+        Ok(())
+    }
+
+    /// Start/stop the equalizer; band changes are applied live when only gains moved.
+    fn eq(&mut self) -> Res<()> {
+        const UNIT: &str = "hyprazur-eq.service";
+        let conf = self.out.join("eq.conf");
+        let text = generate::eq(self.flat, self.schema)?;
+        let old = fs::read_to_string(&conf).unwrap_or_default();
+        let changed = write_if_changed(&conf, &text)?;
+        let running = succeeded(run(&["systemctl", "--user", "is-active", "--quiet", UNIT]));
+        let target = self.text("sound.eq.target")?;
+        if !self.on("sound.eq.enabled") {
+            if running {
+                let node = if self.on("sound.eq.target") { pw_node_id(&target) } else { String::new() };
+                if !node.is_empty() {
+                    run(&["wpctl", "set-default", &node]);
+                }
+                run(&["systemctl", "--user", "stop", UNIT]);
+                self.note("eq");
+            }
+            return Ok(());
+        }
+        if running && changed && GAIN.replace_all(&text, "") == GAIN.replace_all(&old, "") {
+            let node = pw_node_id("hyprazur_eq_sink");
+            let mut gains = vec![format!("\"preamp:Gain\" {:.1}", generate::float(self.value("sound.eq.preamp")?)?)];
+            let bands = self.value("sound.eq.bands")?.as_array().cloned().unwrap_or_default();
+            for i in 0..10 {
+                let gain = bands.get(i).map(generate::float).transpose()?.unwrap_or(0.0);
+                gains.push(format!("\"band{}:Gain\" {gain:.1}", i + 1));
+            }
+            let params = format!("{{ params = [ {} ] }}", gains.join(" "));
+            if !node.is_empty() && succeeded(run(&["pw-cli", "set-param", &node, "Props", &params])) {
+                self.note("eq");
+                return Ok(());
+            }
+        }
+        if changed || !running {
+            run(&["systemctl", "--user", "restart", UNIT]);
+            // Make the equalizer the default output once its sink appears.
+            for _ in 0..20 {
+                let node = pw_node_id("hyprazur_eq_sink");
+                if !node.is_empty() {
+                    run(&["wpctl", "set-default", &node]);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            self.note("eq");
+        }
+        Ok(())
+    }
+
+    /// toggles.lua (loaded last by hyprland.lua) pulls in late.lua; older installs need the line.
+    fn ensure_late_hook(&self) -> Res<()> {
+        let toggles = self.state.join("toggles.lua");
+        let line = r#"az.require_optional("hyprazur.settings.late")"#;
+        let text = fs::read_to_string(&toggles).unwrap_or_else(|_| "-- Generated by hyprazur toggle \u{2014} edits are overwritten.\n".into());
+        if !text.contains(line) {
+            write_if_changed(&toggles, &format!("{}\n{line}\n", text.trim_end_matches('\n')))?;
+        }
+        Ok(())
+    }
+
+    /// Hyprland auto-reloads when a file it required changes; only nudge it when needed.
+    fn finish_hyprland(&mut self) {
+        if !self.hypr_written || hypr_socket().is_none() {
+            return;
+        }
+        let option = "misc.disable_autoreload".to_string();
+        let autoreload = !hypr_options(std::slice::from_ref(&option)).get(&option).is_some_and(py::truthy);
+        if self.hypr_created || !autoreload {
+            hypr_request("reload");
+        }
+        self.note("hyprland");
+        // The reload is asynchronous: give it up to 2 s to report errors from our files.
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(200));
+            let errors: Vec<String> = hypr_config_errors().into_iter().filter(|e| e.contains("settings/")).collect();
+            if !errors.is_empty() {
+                self.result.errors.extend(errors);
+                self.result.hypr_rejected = true;
+                return;
+            }
+        }
+    }
+}
+
+pub fn apply_domains(flat: &Settings, schema: &Settings, domains: &[String]) -> Applied {
+    let wanted = |name: &str| domains.iter().any(|d| d == name);
+    let mut applier = Applier {
+        flat,
+        schema,
+        eff: effective_flat(flat, schema),
+        out: paths::settings_out(),
+        state: paths::state(),
+        result: Applied::default(),
+        hypr_written: false,
+        hypr_created: false,
+    };
+    for domain in DOMAIN_ORDER {
+        // Re-rendering the theme already re-applies GTK (theme refresh -> apply gtk).
+        if !wanted(domain) || domain == "gtk" && wanted("themed") {
+            continue;
+        }
+        // Keep going: one broken domain shouldn't block the rest.
+        if let Err(problem) = applier.domain(domain) {
+            applier.result.errors.push(format!("{domain}: {problem}"));
+        }
+    }
+    applier.finish_hyprland();
+    applier.result
+}
+
+// ---------------------------------------------------------------- storage --
+
+/// One settings change at a time, across every program that makes them (lib/settings.py
+/// takes the same lock). Released when dropped.
+pub struct Lock(#[allow(dead_code)] Option<fs::File>);
+
+pub fn lock() -> Res<Lock> {
+    use std::os::fd::AsRawFd;
+    let out = paths::settings_out();
+    fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let path = out.join(".lock");
+    let file = fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Started by a settings change that holds the lock: don't wait for it. The variable alone
+    // isn't proof (a program started back then may still carry it), so somebody has to hold it.
+    if std::env::var(LOCKED).is_ok_and(|v| v == "1") {
+        // SAFETY: an all-zero `flock` is valid, and fcntl fills the one we own; the descriptor is open.
+        let held = unsafe {
+            let mut whole_file: libc::flock = std::mem::zeroed();
+            whole_file.l_type = libc::F_WRLCK as _;
+            whole_file.l_whence = libc::SEEK_SET as _;
+            libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut whole_file) == 0 && libc::c_int::from(whole_file.l_type) != libc::F_UNLCK
+        };
+        if held {
+            return Ok(Lock(None));
+        }
+    }
+    loop {
+        // SAFETY: an all-zero `flock` is valid, and fcntl only reads it; the descriptor is open.
+        let failed = unsafe {
+            let mut whole_file: libc::flock = std::mem::zeroed();
+            whole_file.l_type = libc::F_WRLCK as _;
+            whole_file.l_whence = libc::SEEK_SET as _;
+            libc::fcntl(file.as_raw_fd(), libc::F_SETLKW, &whole_file) == -1
+        };
+        let error = std::io::Error::last_os_error();
+        if !failed {
+            return Ok(Lock(Some(file)));
+        }
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(format!("{}: {error}", path.display()));
+        }
+    }
+}
+
+/// "settings-YYYYMMDD-HHMMSS.json" for now, in local time.
+fn backup_name() -> String {
+    // SAFETY: time() with a null pointer only returns the time; localtime_r fills the `tm` we own.
+    let tm = unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut tm);
+        tm
+    };
+    format!("settings-{:04}{:02}{:02}-{:02}{:02}{:02}.json", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+}
+
+/// Keep a copy of settings.json before changing it (the last ten).
+fn backup_current() -> Res<()> {
+    let settings = paths::settings_file();
+    if !settings.exists() {
+        return Ok(());
+    }
+    let folder = paths::settings_out().join("backups");
+    let fail = |e: std::io::Error| format!("{}: {e}", folder.display());
+    fs::create_dir_all(&folder).map_err(fail)?;
+    fs::copy(&settings, folder.join(backup_name())).map_err(fail)?;
+    let mut old: Vec<PathBuf> = fs::read_dir(&folder).map_err(fail)?.flatten().map(|e| e.path()).collect();
+    old.retain(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("settings-") && n.ends_with(".json")));
+    old.sort();
+    for path in old.iter().rev().skip(10) {
+        remove(path);
+    }
+    Ok(())
+}
+
+fn save(flat: &Settings) -> Res<()> {
+    let path = paths::settings_file();
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut nested = Map::new();
+    nested.insert("version".into(), json!(1));
+    if let Value::Object(sections) = generate::unflatten(flat)? {
+        nested.extend(sections);
+    }
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(fail)?;
+    }
+    let tmp = path.with_file_name("settings.json.tmp");
+    fs::write(&tmp, py::dumps_unicode(&Value::Object(nested), Some(2)) + "\n").map_err(fail)?;
+    fs::rename(&tmp, &path).map_err(fail)
+}
+
+/// Snapshot the risky keys and start the undo timer. A snapshot still waiting for a
+/// Confirm holds the last confirmed values: keep those, add only keys it doesn't have.
+fn arm_revert_timer(risky: &[&String], before: &Settings) -> Res<bool> {
+    let path = paths::settings_out().join("revert.json");
+    let stored = fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let mut snapshot = match stored {
+        Some(Value::Object(snapshot)) => snapshot,
+        _ => Map::new(),
+    };
+    for key in risky {
+        if !snapshot.contains_key(*key) {
+            snapshot.insert((*key).clone(), before.get(*key).cloned().unwrap_or(Value::Null));
+        }
+    }
+    write_if_changed(&path, &(py::dumps(&Value::Object(snapshot), None) + "\n"))?;
+    let (timer, service) = (format!("{REVERT_UNIT}.timer"), format!("{REVERT_UNIT}.service"));
+    run(&["systemctl", "--user", "stop", &timer]);
+    // A failed or still-loaded unit of the same name makes systemd-run refuse the new one.
+    run(&["systemctl", "--user", "reset-failed", &timer, &service]);
+    let (unit, delay) = (format!("--unit={REVERT_UNIT}"), format!("--on-active={REVERT_SECONDS}"));
+    Ok(succeeded(run(&["systemd-run", "--user", "--quiet", &unit, &delay, &cli(), "settings", "revert"])))
+}
+
+// ----------------------------------------------------------------- changes --
+
+/// Apply {"dotted.key": value | null} (null resets to the default). The caller holds the lock.
+fn patch_locked(changes: &Settings, arm_revert: bool) -> Res<Value> {
+    let schema = load_schema()?;
+    let mut flat = flatten(&load_user()?, &schema, "");
+    let before = flat.clone();
+    let mut errors = Vec::new();
+    for (key, value) in changes {
+        let Some(spec) = schema.get(key) else {
+            // A value left in the file by an older version can still be reset (`reset --all`).
+            if !value.is_null() || flat.shift_remove(key).is_none() {
+                errors.push(format!("unknown setting: {key}"));
+            }
+            continue;
+        };
+        if value.is_null() {
+            flat.shift_remove(key);
+            continue;
+        }
+        match validate(key, value, spec) {
+            Ok(stored) => drop(flat.insert(key.clone(), stored)),
+            Err(problem) => errors.push(problem),
+        }
+    }
+    if errors.is_empty() {
+        errors = check_constraints(&flat, &schema);
+    }
+    let mut changed: Vec<&String> = before.keys().chain(flat.keys()).filter(|k| match (before.get(*k), flat.get(*k)) {
+        (Some(was), Some(now)) => !same(was, now),
+        _ => true,
+    }).collect();
+    changed.sort();
+    changed.dedup();
+    let mut domains: Vec<String> = Vec::new();
+    let mut applied = Applied::default();
+    let mut confirm = None;
+    if errors.is_empty() && !changed.is_empty() {
+        let touched = |domain: &str| changed.iter().any(|k| schema.get(*k).and_then(|spec| spec.get("domains")).and_then(Value::as_array).is_some_and(|d| d.iter().any(|x| x == domain)));
+        domains = DOMAIN_ORDER.iter().filter(|d| touched(d)).map(|d| d.to_string()).collect();
+        // Run the generators before saving, so a value one of them can't handle is refused
+        // instead of saved and left failing on every apply.
+        for domain in domains.iter().filter(|d| generate::DOMAINS.contains(&d.as_str())) {
+            if let Err(problem) = generate::generate(domain, &flat, &schema) {
+                errors.push(format!("{domain}: can't apply this value ({problem})"));
+            }
+        }
+    }
+    if errors.is_empty() && !changed.is_empty() {
+        backup_current()?;
+        let risky: Vec<&String> = changed.iter().copied().filter(|k| schema.get(*k).and_then(|spec| spec.get("risk")).is_some_and(py::truthy)).collect();
+        if !risky.is_empty() && arm_revert {
+            if arm_revert_timer(&risky, &before)? {
+                confirm = Some(REVERT_SECONDS);
+            } else {
+                applied.warnings.push("The automatic undo couldn't be set up: if the screen goes wrong, run `hyprazur settings revert` from a terminal.".into());
+            }
+        }
+        save(&flat)?;
+        let warnings = std::mem::take(&mut applied.warnings);
+        applied = apply_domains(&flat, &schema, &domains);
+        applied.warnings.splice(0..0, warnings);
+        if applied.hypr_rejected {
+            // Hyprland rejected the generated config: put the previous settings back.
+            save(&before)?;
+            apply_domains(&before, &schema, &domains);
+            applied.errors.push("Hyprland rejected the change, so it was undone.".into());
+        }
+    } else if !errors.is_empty() && domains.is_empty() {
+        changed.clear();
+    }
+    errors.extend(applied.errors);
+    let mut result = json!({
+        "ok": errors.is_empty(), "changed": changed, "domains": domains, "reloads": applied.reloads, "warnings": applied.warnings,
+        "errors": errors, "relogin": applied.relogin, "restartShell": applied.restart_shell,
+    });
+    if let Some(seconds) = confirm {
+        result["confirm"] = json!(seconds);
+    }
+    Ok(result)
+}
+
+/// A change that is itself the fix for a bad screen (taking over the current layout): no undo timer.
+pub fn patch_without_undo(changes: &Settings) -> Res<Value> {
+    let _lock = lock()?;
+    patch_locked(changes, false)
+}
+
+pub fn patch(changes: &Settings) -> Res<Value> {
+    let _lock = lock()?;
+    patch_locked(changes, true)
+}
+
+/// Regenerate and reload the given domains (all of them for none or `--all`).
+pub fn apply(domains: &[String]) -> Res<Value> {
+    let schema = load_schema()?;
+    let all: Vec<String> = DOMAIN_ORDER.map(String::from).to_vec();
+    let domains = if domains.is_empty() || domains == ["--all"] { &all } else { domains };
+    let _lock = lock()?;
+    let applied = apply_domains(&flatten(&load_user()?, &schema, ""), &schema, domains);
+    let mut result = json!({
+        "ok": applied.errors.is_empty(), "reloads": applied.reloads, "warnings": applied.warnings, "errors": applied.errors,
+        "relogin": applied.relogin, "restartShell": applied.restart_shell,
+    });
+    if applied.hypr_rejected {
+        result["hyprRejected"] = json!(true);
+    }
+    Ok(result)
+}
+
+/// Undo the last risky change (display layout) unless it was confirmed.
+pub fn revert() -> Res<Value> {
+    let path = paths::settings_out().join("revert.json");
+    // A Confirm at the last moment either wins completely or not at all.
+    let _lock = lock()?;
+    run(&["systemctl", "--user", "stop", &format!("{REVERT_UNIT}.timer")]);
+    if !path.exists() {
+        return Ok(json!({"ok": true, "changed": []}));
+    }
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let Value::Object(previous) = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))? else {
+        return Err(format!("{} must contain a JSON object", path.display()));
+    };
+    let result = patch_locked(&previous, false)?;
+    if result["ok"] == true {
+        remove(&path);
+    }
+    Ok(result)
+}
+
+/// Keep the last risky change.
+pub fn confirm() -> Res<Value> {
+    let _lock = lock()?;
+    run(&["systemctl", "--user", "stop", &format!("{REVERT_UNIT}.timer")]);
+    remove(&paths::settings_out().join("revert.json"));
+    Ok(json!({"ok": true}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(v: Value) -> Settings {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn values_are_stored_as_their_type() {
+        let int = json!({"type": "int", "min": 24, "max": 56});
+        assert_eq!(validate("k", &json!(40), &int), Ok(json!(40)));
+        assert_eq!(validate("k", &json!(40.5), &int), Ok(json!(40)));
+        assert_eq!(validate("k", &json!(41.5), &int), Ok(json!(42)));
+        assert_eq!(validate("k", &json!(500), &int), Err("k: 500 is outside 24\u{2013}56".into()));
+        assert_eq!(validate("k", &json!(true), &int), Err("k: expected a number".into()));
+        let float = json!({"type": "float", "max": 1});
+        assert_eq!(py::dumps(&validate("k", &json!(1), &float).unwrap(), None), "1.0");
+        assert_eq!(validate("k", &json!(0.123456), &float), Ok(json!(0.1235)));
+        assert_eq!(validate("k", &json!(1.5), &float), Err("k: 1.5 is outside None\u{2013}1".into()));
+        assert_eq!(validate("k", &json!("a\rb"), &json!({"type": "string"})), Err("k: must be a single line".into()));
+        assert_eq!(validate("k", &json!(1), &json!({"type": "bool"})), Err("k: expected true/false".into()));
+        let choice = json!({"type": "enum", "options": ["kitty", "foot"]});
+        assert_eq!(validate("k", &json!("foot"), &choice), Ok(json!("foot")));
+        assert_eq!(validate("k", &json!("x"), &choice), Err("k: 'x' is not one of ['kitty', 'foot']".into()));
+        assert!(validate("k", &json!({}), &json!({"type": "list"})).is_err());
+        assert!(validate("k", &json!([]), &json!({"type": "map"})).is_err());
+        assert_eq!(validate("k", &json!([1]), &json!({})), Ok(json!([1])));
+    }
+
+    fn problems(change: Value) -> Vec<String> {
+        let schema = map(json!({
+            "idle.lockAfter": {"default": 300}, "idle.screenOffAfter": {"default": 330}, "idle.suspendAfter": {"default": 0},
+            "nightlight.start": {"default": "20:30"}, "nightlight.end": {"default": "07:00"},
+            "keyboard.layouts": {"default": [{"layout": "us"}]}, "displays.managed": {"default": false}, "displays.monitors": {"default": []},
+            "advanced.hyprland": {"default": {}}, "keybinds.overrides": {"default": {}}, "keybinds.custom": {"default": []},
+            "sound.eq.bands": {"default": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}, "sound.disabledCards": {"default": []},
+            "apps.rules": {"default": []}, "bar.layout": {"default": {"start": ["logo"]}}, "weather.location": {"default": {}},
+            "env.extra": {"default": {}}
+        }));
+        check_constraints(&map(change), &schema)
+    }
+
+    #[test]
+    fn good_settings_pass() {
+        assert_eq!(problems(json!({})), Vec::<String>::new());
+        assert_eq!(
+            problems(json!({
+                "idle.lockAfter": 0, "idle.screenOffAfter": 10, "idle.suspendAfter": 60, "nightlight.start": "7:05",
+                "keyboard.layouts": [{"layout": "es", "variant": "x"}, {"layout": "us(intl)"}],
+                "displays.managed": true, "displays.monitors": [{"name": "DP-1"}, {"name": "DP-2", "enabled": false}],
+                "advanced.hyprland": {"misc.vrr": 1, "a.b.c": "x"},
+                "keybinds.overrides": {"a": {"disabled": true}, "b": {"keys": "SUPER + SHIFT + T"}},
+                "keybinds.custom": [{"id": "custom.x", "keys": "MOD5 + F1", "action": {"type": "exec"}}],
+                "sound.disabledCards": ["alsa_card.x"], "bar.layout": {"end": []}, "weather.location": {"lat": 1, "lon": 2.5},
+                "apps.rules": [{"match": "kitty", "workspace": "special:term", "size": "800x600", "monitor": "DP-1"}, {"match": "x", "workspace": 3}],
+                "env.extra": {"A_1": "x"}
+            })),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn bad_settings_are_named() {
+        let found = problems(json!({
+            "idle.lockAfter": 600, "idle.screenOffAfter": 300, "idle.suspendAfter": 30, "nightlight.start": "25:00", "nightlight.end": "7:5",
+            "keyboard.layouts": [{"layout": "USA"}, "us"],
+            "displays.managed": true, "displays.monitors": [{"name": "DP-1", "enabled": false}, {"enabled": false}],
+            "advanced.hyprland": {"bad name": 1, "misc.vrr": [1]},
+            "keybinds.overrides": {"x": {"keys": "SUPER + ; rm -rf"}, "y": "SUPER + T", "z": {"disabled": 1}},
+            "keybinds.custom": [{"id": "music", "keys": "SUPER + M", "action": {"type": "launch"}}, {"id": "custom.a", "keys": "SUPER + M", "action": {"type": "eval"}}],
+            "sound.eq.bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 13], "sound.disabledCards": ["a", ""],
+            "apps.rules": [{"match": " "}, {"match": "a", "name": "two\nlines", "workspace": "100", "size": "big", "monitor": "DP 1"}],
+            "bar.layout": {"start": ["logo", 1], "top": []}, "weather.location": {"lat": "1", "lon": 2},
+            "env.extra": {"1A": "x", "B": "two\nlines", "C": 3}
+        }));
+        assert_eq!(
+            found,
+            [
+                "The screen can't turn off before it locks: set \u{201c}Turn screens off\u{201d} to at least the lock time.",
+                "Suspend needs at least a minute of idle time.",
+                "nightlight.start: use a 24-hour time like 20:30",
+                "nightlight.end: use a 24-hour time like 20:30",
+                "keyboard.layouts: not a keyboard layout: {'layout': 'USA'}",
+                "keyboard.layouts: not a keyboard layout: 'us'",
+                "Keep at least one display turned on.",
+                "displays.monitors: every display needs a name",
+                "advanced.hyprland: not an option name: bad name",
+                "advanced.hyprland: misc.vrr needs a plain value",
+                "keybinds: invalid shortcut for x",
+                "keybinds: invalid shortcut for y",
+                "keybinds: invalid shortcut for z",
+                "keybinds: invalid custom shortcut {'id': 'music', 'keys': 'SUPER + M', 'action': {'type': 'launch'}}",
+                "keybinds: invalid custom shortcut {'id': 'custom.a', 'keys': 'SUPER + M', 'action': {'type': 'eval'}}",
+                "sound.eq.bands: needs 10 gains between -12 and 12 dB",
+                "sound.disabledCards: needs card names",
+                "apps.rules: every rule needs a window class to match: {'match': ' '}",
+                "apps.rules: names and titles must be a single line: two\nlines",
+                "apps.rules: not a workspace: 100",
+                "apps.rules: size must look like 1200x800: big",
+                "apps.rules: not a display name: DP 1",
+                "bar.layout: needs start / center / end lists of module names",
+                "weather.location: needs numeric lat and lon (or {} for automatic)",
+                "env.extra: invalid variable 1A",
+                "env.extra: invalid variable B",
+                "env.extra: invalid variable C",
+            ]
+        );
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "env": {
+    "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
+    "__GL_SHADER_DISK_CACHE_SIZE": "12000000000"
+  },
+  "browserFeatures": [],
+  "offloadCommand": [],
+  "offloadApps": []
+}

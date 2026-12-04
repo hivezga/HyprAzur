@@ -1,0 +1,6 @@
+{
+  "classPrefix": "chromium",
+  "command": "chromium",
+  "default": false,
+  "name": "chromium"
+}

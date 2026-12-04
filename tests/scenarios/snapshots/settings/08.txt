@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["displays.managed"], "domains": ["displays"], "reloads": [], "warnings": ["The automatic undo couldn't be set up: if the screen goes wrong, run `hyprazur settings revert` from a terminal."], "errors": [], "relogin": false, "restartShell": false}
+rc=0

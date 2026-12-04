@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "displays": {
+    "managed": true,
+    "monitors": [
+      {
+        "name": "DP-1",
+        "mode": "2560x1440@144",
+        "position": "0x0",
+        "scale": 1,
+        "enabled": true
+      }
+    ],
+    "workspaces": [
+      {
+        "workspace": "1",
+        "monitor": "DP-1",
+        "default": true
+      }
+    ]
+  },
+  "keybinds": {
+    "custom": [
+      {
+        "id": "custom.music",
+        "keys": "SUPER + M",
+        "desc": "Music",
+        "action": {
+          "type": "launch",
+          "value": "spotify"
+        }
+      }
+    ],
+    "overrides": {
+      "app.terminal": {
+        "keys": "SUPER + T"
+      },
+      "win.pin": {
+        "disabled": true
+      }
+    }
+  },
+  "power": {
+    "powerButton": "suspend"
+  }
+}

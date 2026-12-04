@@ -203,6 +203,9 @@ def browsers() -> list:
 
 
 def va_present(driver: str) -> bool:
+    # Tests name the installed VA-API drivers instead of looking at this machine.
+    if "HYPRAZUR_HW_VA" in os.environ:
+        return driver in os.environ["HYPRAZUR_HW_VA"].split(",")
     return Path(f"/usr/lib/dri/{driver}_drv_video.so").exists()
 
 
@@ -211,6 +214,9 @@ def is_laptop() -> bool:
 
 
 def detect() -> dict:
+    # Tests describe a machine in a JSON file instead of reading this one's sysfs.
+    if os.environ.get("HYPRAZUR_HW_PROFILE"):
+        return json.loads(Path(os.environ["HYPRAZUR_HW_PROFILE"]).read_text())
     gs = gpus()
     disp = display_gpu(gs)
     dgpu = next((g for g in gs if not g["integrated"] and g is not disp), None)

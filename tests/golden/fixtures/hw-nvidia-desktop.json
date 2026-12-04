@@ -1,0 +1,5 @@
+{
+  "cpu": {"vendor": "amd", "model": "AMD Ryzen 7 5800X3D 8-Core Processor", "cores": 8, "threads": 16, "ccds": 1, "x3d": true, "x3dDualCcd": false, "x3dMode": "", "hybrid": false, "pstate": "amd-pstate-epp", "boost": true},
+  "gpus": [{"slot": "0000:0a:00.0", "vendor": "nvidia", "vendorId": "0x10de", "deviceId": "0x2782", "name": "GeForce RTX 4070 Ti", "driver": "nvidia", "bootVga": true, "card": "/dev/dri/card1", "renderNode": "/dev/dri/renderD128", "vramGiB": 12, "integrated": false, "proprietary": true, "gsp": true, "driverVersion": "620.85.02", "openModules": true, "modeset": true}],
+  "display": "0000:0a:00.0", "hybrid": false, "offloadGpu": "", "laptop": false, "memoryGiB": 32, "browsers": []
+}

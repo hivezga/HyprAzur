@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["displays.monitors", "displays.workspaces"], "domains": ["displays"], "reloads": [], "warnings": [], "errors": [], "relogin": false, "restartShell": false, "confirm": 20}
+rc=0

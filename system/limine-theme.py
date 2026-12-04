@@ -14,9 +14,11 @@ import shutil
 import sys
 from pathlib import Path
 
-CONF = Path("/boot/limine.conf")
+import os
+BOOT = Path((os.geteuid() != 0 and os.environ.get("HYPRAZUR_BOOT")) or "/boot")
+CONF = BOOT / "limine.conf"
 WALLPAPER_SRC = Path(sys.argv[1])
-WALLPAPER_DST = Path("/boot/hyprazur-limine.png")
+WALLPAPER_DST = BOOT / "hyprazur-limine.png"
 BEGIN, END = "# >>> HyprAzur theme >>>", "# <<< HyprAzur theme <<<"
 EVERFOREST = {
     "backdrop": "2d353b", "interface_branding_color": "7fbbb3", "term_background": "30181d20",

@@ -1,0 +1,2 @@
+[{"name": "DP-1", "description": "Dell", "mode": "2560x1440@144", "position": "0x0", "scale": 1.25, "transform": 0, "enabled": true, "bitdepth": 10, "hdr": true}, {"name": "HDMI-A-1", "description": "", "mode": "1920x1080@60", "position": "2560x0", "scale": 1.0, "transform": 0, "enabled": false, "bitdepth": 8, "hdr": false}]
+rc=0

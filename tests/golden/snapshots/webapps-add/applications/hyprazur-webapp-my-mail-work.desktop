@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=My Mail (Work)
+Comment=Mail.Example.com — web app
+Exec=chromium "--app=https://Mail.Example.com/u/0/?tab=1#inbox" "--user-data-dir=@HOME@/.local/share/hyprazur-webapps/profiles/my-mail-work"
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+NoDisplay=true
+StartupWMClass=chromium-mail.example.com__u_0_-Default
+X-HyprAzur-WebApp=true
+X-HyprAzur-Url=https://Mail.Example.com/u/0/?tab=1#inbox
+X-HyprAzur-Profile=separate

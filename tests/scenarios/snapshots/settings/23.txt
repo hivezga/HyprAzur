@@ -1,0 +1,2 @@
+{"ok": false, "changed": ["desktop.gaps.inner", "terminal.kitty.padding"], "domains": ["hyprland", "kitty"], "reloads": ["kitty"], "warnings": [], "errors": ["Hyprland rejected the change: Config error in hyprazur/settings/hyprland.lua:3: bad value", "Hyprland rejected the change, so it was undone."], "relogin": false, "restartShell": false}
+rc=1

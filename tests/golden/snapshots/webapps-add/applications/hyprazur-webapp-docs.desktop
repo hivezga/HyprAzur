@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Docs
+Comment=[::1]:8080 — web app
+Exec=chromium "--app=http://[::1]:8080"
+Icon=applications-internet
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=chromium-::1__-Default
+X-HyprAzur-WebApp=true
+X-HyprAzur-Url=http://[::1]:8080
+X-HyprAzur-Profile=shared

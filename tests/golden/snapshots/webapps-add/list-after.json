@@ -1,0 +1,22 @@
+[
+  {
+    "desktop": "hyprazur-webapp-docs.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "docs",
+    "name": "Docs",
+    "separateProfile": false,
+    "url": "http://[::1]:8080",
+    "windowClass": "chromium-::1__-Default"
+  },
+  {
+    "desktop": "hyprazur-webapp-sale-50-home-now.desktop",
+    "hidden": false,
+    "icon": "applications-internet",
+    "id": "sale-50-home-now",
+    "name": "Sale 50% $HOME \"now\"",
+    "separateProfile": false,
+    "url": "https://user:pw@shop.example.com:8443/a/b?q=50%&x=$HOME",
+    "windowClass": "chromium-shop.example.com__a_b-Default"
+  }
+]
