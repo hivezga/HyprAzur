@@ -7,8 +7,6 @@
 #   tests/golden/run.sh                 compare with the snapshots
 #   tests/golden/run.sh --update        rewrite the snapshots from the current backend
 #   tests/golden/run.sh theme           only cases whose name starts with "theme"
-#   HYPRAZUR_BACKEND=rust tests/golden/run.sh    test core/target/release/hyprazur-core
-#                                       (modules it hasn't got yet still run in Python)
 #
 # JSON printed on stdout is compared by value (key order and spacing don't matter).
 # Files a command writes are compared byte for byte.
@@ -18,24 +16,18 @@ REPO=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 HERE=$REPO/tests/golden
 FIX=$HERE/fixtures
 SNAP=$HERE/snapshots
-BACKEND=${HYPRAZUR_BACKEND:-python}
 CORE=${HYPRAZUR_CORE:-$REPO/core/target/release/hyprazur-core}
-PYTHON=$(command -v python3 || true)
 JQ=$(command -v jq) || { echo "golden: jq is needed" >&2; exit 2; }
 
 update=0 filter=""
 for arg in "$@"; do
   case $arg in
     --update) update=1 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) filter=$arg ;;
   esac
 done
-case $BACKEND in
-  python) [[ -n $PYTHON ]] || { echo "golden: python3 not found" >&2; exit 2; } ;;
-  rust) [[ -n $PYTHON && -x $CORE ]] || { echo "golden: $CORE not built (cargo build --release in core/)" >&2; exit 2; } ;;
-  *) echo "golden: HYPRAZUR_BACKEND must be python or rust" >&2; exit 2 ;;
-esac
+[[ -x $CORE ]] || { echo "golden: $CORE not built (cargo build --release in core/)" >&2; exit 2; }
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -48,18 +40,7 @@ home="" out="" EXTRA=()
 be() {
   local mod=$1; shift
   local env=(HOME="$home" HYPRAZUR_PATH="$REPO" PATH="$WORK/nobin" LANG=C.UTF-8 TZ=UTC "${EXTRA[@]}")
-  case $BACKEND in
-    python) env -i "${env[@]}" "$PYTHON" -B "$REPO/lib/$mod.py" "$@" ;;
-    rust)
-      # Exit code 3: that module isn't ported yet, so the Python one answers.
-      local rc=0
-      env -i "${env[@]}" "$CORE" "$mod" "$@" 2>"$WORK/stderr" || rc=$?
-      if ((rc == 3)); then
-        env -i "${env[@]}" "$PYTHON" -B "$REPO/lib/$mod.py" "$@"
-      else
-        cat "$WORK/stderr" >&2; return "$rc"
-      fi ;;
-  esac
+  env -i "${env[@]}" "$CORE" "$mod" "$@"
 }
 
 # rec <name> <module> <args...>: keep the command's stdout (and its exit code when not 0).

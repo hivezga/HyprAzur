@@ -9,7 +9,7 @@ import qs.Services
 import "../rows"
 
 // Web apps: websites as their own apps — own window without tabs, a launcher
-// entry and icon (lib/webapps.py, Chromium's --app mode).
+// entry and icon (core/src/webapps.rs, Chromium's --app mode).
 ColumnLayout {
   id: page
   property var nav

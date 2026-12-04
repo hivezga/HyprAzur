@@ -7,7 +7,7 @@ import qs.Components
 import qs.Services
 
 // "Keep these display settings?" on every screen, with a countdown. If nobody
-// answers, a systemd timer (lib/settings.py) reverts the change on its own, even
+// answers, a systemd timer (set by the backend) reverts the change on its own, even
 // if the shell or the screen went away.
 Scope {
   id: root

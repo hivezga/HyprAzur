@@ -110,7 +110,7 @@ and web apps, a bigger shader cache, dedicated-GPU offload on laptops, and game 
 Hover the ⓘ next to a setting to see what it does.
 
 - Your changes are saved in `~/.config/hyprazur/settings.json` (only what you changed; reset any row
-  with its ↺ button). `lib/settings.py` turns them into files under `~/.local/state/hyprazur/settings/`
+  with its ↺ button). The backend (`core/`) turns them into files under `~/.local/state/hyprazur/settings/`
   and reloads only what changed. Scripts can do the same: `hyprazur settings set desktop.gaps.inner 8`.
 - Your own config files below still load **after** Settings and win; Settings marks rows that one of
   them overrides.
@@ -149,8 +149,8 @@ live in `~/.local/share/hyprazur-webapps/`.
 
 ```
 bin/hyprazur     CLI            default/   HyprAzur-owned configs (Hyprland Lua, uwsm env, templates)
-lib/theme.py     theme renderer config/    one-time user stubs     shell/     Quickshell desktop
-lib/settings.py  settings engine default/settings/schema.json: every setting System Settings knows
+core/            backend (Rust): settings, themes, hardware   shell/     Quickshell desktop
+config/          one-time user stubs   default/settings/schema.json: every setting System Settings knows
 themes/          22 palettes    system/    sudo-level setup        packages/  package lists
 ```
 

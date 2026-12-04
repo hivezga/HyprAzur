@@ -10,7 +10,7 @@ import "../rows"
 
 // App rules: where an app's windows open (workspace, display) and how
 // (floating at a size, maximized, fullscreen, opacity, hidden from screen sharing).
-// Stored in apps.rules; lib/settings.py turns them into hl.window_rule calls.
+// Stored in apps.rules; the backend (core/src/generate.rs) turns them into hl.window_rule calls.
 ColumnLayout {
   id: page
   property var nav

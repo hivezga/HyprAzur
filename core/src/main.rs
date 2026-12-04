@@ -1,14 +1,14 @@
-//! HyprAzur's backend, one module at a time replacing lib/*.py.
+//! HyprAzur's backend: settings, themes, hardware profile, web apps and the system look.
 //!
 //! Usage: hyprazur-core <module> <args...>
 //!
-//! Each module takes the same arguments and prints the same JSON as the Python file it
-//! replaces (`hyprazur-core theme colors <dir>` is `lib/theme.py colors <dir>`), so
-//! bin/hyprazur and the shell don't change. tests/golden/run.sh checks that:
-//!   HYPRAZUR_BACKEND=rust tests/golden/run.sh
+//! bin/hyprazur and the shell call it and read the JSON it prints. It replaced a set of
+//! Python scripts and still prints exactly what they did (see py.rs), because the shell and
+//! people's settings files were written against that output. tests/golden/ and
+//! tests/scenarios/ hold that output as snapshots.
 //!
-//! Exit codes: 0 done, 1 refused or failed (JSON on stdout says why where the Python did),
-//! 2 wrong usage, 3 this module isn't ported yet (the caller falls back to Python).
+//! Exit codes: 0 done, 1 refused or failed (JSON on stdout says why), 2 wrong usage,
+//! 3 no such module.
 
 mod apply;
 mod generate;
@@ -37,7 +37,6 @@ fn module(name: &str) -> Option<Module> {
         "system" => Some(system::main),
         "theme" => Some(theme::main),
         "tools" => Some(tools::main),
-        // Partly ported: it answers 3 itself for the commands lib/settings.py still has.
         "settings" => Some(settings::main),
         "webapps" => Some(webapps::main),
         _ => None,
@@ -52,8 +51,9 @@ fn main() -> ExitCode {
     };
     match module(name) {
         Some(run) => run(&args[1..]),
-        // Silent: bin/hyprazur sees the 3 and runs lib/<module>.py instead. That also
-        // covers a binary older than the checkout being asked for a module it lacks.
-        None => ExitCode::from(3),
+        None => {
+            eprintln!("hyprazur-core: no module named {name}");
+            ExitCode::from(3)
+        }
     }
 }

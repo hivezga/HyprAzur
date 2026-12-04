@@ -8,7 +8,7 @@ import qs.Commons
 // settings.json + not-yet-written edits) and, for Hyprland options nobody has
 // set, the values Hyprland is running with. Writes are shown immediately,
 // previewed live in Hyprland where possible, and written by
-// `hyprazur settings patch` (lib/settings.py) after a short pause.
+// `hyprazur settings patch` (the backend, core/) after a short pause.
 Singleton {
   id: root
 
@@ -76,7 +76,7 @@ Singleton {
     patchProc.running = true
   }
 
-  // Keep / undo the last risky change (see lib/settings.py revert/confirm).
+  // Keep / undo the last risky change (see revert/confirm in core/src/apply.rs).
   function confirmChange() {
     confirmUntil = 0
     Quickshell.execDetached([Paths.cli, "settings", "confirm"])

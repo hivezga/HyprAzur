@@ -24,7 +24,7 @@ export TERMINAL=kitty
 
 # Graphics drivers for this machine's GPU (NVIDIA / AMD / Intel, hybrid laptops) and
 # a bigger shader cache: generated from the hardware by System Settings >
-# Graphics & Hardware (lib/hardware.py, `hyprazur hardware apply`).
+# Graphics & Hardware (core/src/hardware.rs, `hyprazur hardware apply`).
 [ -r "$HOME/.local/state/hyprazur/settings/hardware.env" ] && . "$HOME/.local/state/hyprazur/settings/hardware.env"
 
 # System Settings (cursor, terminal, extra variables). Keep this last.

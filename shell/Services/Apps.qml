@@ -59,7 +59,7 @@ Singleton {
   }
 
   // Hybrid laptops: apps that ask for the powerful GPU start on it (prime-run /
-  // DRI_PRIME=1), from System Settings > Graphics & Hardware (lib/hardware.py).
+  // DRI_PRIME=1), from System Settings > Graphics & Hardware (core/src/hardware.rs).
   property var offload: ({ offloadCommand: [], offloadApps: [] })
   FileView {
     path: Paths.state + "/settings/hardware.json"

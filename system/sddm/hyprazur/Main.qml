@@ -54,7 +54,7 @@ Rectangle {
     }
   }
 
-  // Blurred and dimmed when it's made (system/assets/build.py login_background()).
+  // Blurred and dimmed when it's made (login_background in core/src/system.rs).
   Image {
     anchors.fill: parent
     source: config.background || "background.jpg"

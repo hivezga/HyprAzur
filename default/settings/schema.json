@@ -4,7 +4,7 @@
     "Every setting System Settings knows about, keyed by dotted path.",
     "~/.config/hyprazur/settings.json stores only the keys you changed (nested by section).",
     "type: int | float | bool | string | enum | list.  domains: generators to re-run when the key changes",
-    "(see lib/settings.py).  hypr: Hyprland option the key maps to; its default is read live with getoption.",
+    "(see core/src/apply.rs).  hypr: Hyprland option the key maps to; its default is read live with getoption.",
     "live: preview while dragging (hyprctl eval).  risk: needs confirmation before it sticks.",
     "help: what the setting does, shown by the ⓘ next to it in System Settings (and found by its search)."
   ],

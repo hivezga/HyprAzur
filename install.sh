@@ -98,8 +98,8 @@ say "Installing HyprAzur ($MODE mode) from $REPO"
 mkdir -p "$STATE"
 
 # 0. The backend (core/, Rust): built in this clone before anything is replaced, so a
-# build that fails leaves the installed HyprAzur as it was. bin/hyprazur uses lib/*.py
-# for whatever the backend doesn't cover, and for everything when it isn't there.
+# build that fails leaves the installed HyprAzur as it was. Everything `hyprazur` does with
+# settings, themes, hardware and web apps goes through it, so there is no install without it.
 CORE_BIN="$REPO/core/target/release/hyprazur-core"
 # Without Rust, the backend GitHub built from this very source is downloaded instead. Builds
 # are published under the git tree hash of core/ (.github/workflows/backend-release.yml), so
@@ -152,13 +152,10 @@ elif command -v cargo >/dev/null; then
     exit 1
   fi
 else
-  echo "    Rust isn't installed: the older Python backend is used for now."
-  echo "    Install it (sudo pacman -S --needed rust) and run this again."
-  if [[ $MODE == dev && -x $CORE_BIN ]]; then
-    echo "    Note: $CORE_BIN is from an earlier build and may be out of date."
-  fi
-  # Never install a backend built from older code.
-  [[ $MODE == dev ]] || CORE_BIN=""
+  echo "HyprAzur needs its backend, and there is no ready-made one for this source and no Rust" >&2
+  echo "to build it. Install Rust (sudo pacman -S --needed rust) and run this again." >&2
+  echo "Nothing was changed." >&2
+  exit 1
 fi
 
 # A first install has nothing for migrations to change (see step 7).
@@ -187,12 +184,10 @@ else
   rm -rf "${NEXT:?}"
   mkdir -p "$NEXT"
   # config/: the current stubs, to compare yours against.
-  for dir in bin lib default config shell themes migrations packages system; do
+  for dir in bin default config shell themes migrations packages system; do
     cp -r "$REPO/$dir" "$NEXT/$dir"
   done
-  if [[ -n $CORE_BIN ]]; then
-    install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
-  fi
+  install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
   # Don't install defaults that Hyprland rejects together with your config files.
   if [[ -d $TARGET ]] && ! hypr_accepts "$NEXT"; then
     rm -rf "${NEXT:?}"

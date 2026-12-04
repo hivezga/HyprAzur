@@ -1,6 +1,6 @@
 {
   "_doc": [
-    "HyprAzur's one motion language, shared by Hyprland (default/hypr/looknfeel.lua, lib/settings.py presets) and the shell (shell/Commons/Theme.qml).",
+    "HyprAzur's one motion language, shared by Hyprland (default/hypr/looknfeel.lua, core/src/generate.rs presets) and the shell (shell/Commons/Theme.qml).",
     "curves: cubic beziers [x1, y1, x2, y2]. azEase is exactly Qt's Easing.OutCubic (everyday moves and fades), azExit is exactly Easing.InCubic (leaving),",
     "azArrive is the bezier form of Easing.OutBack with the springy overshoot (things arriving settle with a small bounce).",
     "styles: System Settings > Desktop & Windows > Animations. scale stretches every shell duration (Hyprland's presets have their own timings),",
