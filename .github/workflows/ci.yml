@@ -23,7 +23,14 @@ jobs:
     steps:
       - name: Install what the build and the tests need
         run: pacman -Syu --noconfirm --needed rust jq python git diffutils
-      - uses: actions/checkout@v4
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Build
         working-directory: core
         run: cargo build --release --locked
@@ -46,7 +53,14 @@ jobs:
     name: Backend builds with the oldest supported Rust
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Build with the rust-version from core/Cargo.toml
         working-directory: core
         run: |
@@ -58,7 +72,14 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
       - name: Syntax
         run: |
           for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/golden/run.sh tests/scenarios/*.sh; do
