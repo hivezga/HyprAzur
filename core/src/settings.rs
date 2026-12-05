@@ -142,6 +142,12 @@ pub fn hypr_socket() -> Option<std::path::PathBuf> {
     path.exists().then_some(path)
 }
 
+/// Hyprland's event socket (socket2): one line per event, such as "configreloaded>>".
+pub fn hypr_events() -> Option<std::os::unix::net::UnixStream> {
+    let socket = hypr_socket()?.with_file_name(".socket2.sock");
+    std::os::unix::net::UnixStream::connect(socket).ok()
+}
+
 /// Send Hyprland one request and return its reply (None outside Hyprland or on any failure).
 pub fn hypr_request(command: &str) -> Option<String> {
     use std::io::{Read, Write};

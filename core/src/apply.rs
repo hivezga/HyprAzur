@@ -300,6 +300,8 @@ struct Applier<'a> {
     result: Applied,
     hypr_written: bool,
     hypr_created: bool,
+    /// Hyprland's events, listened to from before the first file is written.
+    events: Option<std::os::unix::net::UnixStream>,
 }
 
 fn touch(path: &Path) -> Res<()> {
@@ -559,26 +561,76 @@ impl Applier<'_> {
         Ok(())
     }
 
-    /// Hyprland auto-reloads when a file it required changes; only nudge it when needed.
+    /// Reload Hyprland with the files just written and collect errors from them. The files were
+    /// checked with `Hyprland --verify-config` first; this catches what only shows against the
+    /// running session (the change is then undone).
     fn finish_hyprland(&mut self) {
         if !self.hypr_written || hypr_socket().is_none() {
             return;
         }
-        let option = "misc.disable_autoreload".to_string();
-        let autoreload = !hypr_options(std::slice::from_ref(&option)).get(&option).is_some_and(compat::truthy);
-        if self.hypr_created || !autoreload {
-            hypr_request("reload");
-        }
         self.note("hyprland");
-        // The reload is asynchronous: give it up to 2 s to report errors from our files.
+        let ours = |errors: Vec<String>| -> Vec<String> { errors.into_iter().filter(|e| e.contains("settings/")).collect() };
+        if let Some(mut events) = self.events.take() {
+            // Reloads announced so far may have read only some of the files: forget them, ask for
+            // one now that all are written, and check as soon as Hyprland says it is done.
+            drain(&mut events);
+            hypr_request("reload");
+            if wait_for_event(&mut events, "configreloaded", Duration::from_secs(2)) {
+                let errors = ours(hypr_config_errors());
+                if !errors.is_empty() {
+                    self.result.errors.extend(errors);
+                    self.result.hypr_rejected = true;
+                }
+                return;
+            }
+        } else {
+            // Hyprland auto-reloads when a file it required changes; only nudge it when needed.
+            let option = "misc.disable_autoreload".to_string();
+            let autoreload = !hypr_options(std::slice::from_ref(&option)).get(&option).is_some_and(compat::truthy);
+            if self.hypr_created || !autoreload {
+                hypr_request("reload");
+            }
+        }
+        // No word from Hyprland: give the reload up to 2 s to report errors from our files.
         for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(200));
-            let errors: Vec<String> = hypr_config_errors().into_iter().filter(|e| e.contains("settings/")).collect();
+            let errors = ours(hypr_config_errors());
             if !errors.is_empty() {
                 self.result.errors.extend(errors);
                 self.result.hypr_rejected = true;
                 return;
             }
+        }
+    }
+}
+
+/// Throw away what a socket already has to read.
+fn drain(stream: &mut std::os::unix::net::UnixStream) {
+    use std::io::Read;
+    if stream.set_nonblocking(true).is_err() {
+        return;
+    }
+    let mut chunk = [0u8; 4096];
+    while matches!(stream.read(&mut chunk), Ok(n) if n > 0) {}
+    let _ = stream.set_nonblocking(false);
+}
+
+/// Wait at most `limit` for a Hyprland event line "<name>>>...". False on timeout or error.
+fn wait_for_event(stream: &mut std::os::unix::net::UnixStream, name: &str, limit: Duration) -> bool {
+    use std::io::Read;
+    let deadline = std::time::Instant::now() + limit;
+    let (prefix, mut pending, mut chunk) = (format!("{name}>>"), Vec::new(), [0u8; 4096]);
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
+            return false;
+        }
+        match stream.read(&mut chunk) {
+            Ok(n) if n > 0 => pending.extend_from_slice(&chunk[..n]),
+            _ => return false,
+        }
+        if pending.split(|&b| b == b'\n').any(|line| line.starts_with(prefix.as_bytes())) {
+            return true;
         }
     }
 }
@@ -594,6 +646,7 @@ pub fn apply_domains(flat: &Settings, schema: &Settings, domains: &[String]) -> 
         result: Applied::default(),
         hypr_written: false,
         hypr_created: false,
+        events: hypr_socket().and_then(|_| crate::settings::hypr_events()),
     };
     for domain in DOMAIN_ORDER {
         // Re-rendering the theme already re-applies GTK (theme refresh -> apply gtk).
@@ -859,6 +912,27 @@ pub fn confirm() -> Res<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hyprland_events_are_read_line_by_line() {
+        use std::io::Write;
+        use std::os::unix::net::UnixStream;
+        let (mut hypr, mut ours) = UnixStream::pair().unwrap();
+        // What was said before we started listening doesn't count.
+        hypr.write_all(b"configreloaded>>\nworkspace>>2\n").unwrap();
+        drain(&mut ours);
+        assert!(!wait_for_event(&mut ours, "configreloaded", Duration::from_millis(50)));
+        hypr.write_all(b"activewindow>>kitty,~\nconfigrel").unwrap();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            hypr.write_all(b"oaded>>\n").unwrap();
+            hypr
+        });
+        assert!(wait_for_event(&mut ours, "configreloaded", Duration::from_secs(2)));
+        drop(writer.join().unwrap());
+        // Hyprland gone: no wait.
+        assert!(!wait_for_event(&mut ours, "configreloaded", Duration::from_secs(2)));
+    }
 
     fn map(v: Value) -> Settings {
         v.as_object().unwrap().clone()
