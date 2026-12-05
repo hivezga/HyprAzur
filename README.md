@@ -17,9 +17,6 @@ An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks
 
 See [PLAN.md](PLAN.md) for the design and decisions.
 
-<!-- Screenshots: save PNGs in screenshots/ with these names, then delete this comment's
-     start and end markers so the section shows up on GitHub.
-
 ## Screenshots
 
 ![Desktop with the bar and a themed wallpaper](screenshots/desktop.png)
@@ -29,8 +26,6 @@ See [PLAN.md](PLAN.md) for the design and decisions.
 | ![Control center](screenshots/control-center.png) | ![App launcher](screenshots/launcher.png) |
 | ![Workspace overview](screenshots/overview.png) | ![System Settings](screenshots/settings.png) |
 | ![Lock screen](screenshots/lock.png) | ![Theme picker](screenshots/themes.png) |
-
--->
 
 ## Requirements
 
