@@ -14,7 +14,7 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var plan: null
+  readonly property var plan: planCli.data
   readonly property var hw: plan ? plan.profile : null
   readonly property var cpu: hw ? hw.cpu : ({})
   readonly property var gpus: hw ? hw.gpus : []
@@ -22,17 +22,15 @@ ColumnLayout {
   readonly property var env: plan ? plan.env : ({})
   readonly property var restartBrowsers: plan ? plan.runningBrowsers.filter(b => b.needsRestart).map(b => b.command) : []
 
-  function refresh() { planProc.running = true }
+  function refresh() { planCli.run() }
   Component.onCompleted: refresh()
   // Re-read after a switch was saved (Settings writes the files, then we show the new state).
   Connections { target: Settings; function onRevisionChanged() { refreshLater.restart() } }
   Timer { id: refreshLater; interval: 700; onTriggered: page.refresh() }
 
-  Process {
-    id: planProc
-    command: [Paths.cli, "hardware", "plan"]
-    stdout: StdioCollector { onStreamFinished: { try { page.plan = JSON.parse(text) } catch (e) {} } }
-  }
+  CliJson { id: planCli; command: [Paths.cli, "hardware", "plan"] }
+
+  CliErrorBanner { sources: [planCli]; prefix: "Couldn't read this computer's hardware: " }
 
   function vendorName(v) { return ({ nvidia: "NVIDIA", amd: "AMD", intel: "Intel" })[v] || v }
   function gpuIcon(v) { return v === "nvidia" ? "󰾲" : "󰢮" }
@@ -122,7 +120,7 @@ ColumnLayout {
       PushButton {
         visible: page.restartBrowsers.length > 0
         text: "Restart browser"
-        onClicked: Cli.sh(page.restartBrowsers.map(b => `pkill -x ${b} ; sleep 1.5; app2unit -- ${b} &`).join(" "))
+        onClicked: Quickshell.execDetached(["sh", "-c", 'for b in "$@"; do pkill -x "$b"; done; sleep 1.5; for b in "$@"; do app2unit -- "$b" & done', "sh"].concat(page.restartBrowsers))
       }
     }
     SwitchRow {

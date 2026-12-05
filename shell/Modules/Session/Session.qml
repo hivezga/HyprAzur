@@ -15,7 +15,8 @@ Scope {
 
   readonly property bool open: ShellState.sessionOpen
   property int selected: 0
-  property int armed: -1          // a button waiting for its confirming press
+  readonly property int armed: armer.armed === null ? -1 : armer.armed   // a button waiting for its confirming press
+  ArmedConfirm { id: armer }
   property string uptime: ""
 
   readonly property var actions: [
@@ -27,20 +28,21 @@ Scope {
   ].filter(a => a.cmd !== "suspend" || Power.canSuspend)
 
   property string onScreen: ""
-  onOpenChanged: {
-    if (open) { if (!closing) onScreen = ShellState.targetScreenName(); closing = false; updating.running = true; restartCheck.running = true; selected = 0; armed = -1; uptimeFile.reload() }
-    else { closing = true; closeTimer.restart() }
+  OverlayLifecycle {
+    id: lifecycle
+    open: root.open
+    onOpened: wasClosing => { if (!wasClosing) root.onScreen = ShellState.targetScreenName(); root.prepare() }
   }
+  function prepare() { updating.running = true; restartCheck.running = true; selected = 0; armer.disarm(); uptimeFile.reload() }
 
   function activate(i) {
     const a = actions[i]
     if (!a) return
-    if (a.confirm && armed !== i) { armed = i; selected = i; disarm.restart(); return }
+    if (a.confirm && !armer.confirm(i)) { selected = i; return }
     ShellState.sessionOpen = false
     // Let the overlay fade before locking or leaving.
-    Quickshell.execDetached(["sh", "-c", `sleep 0.15; "${Paths.cli}" power ${a.cmd}`])
+    Quickshell.execDetached(["sh", "-c", 'sleep 0.15; "$1" power "$2"', "sh", Paths.cli, a.cmd])
   }
-  Timer { id: disarm; interval: 3000; onTriggered: root.armed = -1 }
 
   // A package update in progress (pacman's lock): say so before anyone restarts.
   property bool packagesBusy: false
@@ -68,8 +70,7 @@ Scope {
     }
   }
 
-  property bool closing: false
-  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+  readonly property bool closing: lifecycle.closing
 
   LazyLoader {
     active: root.open || root.closing

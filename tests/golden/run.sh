@@ -249,6 +249,7 @@ case_webapps_add() {
   rec add-odd webapps add 'Sale 50% $HOME "now"' 'https://user:pw@shop.example.com:8443/a/b?q=50%&x=$HOME'
   rec add-no-icon webapps add "Docs" "http://[::1]:8080"
   rec add-again webapps add "WhatsApp" https://web.whatsapp.com/new
+  rec add-clash webapps add "whatsapp!" https://example.com
   rec list webapps list
   keep "$home/.local/share/applications" applications
   (cd "$home/.local/share/hyprazur-webapps" && find . | sort) >"$out/data.txt"
@@ -323,7 +324,7 @@ case_tools_mute_window() {
   chmod +x "$home/bin/pactl"
   EXTRA=(PATH="$home/bin")
   sleep 30 &
-  local child=$! streams
+  local child=$!
   streams() {
     printf '[{"index": 5, "mute": %s, "properties": {"application.process.id": "%s"}},' "$1" "$child"
     printf ' {"index": 6, "mute": %s, "properties": {"application.process.id": %s}},' "$2" "$$"

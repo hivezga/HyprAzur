@@ -21,8 +21,8 @@ ColumnLayout {
   property string newClass: ""
   property string mangoLink: ""
   // Launch options for this hardware (core/src/hardware.rs).
-  property var hwGaming: ({ rtx: false, launch: "game-performance %command%" })
-  property var library: ({ games: [], sources: [] })
+  readonly property var hwGaming: hwCli.data && hwCli.data.gaming ? hwCli.data.gaming : ({ rtx: false, launch: "game-performance %command%" })
+  readonly property var library: gamesCli.data || ({ games: [], sources: [] })
   readonly property var games: library.games || []
   readonly property var rules: Settings.get("apps.rules") || []
   readonly property var libraries: Settings.get("gaming.libraries") || []
@@ -30,8 +30,8 @@ ColumnLayout {
   // Tearing entries that aren't one of the games above.
   readonly property var otherImmediate: immediate.filter(c => gameClasses.indexOf(c) < 0)
 
-  function rescan() { gamesProc.running = true }
-  Component.onCompleted: rescan()
+  function rescan() { gamesCli.run() }
+  Component.onCompleted: { rescan(); clientsCli.run(); hwCli.run() }
 
   function escapeClass(c) { return "^" + c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$" }
   function setLowLatency(g, on) {
@@ -54,25 +54,15 @@ ColumnLayout {
     Qt.callLater(rescan)
   }
 
-  Process {
-    running: true
+  CliJson {
+    id: clientsCli
     command: ["hyprctl", "clients", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { page.openClasses = [...new Set(JSON.parse(text).map(c => c.class).filter(c => c && c !== "org.quickshell"))].sort() } catch (e) {}
-      }
-    }
+    onLoaded: data => page.openClasses = [...new Set(data.map(c => c.class).filter(c => c && c !== "org.quickshell"))].sort()
   }
-  Process {
-    running: true
-    command: [Paths.cli, "hardware", "plan"]
-    stdout: StdioCollector { onStreamFinished: { try { page.hwGaming = JSON.parse(text).gaming } catch (e) {} } }
-  }
-  Process {
-    id: gamesProc
-    command: [Paths.cli, "settings", "games"]
-    stdout: StdioCollector { onStreamFinished: { try { page.library = JSON.parse(text) } catch (e) {} } }
-  }
+  CliJson { id: hwCli; command: [Paths.cli, "hardware", "plan"] }
+  CliJson { id: gamesCli; command: [Paths.cli, "settings", "games"] }
+
+  CliErrorBanner { sources: [gamesCli, hwCli] }
   Process {
     id: folderPicker
     command: ["zenity", "--file-selection", "--directory", "--title=A folder with games (a Steam library, a Wine prefix, or one game per subfolder)"]
@@ -82,6 +72,11 @@ ColumnLayout {
         if (f && page.libraries.indexOf(f) < 0) { Settings.set("gaming.libraries", page.libraries.concat([f])); Qt.callLater(page.rescan) }
       }
     }
+  }
+  Process {
+    id: mangoLinkProc
+    command: ["sh", "-c", 'mkdir -p "$HOME/.config/MangoHud" && ln -sfn "$1/MangoHud.conf" "$HOME/.config/MangoHud/MangoHud.conf"', "sh", Paths.currentTheme]
+    onExited: mangoProc.running = true
   }
   Process {
     id: mangoProc
@@ -125,9 +120,9 @@ ColumnLayout {
   SettingsGroup {
     title: "Your games"
     help: "Games found in your Steam libraries, Lutris, and the folders below.<br><b>Low latency</b> lets the game tear for the lowest input lag (needs “Allow tearing” above).<br><b>Workspace</b> always opens the game there.<br>Games are recognised by their window name; if a setting doesn't seem to apply, start the game and use <b>⋯ → its window</b>."
-    headerExtra: PushButton { text: gamesProc.running ? "Scanning…" : "Rescan"; enabled: !gamesProc.running; onClicked: page.rescan() }
+    headerExtra: PushButton { text: gamesCli.loading ? "Scanning…" : "Rescan"; enabled: !gamesCli.loading; onClicked: page.rescan() }
 
-    InfoRow { visible: page.games.length === 0; title: gamesProc.running ? "Looking for games…" : "No games found yet"; value: "" }
+    InfoRow { visible: page.games.length === 0; title: gamesCli.loading ? "Looking for games…" : "No games found yet"; value: "" }
     Repeater {
       model: page.games
       SettingsRow {
@@ -282,11 +277,7 @@ ColumnLayout {
       subtitle: "Theme colors and the options below"
       buttonText: "Use"
       primary: true
-      onPressed: {
-        Quickshell.execDetached(["sh", "-c", `mkdir -p "$HOME/.config/MangoHud" && ln -sfn "${Paths.currentTheme}/MangoHud.conf" "$HOME/.config/MangoHud/MangoHud.conf"`])
-        mangoTimer.restart()
-      }
-      Timer { id: mangoTimer; interval: 400; onTriggered: mangoProc.running = true }
+      onPressed: mangoLinkProc.running = true
     }
     ChoiceRow {
       key: "gaming.mangohud.position"

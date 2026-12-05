@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "bar": {
+    "layout": {
+      "start": [
+        "logo",
+        "workspaces"
+      ],
+      "center": [
+        "clock"
+      ],
+      "end": [
+        "tray",
+        "controlCenter",
+        "power"
+      ]
+    }
+  }
+}

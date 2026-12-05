@@ -2,7 +2,7 @@
 //! generate.rs writes the files, apply.rs changes and applies settings, pages.rs answers
 //! what the Settings window's pages ask (software, games, your account...).
 
-use crate::{paths, py, Res};
+use crate::{paths, compat, Res};
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::fs;
@@ -99,13 +99,13 @@ pub fn theme_tokens() -> Option<Map<String, Value>> {
     let schema = load_schema().ok()?;
     let flat = load_user().map(|user| flatten(&user, &schema, "")).unwrap_or_default();
     let eff = effective_flat(&flat, &schema);
-    let or_empty = |key: &str| eff.get(key).filter(|v| py::truthy(v)).cloned();
+    let or_empty = |key: &str| eff.get(key).filter(|v| compat::truthy(v)).cloned();
 
     let mut tokens = Map::new();
     tokens.insert("font_ui".into(), eff.get("appearance.fonts.ui")?.clone());
-    tokens.insert("font_ui_size".into(), py::str(eff.get("appearance.fonts.uiSize")?).into());
+    tokens.insert("font_ui_size".into(), compat::str(eff.get("appearance.fonts.uiSize")?).into());
     tokens.insert("font_mono".into(), eff.get("appearance.fonts.mono")?.clone());
-    tokens.insert("font_mono_size".into(), py::str(eff.get("appearance.fonts.monoSize")?).into());
+    tokens.insert("font_mono_size".into(), compat::str(eff.get("appearance.fonts.monoSize")?).into());
     tokens.insert("accent_override".into(), or_empty("appearance.accent").unwrap_or_else(|| "".into()));
     if let Some(icon) = or_empty("appearance.iconTheme") {
         if icon != "auto" {
@@ -113,7 +113,7 @@ pub fn theme_tokens() -> Option<Map<String, Value>> {
         }
     }
     let alpha = match eff.get("gaming.mangohud.alpha")? {
-        Value::Number(n) => py::g(n.as_f64()?),
+        Value::Number(n) => compat::g(n.as_f64()?),
         Value::Bool(b) => (*b as u8).to_string(),
         _ => return None,
     };
@@ -124,11 +124,11 @@ pub fn theme_tokens() -> Option<Map<String, Value>> {
     let metrics: Vec<&str> = metrics.into_iter().filter(|m| METRIC.is_match(m)).collect();
     let fps = eff.get("gaming.mangohud.fpsLimit")?;
     tokens.insert("mangohud_position".into(), eff.get("gaming.mangohud.position")?.clone());
-    tokens.insert("mangohud_font_size".into(), py::str(eff.get("gaming.mangohud.fontSize")?).into());
+    tokens.insert("mangohud_font_size".into(), compat::str(eff.get("gaming.mangohud.fontSize")?).into());
     tokens.insert("mangohud_alpha".into(), alpha.into());
     tokens.insert("mangohud_toggle".into(), eff.get("gaming.mangohud.toggleKey")?.clone());
     tokens.insert("mangohud_metrics".into(), metrics.join("\n").into());
-    let limit = if py::truthy(fps) { format!("fps_limit={}", py::str(fps)) } else { String::new() };
+    let limit = if compat::truthy(fps) { format!("fps_limit={}", compat::str(fps)) } else { String::new() };
     tokens.insert("mangohud_fps_limit".into(), limit.into());
     Some(tokens)
 }
@@ -140,6 +140,12 @@ pub fn hypr_socket() -> Option<std::path::PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
     let path = std::path::PathBuf::from(var("XDG_RUNTIME_DIR")?).join("hypr").join(var("HYPRLAND_INSTANCE_SIGNATURE")?).join(".socket.sock");
     path.exists().then_some(path)
+}
+
+/// Hyprland's event socket (socket2): one line per event, such as "configreloaded>>".
+pub fn hypr_events() -> Option<std::os::unix::net::UnixStream> {
+    let socket = hypr_socket()?.with_file_name(".socket2.sock");
+    std::os::unix::net::UnixStream::connect(socket).ok()
 }
 
 /// Send Hyprland one request and return its reply (None outside Hyprland or on any failure).
@@ -200,7 +206,7 @@ pub fn hypr_options(options: &[String]) -> Map<String, Value> {
 
 /// The Hyprland option a setting stands for, if it has one.
 fn hypr_name(schema: &Map<String, Value>, key: &str) -> Option<String> {
-    schema.get(key)?.get("hypr").map(py::str)
+    schema.get(key)?.get("hypr").map(compat::str)
 }
 
 /// {key: {value, set}} for the UI: what you set, else what Hyprland runs, else the default.
@@ -299,7 +305,7 @@ pub fn check() -> Res<Map<String, Value>> {
         };
         out.insert(key.clone(), serde_json::json!({"live": running, "source": source}));
     }
-    let text = py::dumps(&Value::Object(out.clone()), Some(2)) + "\n";
+    let text = compat::dumps(&Value::Object(out.clone()), Some(2)) + "\n";
     crate::sys::write_if_changed(&paths::settings_out().join("overrides.json"), &text)?;
     Ok(out)
 }
@@ -387,7 +393,7 @@ pub fn main(args: &[String]) -> std::process::ExitCode {
             ExitCode::from(2)
         }
         Some((Ok(value), follows_ok)) => {
-            println!("{}", py::dumps(&value, None));
+            println!("{}", compat::dumps(&value, None));
             if follows_ok && value["ok"] == false {
                 ExitCode::FAILURE
             } else {
@@ -395,7 +401,7 @@ pub fn main(args: &[String]) -> std::process::ExitCode {
             }
         }
         Some((Err(message), _)) => {
-            println!("{}", py::dumps(&serde_json::json!({"ok": false, "errors": [message]}), None));
+            println!("{}", compat::dumps(&serde_json::json!({"ok": false, "errors": [message]}), None));
             ExitCode::FAILURE
         }
     }

@@ -13,7 +13,7 @@
 //! System Settings tokens: {{ font_ui }} {{ font_ui_size }} {{ font_mono }}
 //! {{ font_mono_size }}; the accent and icon theme can be overridden too.
 
-use crate::{paths, py, settings, sys, Res};
+use crate::{paths, compat, settings, sys, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -32,9 +32,7 @@ Usage: theme render <theme_dir> <out_dir> <template_dir>...
 
 type Palette = Map<String, Value>;
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("built-in pattern")
-}
+use crate::sys::re;
 
 static HEX: LazyLock<Regex> = LazyLock::new(|| re(r"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?\n?$"));
 static HEX_BODY: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"));
@@ -60,16 +58,15 @@ fn tidy(path: &str) -> PathBuf {
     if p.as_os_str().is_empty() { PathBuf::from(".") } else { p }
 }
 
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
+use crate::sys::text;
 
 fn read(path: &Path) -> Res<String> {
     fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Hyprland and kitty read these files live: replace them in one step.
 fn write(path: &Path, content: &str) -> Res<()> {
-    fs::write(path, content).map_err(|e| format!("{}: {e}", path.display()))
+    sys::write_atomic(path, content.as_bytes())
 }
 
 // ---------------------------------------------------------------- colors --
@@ -99,7 +96,7 @@ fn rgb_text(color: &str) -> Res<String> {
 
 fn mix(a: &str, b: &str, amount: f64) -> Res<String> {
     let (a, b) = (to_rgb(a)?, to_rgb(b)?);
-    let blend = |x: u8, y: u8| py::round(f64::from(x) * (1.0 - amount) + f64::from(y) * amount) as i64;
+    let blend = |x: u8, y: u8| compat::round(f64::from(x) * (1.0 - amount) + f64::from(y) * amount) as i64;
     Ok(format!("#{:02x}{:02x}{:02x}", blend(a.0, b.0), blend(a.1, b.1), blend(a.2, b.2)))
 }
 
@@ -242,7 +239,7 @@ pub fn load_palette(theme_dir: &Path, with_settings: bool) -> Res<Palette> {
                 c.insert("accent".into(), v);
             }
         }
-        if let Some(icon) = tokens.remove("icon_theme_override").filter(py::truthy) {
+        if let Some(icon) = tokens.remove("icon_theme_override").filter(compat::truthy) {
             c.insert("icon_theme".into(), icon);
         }
         c.extend(tokens);
@@ -261,8 +258,8 @@ fn hypr_color(value: &str) -> String {
 }
 
 fn hypr_gradient(c: &Palette, key: &str, fallback: &str) -> Res<String> {
-    let found = [key, fallback].into_iter().find_map(|k| c.get(k).filter(|v| py::truthy(v)));
-    let spec = found.map_or_else(|| fallback.to_string(), py::str);
+    let found = [key, fallback].into_iter().find_map(|k| c.get(k).filter(|v| compat::truthy(v)));
+    let spec = found.map_or_else(|| fallback.to_string(), compat::str);
     // A fallback may itself be a multi-color spec such as "accent green 45deg".
     let (mut colors, mut angle) = (Vec::new(), None);
     for part in spec.split_whitespace() {
@@ -303,7 +300,7 @@ fn resolve(c: &Palette, expr: &str) -> Res<String> {
         return hypr_gradient(c, key, if fallback.is_empty() { "accent" } else { &fallback });
     }
     if let Some(v) = c.get(head) {
-        return Ok(py::str(v));
+        return Ok(compat::str(v));
     }
     if let Some(base) = head.strip_suffix("_strip").filter(|b| c.contains_key(*b)) {
         return Ok(color(c, base)?.chars().skip(1).collect());
@@ -361,7 +358,7 @@ fn render(theme_dir: &Path, out_dir: &Path, template_dirs: &[PathBuf]) -> Res<()
             write(&out_dir.join(&name), &content)?;
         }
     }
-    write(&out_dir.join("colors.json"), &(py::dumps(&Value::Object(c), Some(2)) + "\n"))
+    write(&out_dir.join("colors.json"), &(compat::dumps(&Value::Object(c), Some(2)) + "\n"))
 }
 
 /// Files in a theme that would replace rendered templates (what `theme trust` approves).
@@ -439,7 +436,7 @@ fn save(theme_dir: &Path, data: &Value, base: Option<&Path>) -> Res<Value> {
         if v.is_null() || v == "" {
             continue;
         }
-        let v = py::str(v);
+        let v = compat::str(v);
         if !HEX.is_match(&v) {
             return Err(format!("{key}: not a color: {v}"));
         }
@@ -558,7 +555,7 @@ fn best(items: &[Swatch], score: impl Fn(&Swatch) -> f64) -> Option<Swatch> {
 
 fn hex_of(h: f64, l: f64, s: f64) -> String {
     let (r, g, b) = hls_to_rgb(h.rem_euclid(360.0) / 360.0, l.clamp(0.0, 1.0), s.clamp(0.0, 1.0));
-    let byte = |x: f64| py::round(x * 255.0) as i64;
+    let byte = |x: f64| compat::round(x * 255.0) as i64;
     format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
 }
 
@@ -626,9 +623,11 @@ fn swatches(histogram: &str) -> Vec<Swatch> {
 /// A palette from a picture: background and text from its dominant tone, the accent from its
 /// most striking color, and the terminal colors from its hues (made up where it has none).
 fn from_image(image: &str, mode: &str) -> Res<Value> {
-    let args = [format!("{image}[0]"), "-resize".into(), "200x200".into(), "-colors".into(), "32".into(),
+    sys::with_plain_name(Path::new(image), |picture| {
+        let args = [format!("{}[0]", text(picture)), "-resize".into(), "200x200".into(), "-colors".into(), "32".into(),
                 "-format".into(), "%c".into(), "histogram:info:-".into()];
-    palette_from(&swatches(&sys::run("magick", &args, 60)?), mode)
+        palette_from(&swatches(&sys::run("magick", &args, 60)?), mode)
+    })
 }
 
 // ------------------------------------------------------------------ main --
@@ -640,16 +639,16 @@ fn command(args: &[String]) -> Res<Option<String>> {
         ("save", 3..) => {
             let data: Value = serde_json::from_str(&args[2]).map_err(|e| format!("not JSON: {e}"))?;
             let base = args.get(3).map(|p| tidy(p));
-            py::dumps(&save(&tidy(&args[1]), &data, base.as_deref())?, None)
+            compat::dumps(&save(&tidy(&args[1]), &data, base.as_deref())?, None)
         }
-        ("from-image", 2..) => py::dumps(&from_image(&text(&tidy(&args[1])), args.get(2).map_or("dark", String::as_str))?, None),
+        ("from-image", 2..) => compat::dumps(&from_image(&text(&tidy(&args[1])), args.get(2).map_or("dark", String::as_str))?, None),
         ("render", 3..) => {
             render(&tidy(&args[1]), &tidy(&args[2]), &dirs(3))?;
             return Ok(Some(String::new()));
         }
-        ("list", 1..) => py::dumps(&list(&dirs(1)), None),
+        ("list", 1..) => compat::dumps(&list(&dirs(1)), None),
         ("overrides", 2..) => overrides(&tidy(&args[1]), &dirs(2)).join("\n"),
-        ("colors", 2) => py::dumps(&Value::Object(load_palette(&tidy(&args[1]), false)?), Some(2)),
+        ("colors", 2) => compat::dumps(&Value::Object(load_palette(&tidy(&args[1]), false)?), Some(2)),
         _ => return Ok(None),
     }))
 }
@@ -748,7 +747,7 @@ mod tests {
         fs::create_dir_all(&tpl).unwrap();
         fs::write(tpl.join("hyprland.lua.tpl"), "local accent = \"{{ accent }}\"\n").unwrap();
         let out = s.0.join("out");
-        render(&d, &out, &[tpl.clone()]).unwrap();
+        render(&d, &out, std::slice::from_ref(&tpl)).unwrap();
         assert_eq!(fs::read_to_string(out.join("hyprland.lua")).unwrap(), "local accent = \"#7fbbb3\"\n");
         fs::write(d.join(TRUST_MARK), "").unwrap();
         render(&d, &out, &[tpl]).unwrap();

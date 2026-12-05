@@ -19,7 +19,9 @@ ColumnLayout {
   property var live: []           // hyprctl monitors all -j
   property var draft: []          // edited copy of displays.monitors
   property string selected: ""
-  property int brightness: -1
+  // Brightness.level, or where the slider is while a drag waits to be sent.
+  property int brightDrag: -1
+  readonly property int brightness: brightDrag >= 0 ? brightDrag : Brightness.level
 
   readonly property var saved: Settings.get("displays.monitors") || []
   readonly property bool dirty: JSON.stringify(draft) !== JSON.stringify(saved)
@@ -27,7 +29,7 @@ ColumnLayout {
   readonly property var currentLive: live.find(m => m.name === selected) || null
 
   function refresh() { monProc.running = true }
-  Component.onCompleted: { refresh(); brightProc.running = true }
+  Component.onCompleted: { refresh(); Brightness.refresh() }
   onSavedChanged: Qt.callLater(resetDraft)
 
   function resetDraft() {
@@ -50,16 +52,11 @@ ColumnLayout {
     command: ["hyprctl", "monitors", "all", "-j"]
     stdout: StdioCollector {
       onStreamFinished: {
-        try { page.live = JSON.parse(text) } catch (e) { page.live = [] }
+        try { page.live = JSON.parse(text) } catch (e) { console.warn("DisplaysPage: hyprctl monitors:", e); page.live = [] }
         if (!page.selected && page.live.length) page.selected = page.live[0].name
         page.resetDraft()
       }
     }
-  }
-  Process {
-    id: brightProc
-    command: ["sh", "-c", "bus=$(ddcutil detect --brief 2>/dev/null | awk '/I2C bus/ {sub(\"/dev/i2c-\",\"\",$3); print $3; exit}'); [ -n \"$bus\" ] && ddcutil --bus \"$bus\" getvcp 10 --brief 2>/dev/null | awk '{print $4}'"]
-    stdout: StdioCollector { onStreamFinished: { const v = parseInt(text); page.brightness = isNaN(v) ? -1 : v } }
   }
   Process {
     id: importProc
@@ -304,10 +301,10 @@ ColumnLayout {
       StyledSlider {
         Layout.preferredWidth: 200
         value: Math.max(0, page.brightness) / 100
-        onMoved: v => { page.brightness = Math.round(v * 100); brightTimer.restart() }
+        onMoved: v => { page.brightDrag = Math.round(v * 100); brightTimer.restart() }
       }
       Text { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: page.brightness >= 0 ? page.brightness + "%" : "—"; color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1 }
-      Timer { id: brightTimer; interval: 350; onTriggered: Cli.hyprazur(["brightness", String(page.brightness)]) }
+      Timer { id: brightTimer; interval: 350; onTriggered: { Brightness.set(page.brightDrag); page.brightDrag = -1 } }
     }
     NavRow {
       anchor: "displays.nightlight"

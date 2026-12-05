@@ -40,9 +40,9 @@ ColumnLayout {
 
   SectionLabel { text: "Session"; Layout.topMargin: 4 }
   // Log out, restart and shut down ask for a second press, like the session menu.
-  property string armed: ""
+  readonly property var armed: armer.armed
   property string hint: ""
-  Timer { id: disarm; interval: 3000; onTriggered: root.armed = "" }
+  ArmedConfirm { id: armer }
   RowLayout {
     id: actions
     Layout.fillWidth: true
@@ -64,10 +64,11 @@ ColumnLayout {
         color: isArmed ? Theme.alpha(modelData.tint, 0.22) : Theme.alpha(Theme.foreground, 0.05)
         icon: modelData.icon
         iconColor: modelData.tint
+        accessibleName: modelData.label
         iconSize: 20
         onClicked: {
-          if (modelData.confirm && !isArmed) { root.armed = modelData.cmd; disarm.restart(); return }
-          root.armed = ""
+          if (modelData.confirm && !armer.confirm(modelData.cmd)) return
+          armer.disarm()
           ShellState.panel = ""
           Cli.hyprazur(["power", modelData.cmd])
         }

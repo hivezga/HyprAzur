@@ -169,7 +169,7 @@ Singleton {
         const d = JSON.parse(text())
         if (typeof d.dnd === "boolean") Notifs.dnd = d.dnd
         if (typeof d.barVisible === "boolean") root.barVisible = d.barVisible
-      } catch (e) {}
+      } catch (e) { console.warn("ShellState:", e) }
       root._persistReady = true
     }
     onLoadFailed: root._persistReady = true

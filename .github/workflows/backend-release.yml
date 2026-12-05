@@ -3,10 +3,12 @@
 # tree hash of core/, which install.sh works out for its own clone and asks for by name.
 name: Backend release
 
+# Only a commit that passed CI on main is published: install.sh trusts what it downloads here.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths: ['core/**', '.github/workflows/backend-release.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,6 +17,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    env:
+      # The commit CI checked (a manual run publishes the branch it was started on).
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
       - name: Check out
@@ -22,24 +28,34 @@ jobs:
           git init --quiet --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/$GITHUB_REPOSITORY"
-          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git fetch --quiet --depth 1 origin "$SHA"
           git checkout --quiet --detach FETCH_HEAD
-      - name: Build
-        working-directory: core
-        run: cargo build --release --locked
-      - name: Publish
+      # CI runs on every push to main; core/ changes in few of them.
+      - name: Already published?
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tree=$(git rev-parse HEAD:core)
-          tag="core-$tree"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag is already published"
-            exit 0
+          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          if gh release view "core-$tree" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "core-$tree is already published"
+            echo "published=1" >>"$GITHUB_OUTPUT"
           fi
+      - name: Build
+        if: steps.tag.outputs.published != '1'
+        working-directory: core
+        run: cargo build --release --locked
+      - name: Publish
+        if: steps.tag.outputs.published != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=${{ steps.tag.outputs.tree }}
+          tag="core-$tree"
           mkdir out
           cp core/target/release/hyprazur-core out/hyprazur-core-x86_64
           (cd out && sha256sum hyprazur-core-x86_64 > hyprazur-core-x86_64.sha256)
-          gh release create "$tag" out/* --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" out/* --prerelease --target "$SHA" \
             --title "Backend build ${tree:0:12}" \
-            --notes "hyprazur-core built from core/ at tree $tree (commit $GITHUB_SHA). install.sh downloads this when Rust isn't installed."
+            --notes "hyprazur-core built from core/ at tree $tree (commit $SHA). install.sh downloads this when Rust isn't installed."

@@ -2,7 +2,7 @@
 //! what system/apply.sh renders as your user and then installs with sudo.
 
 use crate::theme::load_palette;
-use crate::{paths, py, sys, Res};
+use crate::{paths, compat, sys, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -27,9 +27,7 @@ const FONT: &str = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-ExtraBold.ttf";
 /// The Hyprland logo glyph in Nerd Fonts.
 const DROPLET: &str = "\u{f359}";
 
-fn shown(path: &Path) -> String {
-    path.display().to_string()
-}
+use crate::sys::text as shown;
 
 fn fail(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
     move |e| format!("{}: {e}", path.display())
@@ -80,18 +78,7 @@ fn dot(path: &Path, colors: &Map<String, Value>) -> Res<()> {
 /// A picture cropped to cover `size`, optionally blurred, dimmed (1 = as it is) and darkened
 /// (levels out of 255 taken off every channel).
 fn wallpaper(path: &Path, size: &str, blur: u32, dim: f64, darken: u32, src: &Path) -> Res<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    // ImageMagick reads meaning into a file name ("label:x", "a%d.png", "x[2]", a leading "-"),
-    // and this one is the user's. It gets the picture through a link with a plain name instead.
-    let real = fs::canonicalize(src).map_err(fail(src))?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("hyprazur-picture-{}-{nanos}", std::process::id()));
-    fs::DirBuilder::new().mode(0o700).create(&tmp).map_err(fail(&tmp))?;
-    let kind: String = real.extension().and_then(|e| e.to_str()).unwrap_or("").chars().filter(char::is_ascii_alphanumeric).collect();
-    let link = tmp.join(if kind.is_empty() { "picture".to_string() } else { format!("picture.{kind}") });
-    let drawn = std::os::unix::fs::symlink(&real, &link).map_err(fail(&link)).and_then(|()| draw_wallpaper(path, size, blur, dim, darken, &link));
-    let _ = fs::remove_dir_all(&tmp);
-    drawn
+    sys::with_plain_name(src, |picture| draw_wallpaper(path, size, blur, dim, darken, picture))
 }
 
 fn draw_wallpaper(path: &Path, size: &str, blur: u32, dim: f64, darken: u32, src: &Path) -> Res<()> {
@@ -205,18 +192,20 @@ fn render(theme_dir: &Path, out: &Path, wallpaper_arg: Option<&Path>) -> Res<Str
     login_background(&sddm.join("background.jpg"), &picture)?;
     logo(&sddm.join("logo.png"), &c)?;
     let conf = sddm.join("theme.conf");
-    fs::write(&conf, sddm_conf(&fs::read_to_string(&conf).map_err(fail(&conf))?, &c)?).map_err(fail(&conf))?;
+    let text = sddm_conf(&fs::read_to_string(&conf).map_err(fail(&conf))?, &c)?;
+    sys::write_atomic(&conf, text.as_bytes())?;
 
     let plymouth = out.join("plymouth/hyprazur");
     copy_tree(&system.join("plymouth/hyprazur"), &plymouth)?;
     fs::copy(sddm.join("logo.png"), plymouth.join("logo.png")).map_err(fail(&plymouth))?;
     let script = plymouth.join("hyprazur.script");
-    fs::write(&script, plymouth_script(&fs::read_to_string(&script).map_err(fail(&script))?, &c)?).map_err(fail(&script))?;
+    let text = plymouth_script(&fs::read_to_string(&script).map_err(fail(&script))?, &c)?;
+    sys::write_atomic(&script, text.as_bytes())?;
     dot(&plymouth.join("dot.png"), &c)?;
 
     wallpaper(&out.join("limine.png"), "1920x1080", 0, 0.55, 0, &picture)?;
     let colors = out.join("limine-colors.json");
-    fs::write(&colors, py::dumps(&limine_colors(&c)?, Some(2)) + "\n").map_err(fail(&colors))?;
+    sys::write_atomic(&colors, (compat::dumps(&limine_colors(&c)?, Some(2)) + "\n").as_bytes())?;
     let name = theme_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     Ok(format!("rendered {name} into {}", shown(out)))
 }
@@ -268,7 +257,7 @@ fn boot_colors(rendered: Option<&Value>) -> (Map<String, Value>, Vec<String>) {
 
 /// limine.conf with HyprAzur's block (global appearance options only) at the top, replacing
 /// the one from last time. Boot entries are left to limine-entry-tool.
-fn themed_conf(conf: &str, wallpaper_name: &str, digest: &str, colors: &Map<String, Value>) -> String {
+fn themed_conf(conf: &str, wallpaper_name: &str, digest: &str, colors: &Map<String, Value>) -> Res<String> {
     let c = |key: &str| colors.get(key).and_then(Value::as_str).unwrap_or("");
     let block = format!(
         "{BEGIN}\nwallpaper: boot():/{wallpaper_name}#{digest}\nwallpaper_style: stretched\nbackdrop: {}\ninterface_branding: HyprAzur\n\
@@ -278,10 +267,13 @@ fn themed_conf(conf: &str, wallpaper_name: &str, digest: &str, colors: &Map<Stri
         c("term_foreground_bright"), c("term_palette"), c("term_palette_bright"),
     );
     let rest = match (conf.find(BEGIN), conf.find(END)) {
-        (Some(start), Some(end)) => format!("{}{}", &conf[..start], conf[end + END.len()..].trim_start_matches('\n')),
-        _ => conf.to_string(),
+        (Some(start), Some(end)) if start < end => format!("{}{}", &conf[..start], conf[end + END.len()..].trim_start_matches('\n')),
+        (None, None) => conf.to_string(),
+        // Half a block, or its end before its start: someone edited it. Rewriting around it
+        // could duplicate or drop boot entries, so leave the file alone.
+        _ => return Err(format!("the HyprAzur block in limine.conf is damaged (\"{BEGIN}\" / \"{END}\"); fix or remove it by hand")),
     };
-    format!("{block}\n{rest}")
+    Ok(format!("{block}\n{rest}"))
 }
 
 /// The wallpaper path carries its BLAKE2B hash, which CachyOS's config verification
@@ -301,10 +293,11 @@ fn limine_theme(wallpaper_src: &Path, colors_file: Option<&Path>) -> Res<String>
     };
     let (colors, ignored) = boot_colors(rendered.as_ref());
     for key in ignored {
-        eprintln!("limine-theme: ignoring {}: not a color", py::repr(&json!(key)));
+        eprintln!("limine-theme: ignoring {}: not a color", compat::repr(&json!(key)));
     }
     let current = fs::read_to_string(&conf).map_err(fail(&conf))?;
-    fs::write(&conf, themed_conf(&current, "hyprazur-limine.png", &digest, &colors)).map_err(fail(&conf))?;
+    // The boot menu reads this file: replace it in one step, never leave half of it.
+    sys::write_atomic(&conf, themed_conf(&current, "hyprazur-limine.png", &digest, &colors)?.as_bytes())?;
     Ok(format!("    themed {} (wallpaper {}, blake2b {}\u{2026})", shown(&conf), shown(&picture), &digest[..12]))
 }
 
@@ -312,13 +305,7 @@ fn limine_theme(wallpaper_src: &Path, colors_file: Option<&Path>) -> Res<String>
 
 /// "2026-12-04 18:30", local time.
 fn now() -> String {
-    // SAFETY: time() with a null pointer only returns the time; localtime_r fills the `tm` we own.
-    let tm = unsafe {
-        let now = libc::time(std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&now, &mut tm);
-        tm
-    };
+    let tm = sys::local_time();
     format!("{:04}-{:02}-{:02} {:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
 }
 
@@ -333,7 +320,7 @@ fn status(current: &str, theme: &str, steps: &[String], when: &str) -> Res<Strin
         }
         data.insert(step.clone(), entry);
     }
-    Ok(py::dumps(&Value::Object(data), Some(2)))
+    Ok(compat::dumps(&Value::Object(data), Some(2)))
 }
 
 pub fn main(args: &[String]) -> ExitCode {
@@ -415,12 +402,16 @@ mod tests {
     #[test]
     fn the_boot_menu_block_replaces_the_old_one() {
         let (colors, _) = boot_colors(None);
-        let first = themed_conf("timeout: 5\n\n/Arch\n", "w.png", "abc", &colors);
+        let first = themed_conf("timeout: 5\n\n/Arch\n", "w.png", "abc", &colors).unwrap();
         assert!(first.starts_with("# >>> HyprAzur theme >>>\nwallpaper: boot():/w.png#abc\nwallpaper_style: stretched\nbackdrop: 2d353b\ninterface_branding: HyprAzur\n"));
         assert!(first.ends_with("term_margin: 64\n# <<< HyprAzur theme <<<\n\ntimeout: 5\n\n/Arch\n"));
-        let again = themed_conf(&first, "w.png", "def", &colors);
+        let again = themed_conf(&first, "w.png", "def", &colors).unwrap();
         assert_eq!(again, first.replace("#abc", "#def"));
         assert_eq!(again.matches(BEGIN).count(), 1);
+        // A damaged block (end first, or one marker only) leaves the file alone.
+        let swapped = format!("{END}\n/Arch\n{BEGIN}\n");
+        assert!(themed_conf(&swapped, "w.png", "abc", &colors).is_err());
+        assert!(themed_conf(&format!("{BEGIN}\n/Arch\n"), "w.png", "abc", &colors).is_err());
     }
 
     #[test]

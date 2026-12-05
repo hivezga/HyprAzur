@@ -24,7 +24,7 @@ ColumnLayout {
       Layout.alignment: Qt.AlignHCenter
       // 12- or 24-hour like the bar's clock (System Settings > Bar).
       text: Qt.formatTime(clock.date, /H/.test(Config.bar.clockFormat || "HH") ? "HH:mm" : "h:mm AP")
-      font.pixelSize: 44
+      font.pixelSize: Math.round(44 * Theme.fontScale)
       font.weight: Font.Bold
       color: Theme.accent
     }

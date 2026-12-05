@@ -49,7 +49,7 @@ Item {
     StyledText {
       Layout.alignment: Qt.AlignHCenter
       text: Qt.formatTime(clock.date, root.timeFormat)
-      font.pixelSize: 120
+      font.pixelSize: Math.round(120 * Theme.fontScale)
       font.weight: Font.Bold
       color: Theme.foreground
     }

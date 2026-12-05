@@ -1,6 +1,7 @@
 # Checks every push and pull request on a clean Arch Linux: the backend builds and passes its
-# tests, and the shell scripts parse. What needs a running desktop (Hyprland, the QML shell,
-# the sudo steps of system/apply.sh) is not covered here.
+# tests, the migrations and the hyprazur command pass theirs, and the shell, Lua and fish files
+# pass their linters. What needs a running desktop (Hyprland, the QML shell, the sudo steps of
+# system/apply.sh) is not covered here. backend-release.yml publishes only after this passes on main.
 name: CI
 
 on:
@@ -36,7 +37,7 @@ jobs:
         run: cargo build --release --locked
       - name: Lint
         working-directory: core
-        run: cargo clippy --release --locked -- -D warnings
+        run: cargo clippy --release --locked --all-targets -- -D warnings
       - name: Unit tests
         working-directory: core
         run: cargo test --release --locked
@@ -44,6 +45,10 @@ jobs:
         run: tests/golden/run.sh
       - name: Scenario tests
         run: tests/scenarios/run.sh
+      - name: Migration tests
+        run: tests/migrations/run.sh
+      - name: hyprazur command tests
+        run: tests/cli/run.sh
 
   oldest-rust:
     name: Backend builds with the oldest supported Rust
@@ -65,9 +70,12 @@ jobs:
           cargo "+$version" build --locked
 
   scripts:
-    name: Shell scripts
+    name: Shell, Lua and fish files
     runs-on: ubuntu-latest
+    container: archlinux:latest
     steps:
+      - name: Install the linters
+        run: pacman -Syu --noconfirm --needed git shellcheck fish lua
       # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
       - name: Check out
         run: |
@@ -78,8 +86,12 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
       - name: Syntax
         run: |
-          for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/golden/run.sh tests/scenarios/*.sh; do
+          for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*/*.sh; do
             bash -n "$script"
           done
-      - name: shellcheck (errors only)
-        run: shellcheck --severity=error bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/golden/run.sh tests/scenarios/*.sh
+      - name: shellcheck (warnings and errors)
+        run: shellcheck --severity=warning bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*/*.sh
+      - name: Lua syntax (Hyprland config)
+        run: git ls-files -z '*.lua' | xargs -0 -n1 luac -p
+      - name: fish syntax
+        run: git ls-files -z '*.fish' | xargs -0 -n1 fish --no-execute

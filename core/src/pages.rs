@@ -4,7 +4,7 @@
 use crate::generate::round_to;
 use crate::settings::{effective_flat, flatten, hypr_options, load_schema, load_user};
 use crate::sys::{self, Done};
-use crate::{apply, paths, py, Res};
+use crate::{apply, paths, compat, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -13,9 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a valid pattern")
-}
+use crate::sys::re;
 
 static STUB_FIELD: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^---@field \['([a-z0-9_.]+)'\] ([^\n]+)$"));
 static GIO_APP: LazyLock<Regex> = LazyLock::new(|| re(r"^\s+([\w.+-]+\.desktop)$"));
@@ -56,9 +54,7 @@ fn read(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn shown(path: &Path) -> String {
-    path.display().to_string()
-}
+use crate::sys::text as shown;
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or("")
@@ -209,7 +205,7 @@ fn hypr_option_rows(stubs: &str, descriptions: &[Value], live: impl Fn(&[String]
 fn layout_settings(monitors: &[Value], rules: &[Value]) -> Res<Map<String, Value>> {
     let mut layout = Vec::new();
     for m in monitors {
-        let need = |key: &str| m.get(key).map(py::str).ok_or_else(|| format!("a monitor has no {key}"));
+        let need = |key: &str| m.get(key).map(compat::str).ok_or_else(|| format!("a monitor has no {key}"));
         let refresh = m.get("refreshRate").and_then(Value::as_f64).ok_or("a monitor has no refreshRate")?;
         let scale = match m.get("scale") {
             Some(Value::Number(n)) if n.is_f64() => json!(round_to(n.as_f64().unwrap_or(1.0), 2)),
@@ -218,18 +214,18 @@ fn layout_settings(monitors: &[Value], rules: &[Value]) -> Res<Map<String, Value
         };
         layout.push(json!({
             "name": m.get("name").ok_or("a monitor has no name")?, "description": m.get("description").cloned().unwrap_or(json!("")),
-            "mode": format!("{}x{}@{}", need("width")?, need("height")?, py::g(round_to(refresh, 2))),
+            "mode": format!("{}x{}@{}", need("width")?, need("height")?, compat::g(round_to(refresh, 2))),
             "position": format!("{}x{}", need("x")?, need("y")?), "scale": scale,
-            "transform": m.get("transform").cloned().unwrap_or(json!(0)), "enabled": !m.get("disabled").is_some_and(py::truthy),
-            "bitdepth": if m.get("currentFormat").map(py::str).unwrap_or_default().contains("2101010") { 10 } else { 8 },
+            "transform": m.get("transform").cloned().unwrap_or(json!(0)), "enabled": !m.get("disabled").is_some_and(compat::truthy),
+            "bitdepth": if m.get("currentFormat").map(compat::str).unwrap_or_default().contains("2101010") { 10 } else { 8 },
             "hdr": matches!(text(m, "colorManagementPreset"), "hdr" | "hdredid"),
         }));
     }
     let numbered = |r: &&Value| {
-        let workspace = r.get("workspaceString").map(py::str).unwrap_or_default();
-        r.get("monitor").is_some_and(py::truthy) && !workspace.is_empty() && workspace.chars().all(|c| c.is_ascii_digit())
+        let workspace = r.get("workspaceString").map(compat::str).unwrap_or_default();
+        r.get("monitor").is_some_and(compat::truthy) && !workspace.is_empty() && workspace.chars().all(|c| c.is_ascii_digit())
     };
-    let flag = |r: &Value, key: &str| r.get(key).is_some_and(py::truthy);
+    let flag = |r: &Value, key: &str| r.get(key).is_some_and(compat::truthy);
     let workspaces: Vec<Value> = rules
         .iter()
         .filter(numbered)
@@ -543,7 +539,7 @@ fn about() -> Value {
         Some((name, driver)) => format!("{} (driver {})", name.trim(), driver.trim()),
         None => format!("{} (driver )", nvidia.trim()),
     };
-    let display = |m: &Value| Some(format!("{} {}\u{d7}{}@{}Hz", m.get("name")?.as_str()?, py::str(m.get("width")?), py::str(m.get("height")?), py::round(m.get("refreshRate")?.as_f64()?) as i64));
+    let display = |m: &Value| Some(format!("{} {}\u{d7}{}@{}Hz", m.get("name")?.as_str()?, compat::str(m.get("width")?), compat::str(m.get("height")?), compat::round(m.get("refreshRate")?.as_f64()?) as i64));
     let displays = hyprctl(&["monitors", "-j"]).and_then(|mons| mons.as_array()?.iter().map(display).collect::<Option<Vec<String>>>());
     let up = fs::read_to_string("/proc/uptime").ok().and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok());
     json!({
@@ -764,8 +760,8 @@ fn games() -> Res<Value> {
         let listing = printed(&["sqlite3", "-json", &database, "select name, slug, runner, directory, configpath from games where installed = 1"], 30);
         let rows: Vec<Value> = serde_json::from_str(listing.trim()).unwrap_or_default();
         for row in &rows {
-            let field = |key: &str| row.get(key).map(py::str).unwrap_or_else(|| "None".into());
-            let set = |key: &str| row.get(key).filter(|v| py::truthy(v));
+            let field = |key: &str| row.get(key).map(compat::str).unwrap_or_else(|| "None".into());
+            let set = |key: &str| row.get(key).filter(|v| compat::truthy(v));
             let config = lutris.join("games").join(format!("{}.yml", field("configpath")));
             let exe = if config.is_file() { LUTRIS_EXE.captures(&read(&config).unwrap_or_default()).map(|m| m[1].trim().trim_matches(['\'', '"']).to_string()) } else { None };
             let exe = exe.unwrap_or_default();
@@ -777,9 +773,9 @@ fn games() -> Res<Value> {
                 "id": format!("lutris:{}", field("slug")), "name": name, "source": "Lutris",
                 "class": if exe.is_empty() { String::new() } else { exe_class(&exe) }, "path": directory, "image": image,
             }));
-            if row.get("runner") == Some(&json!("wine")) && py::truthy(&directory) {
-                let source = format!("Lutris \u{b7} {}", set("name").map(py::str).unwrap_or_default());
-                found.extend(wine_games(&typed_path(&py::str(&directory)), &source));
+            if row.get("runner") == Some(&json!("wine")) && compat::truthy(&directory) {
+                let source = format!("Lutris \u{b7} {}", set("name").map(compat::str).unwrap_or_default());
+                found.extend(wine_games(&typed_path(&compat::str(&directory)), &source));
             }
             sources.push(json!({"kind": "lutris", "path": directory, "games": 1}));
         }
@@ -799,8 +795,8 @@ fn games() -> Res<Value> {
     let mut seen = BTreeSet::new();
     let mut unique = Vec::new();
     for mut entry in found {
-        let id = py::str(&entry["id"]);
-        if let Some(fix) = fixes.get(&id).filter(|v| py::truthy(v)) {
+        let id = compat::str(&entry["id"]);
+        if let Some(fix) = fixes.get(&id).filter(|v| compat::truthy(v)) {
             entry["guess"] = entry["class"].take();
             entry["class"] = fix.clone();
         }
@@ -808,7 +804,7 @@ fn games() -> Res<Value> {
             unique.push(entry);
         }
     }
-    unique.sort_by_key(|g| py::str(&g["name"]).to_lowercase());
+    unique.sort_by_key(|g| compat::str(&g["name"]).to_lowercase());
     Ok(json!({"games": unique, "sources": sources}))
 }
 
@@ -863,7 +859,7 @@ fn accounts_path() -> String {
 fn accounts_get(property: &str) -> String {
     let ask = ["busctl", "--system", "-j", "get-property", "org.freedesktop.Accounts", &accounts_path(), "org.freedesktop.Accounts.User", property];
     let reply: Option<Value> = run(&ask, 5).filter(|d| d.ok).and_then(|d| serde_json::from_str(&d.out).ok());
-    reply.and_then(|r| r.get("data").map(py::str)).unwrap_or_default()
+    reply.and_then(|r| r.get("data").map(compat::str)).unwrap_or_default()
 }
 
 /// AccountsService lets you change your own name and picture without a password (polkit: change-own-user-data).
@@ -927,7 +923,7 @@ fn set_account_picture(source: &str) -> Res<Value> {
             let name = Some(real_name(&me)).filter(|n| !n.is_empty()).unwrap_or_else(|| me.name.clone());
             let letters = Some(initials(&name)).filter(|l| !l.is_empty()).unwrap_or_else(|| me.name.chars().take(1).collect::<String>().to_uppercase());
             let colors: Value = fs::read_to_string(paths::state().join("current/theme/colors.json")).ok().and_then(|c| serde_json::from_str(&c).ok()).unwrap_or(Value::Null);
-            let color = |key: &str, fallback: &str| colors.get(key).map(py::str).unwrap_or_else(|| fallback.into());
+            let color = |key: &str, fallback: &str| colors.get(key).map(compat::str).unwrap_or_else(|| fallback.into());
             let font = first_line(&["fc-match", "-f", "%{file}", "sans:bold"]);
             command.extend(["-size", "512x512"].map(String::from));
             command.push(format!("xc:{}", color("accent", "#7fbbb3")));
@@ -941,12 +937,22 @@ fn set_account_picture(source: &str) -> Res<Value> {
             if !picture.is_file() {
                 return Ok(json!({"ok": false, "errors": [format!("no such picture: {source}")]}));
             }
-            command.push(format!("{}[0]", shown(&picture)));
+            // Marks where the picture goes: it is handed over under a plain name (see sys::with_plain_name).
+            command.push(String::new());
             command.extend(["-auto-orient", "-resize", "512x512^", "-gravity", "center", "-extent", "512x512"].map(String::from));
         }
         command.extend(mask.map(String::from));
         command.push(target);
-        let done = run(&command.iter().map(String::as_str).collect::<Vec<_>>(), 30);
+        let crop = |command: &[String]| run(&command.iter().map(String::as_str).collect::<Vec<_>>(), 30);
+        let done = if source == "--initials" {
+            crop(&command)
+        } else {
+            sys::with_plain_name(&typed_path(source), |picture| {
+                let mut command = command.clone();
+                command[1] = format!("{}[0]", shown(picture));
+                Ok(crop(&command))
+            })?
+        };
         if !done.as_ref().is_some_and(|d| d.ok) {
             let why = done.map(|d| {
                 let said: Vec<char> = d.err.trim().chars().collect();

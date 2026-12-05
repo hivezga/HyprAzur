@@ -50,7 +50,7 @@ ColumnLayout {
     stdout: StdioCollector {
       onStreamFinished: {
         const parts = text.split("---\n")
-        try { page.status = JSON.parse(parts[0]) } catch (e) { page.status = {} }
+        try { page.status = JSON.parse(parts[0]) } catch (e) { console.warn("LoginBootPage: unreadable /var/lib/hyprazur/system.json:", e); page.status = {} }
         page.splash = (parts[1] || "").trim()
         page.sddmInstalled = (parts[2] || "").trim() === "yes"
         page.wallpaper = (parts[3] || "").trim()

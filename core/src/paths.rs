@@ -1,5 +1,4 @@
-//! Where HyprAzur keeps things. The same places the Python backend used, from the same variables.
-#![allow(dead_code)] // used as modules are ported
+//! Where HyprAzur keeps things, and the variables (HYPRAZUR_*, XDG_*) that move them.
 
 use std::env;
 use std::path::PathBuf;

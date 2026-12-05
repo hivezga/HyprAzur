@@ -19,7 +19,7 @@ Singleton {
   property bool restartShell: false
   property string error: ""
   property string warning: ""
-  property bool busy: patchProc.running
+  readonly property bool busy: _patching
   property var lastResult: ({})
   // Bumps after every write, for pages that read generated files (e.g. keybinds.json).
   property int revision: 0
@@ -69,7 +69,8 @@ Singleton {
   function flush() {
     flushTimer.stop()
     if (Object.keys(_queue).length === 0) return
-    if (patchProc.running) { _dirty = true; return }
+    if (_patching) { _dirty = true; return }
+    _patching = true
     _sent = _queue
     _queue = {}
     patchProc.command = [Paths.cli, "settings", "patch", JSON.stringify(_sent)]
@@ -91,9 +92,11 @@ Singleton {
     flush()
   }
 
+  // A Process ignores `running = true` while it runs: a refresh asked for meanwhile
+  // runs again once the current one is done (it may predate the latest write).
   function refresh() {
-    liveProc.running = true
-    checkProc.running = true
+    if (liveProc.running) liveProc.again = true; else liveProc.running = true
+    if (checkProc.running) checkProc.again = true; else checkProc.running = true
   }
 
   // ---- live preview (hyprctl eval) -----------------------------------------
@@ -112,6 +115,8 @@ Singleton {
   property var _queue: ({})
   property var _sent: ({})
   property bool _dirty: false
+  // A write is under way (Process.running turns true only once it has started).
+  property bool _patching: false
 
   Timer {
     id: previewTimer
@@ -136,30 +141,48 @@ Singleton {
     onTriggered: root.flush()
   }
 
+  // Handled once the process is gone (running false), whether it exited — with or
+  // without output — or never started, so _sent and Config.pending always settle.
   Process {
     id: patchProc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        let result = {}
-        try { result = JSON.parse(text) } catch (e) { result = { ok: false, errors: ["Couldn't save settings"] } }
-        root.lastResult = result
-        root.revision++
-        root.error = (result.errors || []).join("\n")
-        root.warning = (result.warnings || []).join("\n")
-        if (result.confirm) root.confirmUntil = Date.now() + result.confirm * 1000
-        if (result.relogin) root.relogin = true
-        if (result.restartShell) root.restartShell = true
-        Config.reloadUser()
-        // Drop the edits that are now in settings.json (unless they changed again meanwhile).
-        const next = Object.assign({}, Config.pending)
-        for (const k in root._sent) if (k in next && next[k] === root._sent[k] && !(k in root._queue)) delete next[k]
-        if (!result.ok) for (const k in root._sent) delete next[k]
-        Config.pending = next
-        if ((result.domains || []).indexOf("hyprland") >= 0 || !result.ok) root.refresh()
-        root._sent = {}
-        if (root._dirty || Object.keys(root._queue).length) { root._dirty = false; root.flush() }
-      }
+    property int exitCode: -1
+    stdout: StdioCollector { id: patchOut }
+    stderr: StdioCollector { id: patchErr }
+    onExited: code => exitCode = code
+    onRunningChanged: {
+      if (running) return
+      const code = exitCode
+      exitCode = -1
+      root._patching = false
+      root._patched(code, patchOut.text, patchErr.text)
     }
+  }
+  function _patched(code, out, err) {
+    let result
+    try { result = JSON.parse(out) } catch (e) { result = null }
+    if (!result || typeof result !== "object") {
+      const why = err.trim().split("\n").pop().replace(/^hyprazur: /, "")
+      result = { ok: false, errors: [code < 0 ? "Couldn't run hyprazur to save settings" : "Couldn't save settings" + (why ? ": " + why : "")] }
+      console.warn("Settings: settings patch failed (exit " + code + "):", err.trim())
+    } else if (code !== 0 && result.ok !== false) {
+      result.ok = false
+    }
+    root.lastResult = result
+    root.revision++
+    root.error = (result.errors || []).join("\n") || (result.ok === false ? "Couldn't save settings" : "")
+    root.warning = (result.warnings || []).join("\n")
+    if (result.confirm) root.confirmUntil = Date.now() + result.confirm * 1000
+    if (result.relogin) root.relogin = true
+    if (result.restartShell) root.restartShell = true
+    Config.reloadUser()
+    // Drop the edits that are now in settings.json (unless they changed again meanwhile).
+    const next = Object.assign({}, Config.pending)
+    for (const k in root._sent) if (k in next && next[k] === root._sent[k] && !(k in root._queue)) delete next[k]
+    if (!result.ok) for (const k in root._sent) delete next[k]
+    Config.pending = next
+    if ((result.domains || []).indexOf("hyprland") >= 0 || !result.ok) root.refresh()
+    root._sent = {}
+    if (root._dirty || Object.keys(root._queue).length) { root._dirty = false; Qt.callLater(root.flush) }
   }
 
   Process {
@@ -170,6 +193,8 @@ Singleton {
 
   Process {
     id: liveProc
+    property bool again: false
+    onRunningChanged: if (!running && again) { again = false; Qt.callLater(() => liveProc.running = true) }
     command: [Paths.cli, "settings", "effective"]
     stdout: StdioCollector {
       onStreamFinished: {
@@ -178,13 +203,15 @@ Singleton {
           const out = {}
           for (const k in data) if (root.spec(k).hypr) out[k] = data[k].value
           root.live = out
-        } catch (e) {}
+        } catch (e) { console.warn("Settings:", e) }
       }
     }
   }
 
   Process {
     id: checkProc
+    property bool again: false
+    onRunningChanged: if (!running && again) { again = false; Qt.callLater(() => checkProc.running = true) }
     command: [Paths.cli, "settings", "check"]
     stdout: StdioCollector {
       onStreamFinished: { try { root.overrides = JSON.parse(text) } catch (e) { root.overrides = {} } }

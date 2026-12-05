@@ -13,16 +13,13 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var xkb: ({ layouts: [], options: [] })
+  readonly property var xkb: xkbCli.data || ({ layouts: [], options: [] })
   readonly property var layouts: Settings.get("keyboard.layouts") || []
   property string addLayout: ""
   property string addVariant: ""
 
-  Process {
-    running: true
-    command: [Paths.cli, "settings", "xkb"]
-    stdout: StdioCollector { onStreamFinished: { try { page.xkb = JSON.parse(text) } catch (e) {} } }
-  }
+  CliJson { id: xkbCli; command: [Paths.cli, "settings", "xkb"]; Component.onCompleted: run() }
+  CliErrorBanner { sources: [xkbCli] }
 
   function layoutInfo(name) {
     return xkb.layouts.find(l => l.name === name) || { name: name, desc: name.toUpperCase(), variants: [] }

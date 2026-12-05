@@ -66,7 +66,7 @@ Singleton {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: { try { root.offload = JSON.parse(text()) } catch (e) {} }
+    onLoaded: { try { root.offload = JSON.parse(text()) } catch (e) { console.warn("Apps:", e) } }
   }
 
   function launch(entry) {

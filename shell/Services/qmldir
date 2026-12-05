@@ -20,3 +20,5 @@ singleton Account 1.0 Account.qml
 singleton NightLight 1.0 NightLight.qml
 singleton Brightness 1.0 Brightness.qml
 singleton Perf 1.0 Perf.qml
+singleton Themes 1.0 Themes.qml
+singleton Wallpapers 1.0 Wallpapers.qml

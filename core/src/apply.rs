@@ -4,7 +4,7 @@
 use crate::generate::{self, is_control, round_to};
 use crate::settings::{effective_flat, flatten, hypr_options, hypr_request, hypr_socket, load_schema, load_user, number, same};
 use crate::sys::{self, write_if_changed, Done};
-use crate::{hardware, paths, py, Res};
+use crate::{hardware, paths, compat, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -25,9 +25,7 @@ const REVERT_SECONDS: u64 = 20;
 /// `settings apply gtk`, which already runs under our lock and must not wait for it.
 const LOCKED: &str = "HYPRAZUR_SETTINGS_LOCKED";
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a valid pattern")
-}
+use crate::sys::re;
 
 static TIME: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:([01]?\d|2[0-3]):[0-5]\d)$"));
 static LAYOUT: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]{2,3}(\([^)]*\))?$"));
@@ -60,14 +58,19 @@ pub fn validate(key: &str, value: &Value, spec: &Value) -> Res<Value> {
         "int" | "float" => {
             let Value::Number(n) = value else { return Err(format!("{key}: expected a number")) };
             let stored = match (kind, n.as_f64()) {
-                ("int", Some(f)) if n.is_f64() => json!(py::round(f) as i64),
+                ("int", Some(f)) if n.is_f64() => json!(compat::round(f) as i64),
                 ("float", Some(f)) => json!(round_to(f, 4)),
                 _ => value.clone(),
             };
             let (lo, hi) = (spec.get("min").unwrap_or(&Value::Null), spec.get("max").unwrap_or(&Value::Null));
             let now = number(&stored).unwrap_or(0.0);
             if number(lo).is_some_and(|lo| now < lo) || number(hi).is_some_and(|hi| now > hi) {
-                return Err(format!("{key}: {} is outside {}\u{2013}{}", py::str(&stored), py::str(lo), py::str(hi)));
+                let shown = compat::str(&stored);
+                return Err(match (lo.is_null(), hi.is_null()) {
+                    (true, _) => format!("{key}: {shown} is above {}", compat::str(hi)),
+                    (_, true) => format!("{key}: {shown} is below {}", compat::str(lo)),
+                    _ => format!("{key}: {shown} is outside {}\u{2013}{}", compat::str(lo), compat::str(hi)),
+                });
             }
             Ok(stored)
         }
@@ -81,7 +84,7 @@ pub fn validate(key: &str, value: &Value, spec: &Value) -> Res<Value> {
             if options.as_array().is_some_and(|all| all.iter().any(|o| same(o, value))) {
                 Ok(value.clone())
             } else {
-                Err(format!("{key}: {} is not one of {}", py::repr(value), py::repr(options)))
+                Err(format!("{key}: {} is not one of {}", compat::repr(value), compat::repr(options)))
             }
         }
         "list" if !value.is_array() => Err(format!("{key}: expected a list")),
@@ -97,7 +100,7 @@ pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
     let list = |key: &str| get(key).as_array().map(Vec::as_slice).unwrap_or(&[]);
     let entries = |key: &str| get(key).as_object().into_iter().flatten();
     // A field as text: "" when it is missing, empty, false or 0.
-    let shown = |item: &Value, name: &str| item.get(name).filter(|v| py::truthy(v)).map(py::str).unwrap_or_default();
+    let shown = |item: &Value, name: &str| item.get(name).filter(|v| compat::truthy(v)).map(compat::str).unwrap_or_default();
     let mut errors = Vec::new();
 
     let idle = |key: &str| number(get(key)).filter(|seconds| *seconds != 0.0);
@@ -110,28 +113,28 @@ pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
         errors.push("Suspend needs at least a minute of idle time.".into());
     }
     for key in ["nightlight.start", "nightlight.end"] {
-        if !TIME.is_match(&py::str(get(key))) {
+        if !TIME.is_match(&compat::str(get(key))) {
             errors.push(format!("{key}: use a 24-hour time like 20:30"));
         }
     }
     for item in list("keyboard.layouts") {
-        let layout = item.get("layout").map(py::str).unwrap_or_default();
+        let layout = item.get("layout").map(compat::str).unwrap_or_default();
         if !item.is_object() || !LAYOUT.is_match(&layout) {
-            errors.push(format!("keyboard.layouts: not a keyboard layout: {}", py::repr(item)));
+            errors.push(format!("keyboard.layouts: not a keyboard layout: {}", compat::repr(item)));
         }
     }
-    if !py::truthy(get("keyboard.layouts")) {
+    if !compat::truthy(get("keyboard.layouts")) {
         errors.push("Keep at least one keyboard layout.".into());
     }
-    if py::truthy(get("displays.managed")) {
+    if compat::truthy(get("displays.managed")) {
         let monitors = list("displays.monitors");
         // Items that aren't objects count as on here: the name check below reports them.
-        let is_on = |m: &Value| !m.is_object() || m.get("enabled").is_none_or(py::truthy);
+        let is_on = |m: &Value| !m.is_object() || m.get("enabled").is_none_or(compat::truthy);
         if !monitors.is_empty() && !monitors.iter().any(is_on) {
             errors.push("Keep at least one display turned on.".into());
         }
         for m in monitors {
-            if !m.is_object() || !m.get("name").is_some_and(py::truthy) {
+            if !m.is_object() || !m.get("name").is_some_and(compat::truthy) {
                 errors.push("displays.monitors: every display needs a name".into());
             }
         }
@@ -144,17 +147,17 @@ pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
             errors.push(format!("advanced.hyprland: {name} needs a plain value"));
         }
     }
-    let keys_ok = |bind: &Value| COMBO.is_match(&bind.get("keys").map(py::str).unwrap_or_default());
+    let keys_ok = |bind: &Value| COMBO.is_match(&bind.get("keys").map(compat::str).unwrap_or_default());
     for (id, bind) in entries("keybinds.overrides") {
         if !bind.is_object() || !(bind.get("disabled") == Some(&Value::Bool(true)) || keys_ok(bind)) {
             errors.push(format!("keybinds: invalid shortcut for {id}"));
         }
     }
     for custom in list("keybinds.custom") {
-        let id_ok = custom.get("id").map(py::str).unwrap_or_default().starts_with("custom.");
+        let id_ok = custom.get("id").map(compat::str).unwrap_or_default().starts_with("custom.");
         let action = custom.get("action").filter(|a| a.is_object()).and_then(|a| a.get("type")).and_then(Value::as_str);
         if !custom.is_object() || !keys_ok(custom) || !id_ok || !matches!(action, Some("launch" | "exec" | "shell" | "workspace")) {
-            errors.push(format!("keybinds: invalid custom shortcut {}", py::repr(custom)));
+            errors.push(format!("keybinds: invalid custom shortcut {}", compat::repr(custom)));
         }
     }
     let gain_ok = |b: &Value| b.is_number() && number(b).is_some_and(|g| (-12.0..=12.0).contains(&g));
@@ -166,7 +169,7 @@ pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
     }
     for rule in list("apps.rules") {
         let Some(class) = rule.get("match").and_then(Value::as_str).filter(|c| !c.trim().is_empty() && !has_control(c)) else {
-            errors.push(format!("apps.rules: every rule needs a window class to match: {}", py::repr(rule)));
+            errors.push(format!("apps.rules: every rule needs a window class to match: {}", compat::repr(rule)));
             continue;
         };
         if ["name", "title", "workspace", "monitor"].iter().any(|k| has_control(&shown(rule, k))) {
@@ -193,7 +196,7 @@ pub fn check_constraints(flat: &Settings, schema: &Settings) -> Vec<String> {
     }
     let place = get("weather.location");
     let coordinate = |name: &str| place.get(name).is_some_and(|v| v.is_number() || v.is_boolean());
-    if py::truthy(place) && !(coordinate("lat") && coordinate("lon")) {
+    if compat::truthy(place) && !(coordinate("lat") && coordinate("lon")) {
         errors.push("weather.location: needs numeric lat and lon (or {} for automatic)".into());
     }
     for (name, value) in entries("env.extra") {
@@ -226,7 +229,7 @@ fn succeeded(done: Option<Done>) -> bool {
 fn hypr_config_errors() -> Vec<String> {
     let reply = hypr_request("j/configerrors").unwrap_or_default();
     let errors: Vec<Value> = serde_json::from_str(&reply).unwrap_or_default();
-    errors.iter().filter(|e| py::truthy(e)).map(py::str).collect()
+    errors.iter().filter(|e| compat::truthy(e)).map(compat::str).collect()
 }
 
 /// PipeWire's id for the node with this name ("" if there is none).
@@ -234,31 +237,34 @@ fn pw_node_id(name: &str) -> String {
     let dump = run_for(&["pw-dump"], 10).map(|d| d.out).unwrap_or_default();
     let objects: Vec<Value> = serde_json::from_str(&dump).unwrap_or_default();
     let found = objects.iter().find(|o| o.pointer("/info/props/node.name").and_then(Value::as_str) == Some(name));
-    found.and_then(|o| o.get("id")).map(py::str).unwrap_or_default()
+    found.and_then(|o| o.get("id")).map(compat::str).unwrap_or_default()
 }
 
 /// Run `Hyprland --verify-config` with generated files (name -> text under
 /// hyprazur/settings/) staged ahead of the live ones. "" if Hyprland accepts them.
 fn verify_hyprland(name: &str, text: &str) -> String {
-    use std::os::unix::fs::DirBuilderExt;
     let entry = paths::home().join(".config/hypr/hyprland.lua");
     if !entry.exists() || sys::which("Hyprland").is_none() {
         return String::new();
     }
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("hyprazur-verify-{}-{nanos}", std::process::id()));
-    let stage = tmp.join("hyprazur/settings");
-    let staged = fs::DirBuilder::new().mode(0o700).create(&tmp).and_then(|()| fs::create_dir_all(&stage)).and_then(|()| fs::write(stage.join(name), text));
-    let done = staged.as_ref().ok().and_then(|()| {
-        let (tmp, entry) = (tmp.display().to_string(), entry.display().to_string());
-        sys::exec("Hyprland", &["--verify-config", "-c", &entry], &[("HYPRAZUR_VERIFY_STATE", &tmp)], 20)
+    let staged = sys::temp_dir("hyprazur-verify").and_then(|tmp| {
+        let stage = tmp.join("hyprazur/settings");
+        match fs::create_dir_all(&stage).and_then(|()| fs::write(stage.join(name), text)) {
+            Ok(()) => Ok(tmp),
+            Err(e) => {
+                let _ = fs::remove_dir_all(&tmp);
+                Err(format!("{}: {e}", stage.display()))
+            }
+        }
     });
-    let _ = fs::remove_dir_all(&tmp);
     // The change couldn't be handed to Hyprland to check (no room in the temporary folder?):
     // refuse it, rather than load a config nobody checked.
-    if let Err(problem) = staged {
-        return format!("The change couldn't be checked with Hyprland first ({}: {problem})", tmp.display());
-    }
+    let tmp = match staged {
+        Ok(tmp) => tmp,
+        Err(problem) => return format!("The change couldn't be checked with Hyprland first ({problem})"),
+    };
+    let done = sys::exec("Hyprland", &["--verify-config", "-c", &sys::text(&entry)], &[("HYPRAZUR_VERIFY_STATE", &sys::text(&tmp))], 20);
+    let _ = fs::remove_dir_all(&tmp);
     // Hyprland itself didn't answer: fall back to the error check after reloading.
     let Some(done) = done else { return String::new() };
     let out = done.out + &done.err;
@@ -294,6 +300,8 @@ struct Applier<'a> {
     result: Applied,
     hypr_written: bool,
     hypr_created: bool,
+    /// Hyprland's events, listened to from before the first file is written.
+    events: Option<std::os::unix::net::UnixStream>,
 }
 
 fn touch(path: &Path) -> Res<()> {
@@ -316,11 +324,11 @@ impl Applier<'_> {
     }
 
     fn text(&self, key: &str) -> Res<String> {
-        self.value(key).map(py::str)
+        self.value(key).map(compat::str)
     }
 
     fn on(&self, key: &str) -> bool {
-        self.eff.get(key).is_some_and(py::truthy)
+        self.eff.get(key).is_some_and(compat::truthy)
     }
 
     /// A file Hyprland loads: never hand it one it rejects, keep the old one instead.
@@ -443,8 +451,8 @@ impl Applier<'_> {
             "hardware" => {
                 // Session variables and browser flags for this machine's GPU.
                 let result = hardware::apply()?;
-                self.result.relogin |= result.get("relogin").is_some_and(py::truthy);
-                let restart: Vec<String> = result.get("restartBrowser").and_then(Value::as_array).into_iter().flatten().map(py::str).collect();
+                self.result.relogin |= result.get("relogin").is_some_and(compat::truthy);
+                let restart: Vec<String> = result.get("restartBrowser").and_then(Value::as_array).into_iter().flatten().map(compat::str).collect();
                 if !restart.is_empty() {
                     self.result.warnings.push(format!("Restart {} to apply its new graphics settings.", restart.join(", ")));
                 }
@@ -553,26 +561,76 @@ impl Applier<'_> {
         Ok(())
     }
 
-    /// Hyprland auto-reloads when a file it required changes; only nudge it when needed.
+    /// Reload Hyprland with the files just written and collect errors from them. The files were
+    /// checked with `Hyprland --verify-config` first; this catches what only shows against the
+    /// running session (the change is then undone).
     fn finish_hyprland(&mut self) {
         if !self.hypr_written || hypr_socket().is_none() {
             return;
         }
-        let option = "misc.disable_autoreload".to_string();
-        let autoreload = !hypr_options(std::slice::from_ref(&option)).get(&option).is_some_and(py::truthy);
-        if self.hypr_created || !autoreload {
-            hypr_request("reload");
-        }
         self.note("hyprland");
-        // The reload is asynchronous: give it up to 2 s to report errors from our files.
+        let ours = |errors: Vec<String>| -> Vec<String> { errors.into_iter().filter(|e| e.contains("settings/")).collect() };
+        if let Some(mut events) = self.events.take() {
+            // Reloads announced so far may have read only some of the files: forget them, ask for
+            // one now that all are written, and check as soon as Hyprland says it is done.
+            drain(&mut events);
+            hypr_request("reload");
+            if wait_for_event(&mut events, "configreloaded", Duration::from_secs(2)) {
+                let errors = ours(hypr_config_errors());
+                if !errors.is_empty() {
+                    self.result.errors.extend(errors);
+                    self.result.hypr_rejected = true;
+                }
+                return;
+            }
+        } else {
+            // Hyprland auto-reloads when a file it required changes; only nudge it when needed.
+            let option = "misc.disable_autoreload".to_string();
+            let autoreload = !hypr_options(std::slice::from_ref(&option)).get(&option).is_some_and(compat::truthy);
+            if self.hypr_created || !autoreload {
+                hypr_request("reload");
+            }
+        }
+        // No word from Hyprland: give the reload up to 2 s to report errors from our files.
         for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(200));
-            let errors: Vec<String> = hypr_config_errors().into_iter().filter(|e| e.contains("settings/")).collect();
+            let errors = ours(hypr_config_errors());
             if !errors.is_empty() {
                 self.result.errors.extend(errors);
                 self.result.hypr_rejected = true;
                 return;
             }
+        }
+    }
+}
+
+/// Throw away what a socket already has to read.
+fn drain(stream: &mut std::os::unix::net::UnixStream) {
+    use std::io::Read;
+    if stream.set_nonblocking(true).is_err() {
+        return;
+    }
+    let mut chunk = [0u8; 4096];
+    while matches!(stream.read(&mut chunk), Ok(n) if n > 0) {}
+    let _ = stream.set_nonblocking(false);
+}
+
+/// Wait at most `limit` for a Hyprland event line "<name>>>...". False on timeout or error.
+fn wait_for_event(stream: &mut std::os::unix::net::UnixStream, name: &str, limit: Duration) -> bool {
+    use std::io::Read;
+    let deadline = std::time::Instant::now() + limit;
+    let (prefix, mut pending, mut chunk) = (format!("{name}>>"), Vec::new(), [0u8; 4096]);
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
+            return false;
+        }
+        match stream.read(&mut chunk) {
+            Ok(n) if n > 0 => pending.extend_from_slice(&chunk[..n]),
+            _ => return false,
+        }
+        if pending.split(|&b| b == b'\n').any(|line| line.starts_with(prefix.as_bytes())) {
+            return true;
         }
     }
 }
@@ -588,6 +646,7 @@ pub fn apply_domains(flat: &Settings, schema: &Settings, domains: &[String]) -> 
         result: Applied::default(),
         hypr_written: false,
         hypr_created: false,
+        events: hypr_socket().and_then(|_| crate::settings::hypr_events()),
     };
     for domain in DOMAIN_ORDER {
         // Re-rendering the theme already re-applies GTK (theme refresh -> apply gtk).
@@ -649,13 +708,7 @@ pub fn lock() -> Res<Lock> {
 
 /// "settings-YYYYMMDD-HHMMSS.json" for now, in local time.
 fn backup_name() -> String {
-    // SAFETY: time() with a null pointer only returns the time; localtime_r fills the `tm` we own.
-    let tm = unsafe {
-        let now = libc::time(std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&now, &mut tm);
-        tm
-    };
+    let tm = sys::local_time();
     format!("settings-{:04}{:02}{:02}-{:02}{:02}{:02}.json", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
 }
 
@@ -668,7 +721,14 @@ fn backup_current() -> Res<()> {
     let folder = paths::settings_out().join("backups");
     let fail = |e: std::io::Error| format!("{}: {e}", folder.display());
     fs::create_dir_all(&folder).map_err(fail)?;
-    fs::copy(&settings, folder.join(backup_name())).map_err(fail)?;
+    // Two saves in the same second keep both copies: the second one gets "-2" and so on.
+    let name = backup_name();
+    let stem = name.trim_end_matches(".json");
+    let target = std::iter::once(folder.join(&name))
+        .chain((2..).map(|n| folder.join(format!("{stem}-{n}.json"))))
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| folder.join(&name));
+    fs::copy(&settings, target).map_err(fail)?;
     let mut old: Vec<PathBuf> = fs::read_dir(&folder).map_err(fail)?.flatten().map(|e| e.path()).collect();
     old.retain(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("settings-") && n.ends_with(".json")));
     old.sort();
@@ -680,18 +740,12 @@ fn backup_current() -> Res<()> {
 
 fn save(flat: &Settings) -> Res<()> {
     let path = paths::settings_file();
-    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut nested = Map::new();
     nested.insert("version".into(), json!(1));
     if let Value::Object(sections) = generate::unflatten(flat)? {
         nested.extend(sections);
     }
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(fail)?;
-    }
-    let tmp = path.with_file_name("settings.json.tmp");
-    fs::write(&tmp, py::dumps_unicode(&Value::Object(nested), Some(2)) + "\n").map_err(fail)?;
-    fs::rename(&tmp, &path).map_err(fail)
+    sys::write_atomic(&path, (compat::dumps_unicode(&Value::Object(nested), Some(2)) + "\n").as_bytes())
 }
 
 /// Snapshot the risky keys and start the undo timer. A snapshot still waiting for a
@@ -708,7 +762,7 @@ fn arm_revert_timer(risky: &[&String], before: &Settings) -> Res<bool> {
             snapshot.insert((*key).clone(), before.get(*key).cloned().unwrap_or(Value::Null));
         }
     }
-    write_if_changed(&path, &(py::dumps(&Value::Object(snapshot), None) + "\n"))?;
+    write_if_changed(&path, &(compat::dumps(&Value::Object(snapshot), None) + "\n"))?;
     let (timer, service) = (format!("{REVERT_UNIT}.timer"), format!("{REVERT_UNIT}.service"));
     run(&["systemctl", "--user", "stop", &timer]);
     // A failed or still-loaded unit of the same name makes systemd-run refuse the new one.
@@ -767,7 +821,7 @@ fn patch_locked(changes: &Settings, arm_revert: bool) -> Res<Value> {
     }
     if errors.is_empty() && !changed.is_empty() {
         backup_current()?;
-        let risky: Vec<&String> = changed.iter().copied().filter(|k| schema.get(*k).and_then(|spec| spec.get("risk")).is_some_and(py::truthy)).collect();
+        let risky: Vec<&String> = changed.iter().copied().filter(|k| schema.get(*k).and_then(|spec| spec.get("risk")).is_some_and(compat::truthy)).collect();
         if !risky.is_empty() && arm_revert {
             if arm_revert_timer(&risky, &before)? {
                 confirm = Some(REVERT_SECONDS);
@@ -859,6 +913,27 @@ pub fn confirm() -> Res<Value> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hyprland_events_are_read_line_by_line() {
+        use std::io::Write;
+        use std::os::unix::net::UnixStream;
+        let (mut hypr, mut ours) = UnixStream::pair().unwrap();
+        // What was said before we started listening doesn't count.
+        hypr.write_all(b"configreloaded>>\nworkspace>>2\n").unwrap();
+        drain(&mut ours);
+        assert!(!wait_for_event(&mut ours, "configreloaded", Duration::from_millis(50)));
+        hypr.write_all(b"activewindow>>kitty,~\nconfigrel").unwrap();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            hypr.write_all(b"oaded>>\n").unwrap();
+            hypr
+        });
+        assert!(wait_for_event(&mut ours, "configreloaded", Duration::from_secs(2)));
+        drop(writer.join().unwrap());
+        // Hyprland gone: no wait.
+        assert!(!wait_for_event(&mut ours, "configreloaded", Duration::from_secs(2)));
+    }
+
     fn map(v: Value) -> Settings {
         v.as_object().unwrap().clone()
     }
@@ -872,9 +947,9 @@ mod tests {
         assert_eq!(validate("k", &json!(500), &int), Err("k: 500 is outside 24\u{2013}56".into()));
         assert_eq!(validate("k", &json!(true), &int), Err("k: expected a number".into()));
         let float = json!({"type": "float", "max": 1});
-        assert_eq!(py::dumps(&validate("k", &json!(1), &float).unwrap(), None), "1.0");
+        assert_eq!(compat::dumps(&validate("k", &json!(1), &float).unwrap(), None), "1.0");
         assert_eq!(validate("k", &json!(0.123456), &float), Ok(json!(0.1235)));
-        assert_eq!(validate("k", &json!(1.5), &float), Err("k: 1.5 is outside None\u{2013}1".into()));
+        assert_eq!(validate("k", &json!(1.5), &float), Err("k: 1.5 is above 1".into()));
         assert_eq!(validate("k", &json!("a\rb"), &json!({"type": "string"})), Err("k: must be a single line".into()));
         assert_eq!(validate("k", &json!(1), &json!({"type": "bool"})), Err("k: expected true/false".into()));
         let choice = json!({"type": "enum", "options": ["kitty", "foot"]});

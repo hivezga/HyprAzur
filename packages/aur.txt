@@ -1,4 +1,4 @@
-# Not in the official/CachyOS repos — built from the AUR with yay
+# Not in the official/CachyOS repos: system/apply.sh installs these with paru (or yay)
 app2unit
 hyprqt6engine
 bibata-cursor-theme

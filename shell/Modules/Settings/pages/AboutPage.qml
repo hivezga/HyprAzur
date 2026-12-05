@@ -13,13 +13,10 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var info: ({})
+  readonly property var info: aboutCli.data || ({})
 
-  Process {
-    running: true
-    command: [Paths.cli, "settings", "about"]
-    stdout: StdioCollector { onStreamFinished: { try { page.info = JSON.parse(text) } catch (e) {} } }
-  }
+  CliJson { id: aboutCli; command: [Paths.cli, "settings", "about"]; Component.onCompleted: run() }
+  CliErrorBanner { sources: [aboutCli] }
 
   function report() {
     const i = info

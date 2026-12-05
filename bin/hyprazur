@@ -65,7 +65,8 @@ theme_dir() {
 }
 
 theme_list() {
-  { ls -1 "$HYPRAZUR_PATH/themes" 2>/dev/null; ls -1 "$CONFIG/themes" 2>/dev/null; } | sort -u
+  # Either folder may be missing (no themes of your own yet): that is no error.
+  { ls -1 "$HYPRAZUR_PATH/themes" 2>/dev/null || true; ls -1 "$CONFIG/themes" 2>/dev/null || true; } | sort -u
 }
 
 theme_current() { cat "$CURRENT/theme.name" 2>/dev/null || echo everforest; }

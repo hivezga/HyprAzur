@@ -194,6 +194,14 @@ fi
 DONE+=(sleep)
 fi
 
+ask() {
+  # ask "question" -> 0 for yes. Dry runs answer no.
+  (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
+  local reply
+  read -r -p "    $1 [y/N] " reply
+  [[ $reply == [yY]* ]]
+}
+
 # ---------------------------------------------------------------- Phase 2 --
 if want packages; then
 step "Packages HyprAzur needs that may still be missing"
@@ -205,16 +213,31 @@ if (( ${#missing[@]} )); then
 else
   echo "    all installed"
 fi
+# AUR packages (app2unit launches every app): with the AUR helper CachyOS ships (paru), or yay.
+# The helper runs as you and asks for sudo itself.
+mapfile -t aur < <(grep -hvE '^\s*(#|$)' "$REPO/packages/aur.txt")
+aur_missing=()
+for p in "${aur[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || aur_missing+=("$p"); done
+helper=$(command -v paru || command -v yay || true)
+if (( ! ${#aur_missing[@]} )); then
+  echo "    AUR packages: all installed"
+elif [[ -z $helper ]]; then
+  echo "    !! no AUR helper (paru or yay) to install: ${aur_missing[*]}. Install paru, then run this again." >&2
+elif ask "Install from the AUR with $(basename "$helper"): ${aur_missing[*]}?"; then
+  run "$helper" -S --needed "${aur_missing[@]}"
+else
+  echo "    skipped: HyprAzur can't launch apps without app2unit. Later: $(basename "$helper") -S --needed ${aur_missing[*]}"
+fi
+# install.sh couldn't enable the session services whose packages weren't installed yet.
+if (( ! DRY )) && systemctl --user daemon-reload 2>/dev/null; then
+  for unit in hyprpolkitagent.service hypridle.service cliphist.service; do
+    if systemctl --user cat "$unit" >/dev/null 2>&1 && ! systemctl --user is-enabled -q "$unit" 2>/dev/null; then
+      run systemctl --user enable "$unit" || true
+    fi
+  done
+fi
 DONE+=(packages)
 fi
-
-ask() {
-  # ask "question" -> 0 for yes. Dry runs answer no.
-  (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
-  local reply
-  read -r -p "    $1 [y/N] " reply
-  [[ $reply == [yY]* ]]
-}
 
 if want faillock; then
 # Without options: Omarchy's values (10 attempts, 2-minute lockout). System Settings >
@@ -308,10 +331,12 @@ step "Boot splash: HyprAzur Plymouth theme${THEME:+ ($THEME)}"
 changed=0
 install_dir "$PLYMOUTH_SRC" /usr/share/plymouth/themes/hyprazur && changed=1
 if [[ $(plymouth-set-default-theme 2>/dev/null) == hyprazur ]]; then
-  if (( changed )) && ask "Rebuild the initramfs so the new splash shows at the next boot? (limine-mkinitcpio, ~1 min)"; then
+  if (( ! changed )); then
+    echo "    already the default splash"
+  elif ask "Rebuild the initramfs so the new splash shows at the next boot? (limine-mkinitcpio, ~1 min)"; then
     run sudo limine-mkinitcpio
   else
-    echo "    already the default splash"
+    echo "    not rebuilt: the new splash shows after the next initramfs rebuild (sudo limine-mkinitcpio)"
   fi
 elif ask "Make it the boot splash? (rebuilds the initramfs with limine-mkinitcpio, ~1 min)"; then
   run sudo plymouth-set-default-theme hyprazur
@@ -334,8 +359,25 @@ elif limine_themed || ask "Theme the Limine boot menu? (edits /boot/limine.conf,
     run sudo cp /boot/limine.conf "$original"
   fi
   run sudo cp /boot/limine.conf "$backup"
-  if ! run sudo "$CORE" system limine-theme "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}; then
+  # The backend runs as you on a copy (it lives in folders you can write to, so it never runs as
+  # root); only the finished files are installed with sudo, the config in one rename.
+  stage=$(mktemp -d)
+  themed=0
+  # shellcheck disable=SC2024 # the copy of limine.conf is meant to be yours
+  if (( DRY )); then
+    run "$CORE" system limine-theme "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"}
+    themed=1
+  elif sudo cat /boot/limine.conf >"$stage/limine.conf" \
+    && HYPRAZUR_BOOT="$stage" "$CORE" system limine-theme "$LIMINE_PNG" ${LIMINE_COLORS:+"$LIMINE_COLORS"} \
+    && run sudo install -m644 "$stage/hyprazur-limine.png" /boot/hyprazur-limine.png \
+    && run sudo install -m"$(sudo stat -c %a /boot/limine.conf)" "$stage/limine.conf" /boot/limine.conf.hyprazur-new \
+    && run sudo mv /boot/limine.conf.hyprazur-new /boot/limine.conf; then
+    themed=1
+  fi
+  rm -rf "$stage"
+  if (( ! themed )); then
     echo "    !! theming failed — restoring the previous limine.conf"
+    run sudo rm -f /boot/limine.conf.hyprazur-new
     run sudo cp "$backup" /boot/limine.conf
   elif ! run sudo limine-enroll-config; then
     echo "    !! enrolling failed — restoring the previous limine.conf"

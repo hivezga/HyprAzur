@@ -15,7 +15,7 @@ mod generate;
 mod hardware;
 mod pages;
 mod paths;
-mod py;
+mod compat;
 mod settings;
 mod sys;
 mod system;

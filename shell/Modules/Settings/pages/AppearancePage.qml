@@ -13,12 +13,12 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var themes: []
-  property string currentTheme: ""
+  readonly property var themes: Themes.list
+  readonly property string currentTheme: Themes.current
   property string modeFilter: "all"
   property bool showAllThemes: false
-  property var cursors: []
-  property var icons: []
+  readonly property var cursors: cursorsCli.data || []
+  readonly property var icons: iconsCli.data || []
   readonly property var filteredThemes: themes.filter(t => modeFilter === "all" || (modeFilter === "custom" ? t.custom : t.mode === modeFilter))
 
   // Open the theme editor on one of your themes ("" = a new theme).
@@ -40,28 +40,11 @@ ColumnLayout {
     return name.split(/[-_]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
   }
 
-  Process {
-    running: true
-    command: [Paths.cli, "theme", "list", "--json"]
-    stdout: StdioCollector { onStreamFinished: { try { page.themes = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    running: true
-    command: [Paths.cli, "settings", "list", "cursors"]
-    stdout: StdioCollector { onStreamFinished: { try { page.cursors = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    running: true
-    command: [Paths.cli, "settings", "list", "icons"]
-    stdout: StdioCollector { onStreamFinished: { try { page.icons = JSON.parse(text) } catch (e) {} } }
-  }
-  FileView {
-    path: Paths.state + "/current/theme.name"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: page.currentTheme = text().trim()
-  }
+  Component.onCompleted: { Themes.refresh(); cursorsCli.run(); iconsCli.run() }
+  CliJson { id: cursorsCli; command: [Paths.cli, "settings", "list", "cursors"] }
+  CliJson { id: iconsCli; command: [Paths.cli, "settings", "list", "icons"] }
+
+  CliErrorBanner { sources: [Themes, cursorsCli, iconsCli] }
 
   // ---- Theme ----------------------------------------------------------------
   SettingsGroup {

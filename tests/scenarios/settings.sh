@@ -2,7 +2,7 @@
 # Changing settings: a sequence of patch/set/reset/apply/revert commands in a home full of
 # stand-in programs that write down how they were called. usage: settings.sh <core> <work> <out>
 set -u
-CORE=$1; H=$2/home; OUTDIR=$3; REPO=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd); cd "$REPO"
+CORE=$1; H=$2/home; OUTDIR=$3; REPO=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd); cd "$REPO" || exit 1
 mkdir -p "$H/bin" "$H/.local/bin" "$H/.config/hypr" "$OUTDIR"
 cat > "$H/bin/stub" <<'STUB'
 #!/bin/sh

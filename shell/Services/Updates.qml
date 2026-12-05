@@ -32,7 +32,7 @@ Singleton {
         try {
           const d = JSON.parse(text)
           if (!d.error) { root.count = d.repo + d.aur; root.aur = d.aur; root.items = d.items || [] }
-        } catch (e) {}
+        } catch (e) { console.warn("Updates:", e) }
         root.checked = Date.now()
       }
     }

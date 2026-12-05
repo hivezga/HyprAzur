@@ -51,24 +51,18 @@ Scope {
     }
   }
 
-  Connections {
-    target: ShellState
-    function onCheatsheetOpenChanged() {
-      if (ShellState.cheatsheetOpen) {
-        if (!root.closing) root.onScreen = ShellState.targetScreenName()
-        root.closing = false
-        root.query = ""
-        load.running = true
-      } else {
-        root.closing = true
-        closeTimer.restart()
-      }
+  OverlayLifecycle {
+    id: lifecycle
+    open: ShellState.cheatsheetOpen
+    onOpened: wasClosing => {
+      if (!wasClosing) root.onScreen = ShellState.targetScreenName()
+      root.query = ""
+      load.running = true
     }
   }
   property string onScreen: ""
   // Stays up a moment after closing so it can fade out.
-  property bool closing: false
-  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+  readonly property bool closing: lifecycle.closing
 
   LazyLoader {
     active: ShellState.cheatsheetOpen || root.closing

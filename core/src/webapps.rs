@@ -4,7 +4,7 @@
 //! --app mode (no tabs or address bar). StartupWMClass matches the window Chromium makes,
 //! so the bar and launcher show the right icon.
 
-use crate::{paths, py, sys, Res};
+use crate::{paths, compat, sys, Res};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::fs;
@@ -32,9 +32,7 @@ const FALLBACKS: [&str; 9] = [
     "microsoft-edge-stable", "helium-browser", "thorium-browser",
 ];
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("built-in pattern")
-}
+use crate::sys::re;
 
 static SCHEME: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-zA-Z][a-zA-Z0-9+.-]*:"));
 static EXEC: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^Exec=(\S+)"));
@@ -54,9 +52,7 @@ fn data() -> PathBuf {
     paths::home().join(".local/share/hyprazur-webapps")
 }
 
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
+use crate::sys::text;
 
 /// Run a program for what it prints ("" if it isn't there, fails or takes too long).
 fn run(program: &str, args: &[&str]) -> String {
@@ -147,7 +143,7 @@ fn exec_arg(value: &str) -> String {
 // ---------------------------------------------------------------- browser --
 
 fn desktop_exec(desktop_id: &str) -> String {
-    let dirs = [apps(), PathBuf::from("/usr/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications")];
+    let dirs = [apps(), paths::system("/usr/share/applications"), paths::system("/var/lib/flatpak/exports/share/applications")];
     for file in dirs.iter().map(|d| d.join(desktop_id)).filter(|f| f.is_file()) {
         let Ok(bytes) = fs::read(&file) else { continue };
         if let Some(m) = EXEC.captures(&String::from_utf8_lossy(&bytes)) {
@@ -320,8 +316,17 @@ fn add(name: &str, url: &str, icon: Option<&str>, separate: bool, hidden: bool) 
     let b = browser()
         .ok_or("Web apps need a Chromium-based browser (Chromium, Chrome, Brave, Edge, Vivaldi). Install one first.")?;
     let app_id = Some(slug(name)).filter(|s| !s.is_empty()).unwrap_or_else(|| "webapp".into());
+    // "Gmail" and "gmail!" are the same app id: adding the second would replace the first and
+    // share its browser profile, so refuse instead. The same name again replaces the app (that is
+    // how its address or icon is changed).
+    let existing = fs::read_to_string(apps().join(format!("{PREFIX}{app_id}.desktop"))).ok();
+    let same_name = |content: &str| content.lines().any(|l| l.strip_prefix("Name=") == Some(desktop_escape(name).as_str()));
+    if let Some(content) = existing.filter(|content| !same_name(content)) {
+        let other = content.lines().find_map(|l| l.strip_prefix("Name=")).unwrap_or(&app_id).to_string();
+        return Err(format!("\"{other}\" already uses that name. Remove it first, or pick another name."));
+    }
     let icon_path = get_icon(&app_id, &url, icon)?;
-    let mut args = vec![py::str(&b["command"]), exec_arg(&format!("--app={url}"))];
+    let mut args = vec![compat::str(&b["command"]), exec_arg(&format!("--app={url}"))];
     if separate {
         let profile = data().join("profiles").join(&app_id);
         fs::create_dir_all(&profile).map_err(|e| format!("{}: {e}", profile.display()))?;
@@ -352,7 +357,7 @@ fn add(name: &str, url: &str, icon: Option<&str>, separate: bool, hidden: bool) 
     let dir = apps();
     let desktop = format!("{PREFIX}{app_id}.desktop");
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    fs::write(dir.join(&desktop), lines.join("\n") + "\n").map_err(|e| format!("{desktop}: {e}"))?;
+    sys::write_atomic(&dir.join(&desktop), (lines.join("\n") + "\n").as_bytes())?;
     run("update-desktop-database", &[&text(&dir)]);
     Ok(json!({"ok": true, "id": app_id, "desktop": desktop, "icon": icon_path, "browser": b["name"]}))
 }
@@ -391,11 +396,11 @@ pub fn main(args: &[String]) -> ExitCode {
     };
     match result {
         Ok(value) => {
-            println!("{}", py::dumps(&value, None));
+            println!("{}", compat::dumps(&value, None));
             ExitCode::SUCCESS
         }
         Err(message) => {
-            println!("{}", py::dumps(&json!({"ok": false, "error": message}), None));
+            println!("{}", compat::dumps(&json!({"ok": false, "error": message}), None));
             ExitCode::FAILURE
         }
     }

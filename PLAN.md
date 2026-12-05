@@ -54,26 +54,33 @@
 ## 3. Architecture
 
 ```
-HyprAzur/                      project source of truth (no GitHub until the rice is ready; local history per D8)
-├── docs/                      reference mirrors (read-only)
-├── packages/                  package lists: core.txt, desktop.txt, gaming.txt, optional.txt (replaces install-deps.sh)
+HyprAzur/                      project source of truth (github.com/hivezga/HyprAzur)
+├── core/                      the backend: one Rust binary (hyprazur-core) for settings, themes, hardware,
+│                              web apps, system assets; built or downloaded by install.sh
+├── bin/hyprazur               the CLI (bash): subcommands for theme, bg, settings, toggle, keys, update, …
 ├── default/                   HyprAzur-owned defaults → ~/.local/share/hyprazur/default
 │   ├── hypr/                  bootstrap.lua (package.path), looknfeel.lua, bindings/*.lua, windows.lua, apps/*.lua, autostart.lua
 │   ├── uwsm/                  env, env-hyprland (toolkit, cursor, NVIDIA vars)
+│   ├── settings/schema.json   every System Settings key (the backend generates files from it)
+│   ├── motion.json            one motion language for Hyprland and the shell
 │   ├── themed/                *.tpl templates for non-shell apps (hyprland borders, kitty, hyprlock, gtk.css, hyprqt6engine, btop, starship, fish)
-│   ├── systemd/user/          hyprazur-shell.service (only unit we write; the others ship with their packages)
+│   ├── systemd/user/          hyprazur-shell (+ -failed fallback), hyprazur-lock, hyprazur-eq, hyprazur-update-check, a hyprsunset drop-in
 │   └── <app>/                 base configs for each component
-├── config/                    thin user stubs → ~/.config (copied once, never overwritten)
+├── config/                    thin user stubs → ~/.config (an untouched stub follows HyprAzur's updates; an edited one is kept)
 ├── shell/                     HyprAzur Shell: our Quickshell (QML) desktop → ~/.local/share/hyprazur/shell
 │   ├── shell.qml              entry point (`quickshell -p …/shell`)
-│   ├── Commons/               Theme singleton (from colors.toml), Config singleton (shell.json), shared widgets
-│   ├── services/              wrappers around native Quickshell services (Pipewire, Networking, Bluetooth, Notifications, Mpris, Tray, Hyprland IPC)
-│   └── modules/               bar, launcher, menu, notifications, osd, lock, idle, panels, clipboard, wallpaper, polkit, cheatsheet
+│   ├── Commons/               Theme, Config, Paths singletons
+│   ├── Components/            shared controls (buttons, switches, rows, banners)
+│   ├── Services/              audio, network, Bluetooth, notifications, media, settings, stats, … (singletons)
+│   └── Modules/               bar, launcher, panels/control center, notifications, OSD, lock, overview, session, settings, …
 ├── themes/<name>/             colors.toml, backgrounds/, optional per-app overrides
-├── bin/hyprazur               a single CLI with subcommands (theme, bg, menu, update, toggle, keys) — not 482 scripts
-├── system/                    /etc drop-ins (applied with sudo via a reviewed script): scx_loader, sddm, udev
-├── migrations/                numbered, idempotent upgrade steps
-└── install.sh                 idempotent bootstrap: snapshot → packages → links → services
+├── system/                    apply.sh (asks for sudo itself): scx_loader, sleep, resolved, packages (incl. AUR), faillock,
+│                              SDDM, Plymouth, Limine, gaming; assets and /etc drop-ins
+├── migrations/                numbered, idempotent upgrade steps (see migrations/README.md)
+├── packages/                  core.txt, desktop.txt, gaming.txt (pacman), aur.txt (paru/yay)
+├── tests/                     golden + scenarios (backend), migrations, cli (bin/hyprazur); all run in CI
+├── docs/                      reference mirrors (read-only) and decision records
+└── install.sh                 idempotent user-level install: backend → atomic copy/link → stubs → services → migrations
 ```
 
 Principles:
@@ -230,10 +237,10 @@ Kept outside the shell (proven tools):
 | 6 Polish | ✅ SDDM theme (previewed in test mode) · ⏳ Plymouth + Limine themes applied by `system/apply.sh` (asks) | |
 | 7 Gaming | ✅ tearing for competitive titles, direct scanout, MangoHud theme · ⏳ packages via `system/apply.sh` (asks) | |
 
-| 8 System Settings | ✅ P1–P5: engine (`lib/settings.py`, schema, rollback on Hyprland errors), floating window with search, 22 pages, shortcut editor, display confirm/revert, login/boot theming via `apply.sh --theme` · ⏳ display import and the key recorder need a hands-on test | `python3 -m unittest discover -s lib/tests`, offscreen renders of every page, live `hyprctl getoption`/`configerrors` checks |
+| 8 System Settings | ✅ P1–P5: engine (`core/`, Rust since 2026-12-04; schema, rollback on Hyprland errors), floating window with search, 22 pages, shortcut editor, display confirm/revert, login/boot theming via `apply.sh --theme` · ⏳ display import and the key recorder need a hands-on test | `cargo test` + golden/scenario tests (`tests/`), offscreen renders of every page, live `hyprctl getoption`/`configerrors` checks |
 | 9 Tune-up (P6–P9) | ✅ help tooltips everywhere, honest Power page (boost/EPP readout, scheduler guide, lavd --autopower), package lists, faillock editor · ✅ Bar 2.0 (any edge, module layout editor, working themed tray, weather/privacy/recording/updates/keyboard modules) · ✅ App Rules, game library, Sound 2.0 (rename/hide/balance/profiles/cards off/boost/EQ) · ✅ Your Account (picture, name, password; lock + login screen) · ⏳ SDDM avatar and faillock rules need `apply.sh` | offscreen renders of every new page, live bar on all four edges, live EQ/WirePlumber round-trips, `hyprctl configerrors` |
 | 10 Android games | ❌ dropped 2026-12-02 (see D10); migration 0016 removes the user units | |
-| 11 Review vs ML4W / end-4 / HyDE (2026-10-08) | ✅ A safety: reload/crash-safe shell lock, hyprlock as its own unit, shell crash fallback + keybind revive, per-file user config isolation, verify-before-write settings, ordered/atomic/reviewed updates with a Qt-rebuild check, Lua/theme injection fixes, Privacy & Security page, sleep as a choice, NVIDIA detection fixes · ✅ B polish: ScriptModel lists, overlays pinned to their screen, no double layer animations, contrast tokens, exit animations, geometry follows Hyprland · ✅ C features: one motion language (default/motion.json for Hyprland + shell; Speed direction fixed), performance mode (auto for fullscreen games), pre-blurred hyprlock wallpaper, colors from the wallpaper, workspace overview, screen corners, notification groups/timestamps, launcher calculator + clipboard pictures, frozen-screen capture + better OCR, update-in-progress guard, media player picker/tint, grow-from-pointer wallpaper transition, per-window mute · ⏳ needs you: permission enforcement after a relogin, one sleep test, the shell lock after a reload | `python3 -m unittest discover -s lib/tests`, offscreen renders of every Settings page, `Hyprland --verify-config`, live screenshots |
+| 11 Review vs ML4W / end-4 / HyDE (2026-10-08) | ✅ A safety: reload/crash-safe shell lock, hyprlock as its own unit, shell crash fallback + keybind revive, per-file user config isolation, verify-before-write settings, ordered/atomic/reviewed updates with a Qt-rebuild check, Lua/theme injection fixes, Privacy & Security page, sleep as a choice, NVIDIA detection fixes · ✅ B polish: ScriptModel lists, overlays pinned to their screen, no double layer animations, contrast tokens, exit animations, geometry follows Hyprland · ✅ C features: one motion language (default/motion.json for Hyprland + shell; Speed direction fixed), performance mode (auto for fullscreen games), pre-blurred hyprlock wallpaper, colors from the wallpaper, workspace overview, screen corners, notification groups/timestamps, launcher calculator + clipboard pictures, frozen-screen capture + better OCR, update-in-progress guard, media player picker/tint, grow-from-pointer wallpaper transition, per-window mute · ⏳ needs you: permission enforcement after a relogin, one sleep test, the shell lock after a reload | `cargo test` + golden/scenario tests (`tests/`), offscreen renders of every Settings page, `Hyprland --verify-config`, live screenshots |
 
 Not verifiable from inside this session (need your hands): PAM unlock in the shell lock,
 Plymouth splash at boot, Limine menu at boot, scx_lavd vs BORE in a real game.

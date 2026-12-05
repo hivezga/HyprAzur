@@ -15,14 +15,10 @@ ColumnLayout {
 
   property bool hasTouchpad: false
 
-  Process {
-    running: true
+  CliJson {
     command: ["hyprctl", "devices", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { page.hasTouchpad = JSON.parse(text).mice.some(m => /touchpad|trackpad/i.test(m.name)) } catch (e) {}
-      }
-    }
+    onLoaded: data => page.hasTouchpad = (data.mice || []).some(m => /touchpad|trackpad/i.test(m.name))
+    Component.onCompleted: run()
   }
 
   SettingsGroup {

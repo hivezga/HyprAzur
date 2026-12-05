@@ -9,7 +9,7 @@ tests/golden/run.sh
 ```
 
 ```bash
-HYPRAZUR_BACKEND=rust tests/golden/run.sh theme
+tests/golden/run.sh theme      # only the cases whose name starts with "theme"
 ```
 
 - Every case runs in a throwaway home with an empty `PATH`, so nothing touches the running

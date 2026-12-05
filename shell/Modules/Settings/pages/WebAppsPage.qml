@@ -15,11 +15,13 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var apps: []
-  property var browserInfo: ({})
+  readonly property var apps: listCli.data || []
+  readonly property var browserInfo: browserCli.data || ({})
   property string busyId: ""
   property string message: ""
-  property string armed: ""              // web app waiting for a confirming Remove
+  property bool messageIsError: false
+  readonly property var armed: armer.armed   // web app waiting for a confirming Remove
+  ArmedConfirm { id: armer }
 
   // One click: name, address, icon (dashboard-icons slug).
   readonly property var popular: [
@@ -54,45 +56,41 @@ ColumnLayout {
 
   function idOf(name) { return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") }
   function installed(name) { return apps.some(a => a.id === idOf(name)) }
-  function refresh() { listProc.running = true }
+  function refresh() { listCli.run() }
 
   function add(name, url, icon, separate) {
-    if (addProc.running) return
+    if (addCli.loading) return
     busyId = idOf(name)
     message = ""
-    addProc.command = [Paths.cli, "webapp", "add", name, url].concat(icon ? ["--icon", icon] : [], separate ? ["--separate-profile"] : [])
-    addProc.running = true
+    messageIsError = false
+    addCli.command = [Paths.cli, "webapp", "add", name, url].concat(icon ? ["--icon", icon] : [], separate ? ["--separate-profile"] : [])
+    addCli.run()
   }
 
-  Component.onCompleted: { refresh(); browserProc.running = true }
+  Component.onCompleted: { refresh(); browserCli.run() }
 
-  Process {
-    id: listProc
-    command: [Paths.cli, "webapp", "list"]
-    stdout: StdioCollector { onStreamFinished: { try { page.apps = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    id: browserProc
-    command: [Paths.cli, "webapp", "browser"]
-    stdout: StdioCollector { onStreamFinished: { try { page.browserInfo = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    id: addProc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const r = JSON.parse(text)
-          page.message = r.ok ? "Added — find it in the launcher (SUPER + SPACE)." : (r.error || "Couldn't add it.")
-          if (r.ok) { page.newName = ""; page.newUrl = ""; page.newIcon = ""; page.newSeparate = false }
-        } catch (e) { page.message = "Couldn't add it." }
-        page.busyId = ""
-        page.refresh()
-      }
+  CliJson { id: listCli; command: [Paths.cli, "webapp", "list"] }
+  CliJson { id: browserCli; command: [Paths.cli, "webapp", "browser"] }
+  // Answers {"ok": false, "error": …} when it can't (e.g. a web app with that name exists).
+  CliJson {
+    id: addCli
+    onLoaded: {
+      page.message = "Added — find it in the launcher (SUPER + SPACE)."
+      page.messageIsError = false
+      page.newName = ""; page.newUrl = ""; page.newIcon = ""; page.newSeparate = false
+      page.busyId = ""
+      page.refresh()
     }
+    onFailed: error => { page.message = "Couldn't add it: " + error; page.messageIsError = true; page.busyId = ""; page.refresh() }
   }
   Process {
     id: removeProc
-    onExited: { page.armed = ""; page.refresh() }
+    stderr: StdioCollector { id: removeErr }
+    onExited: code => {
+      armer.disarm()
+      if (code !== 0) { page.message = "Couldn't remove it: " + (removeErr.text.trim().split("\n").pop() || "exit code " + code); page.messageIsError = true }
+      page.refresh()
+    }
   }
   Process {
     id: iconPicker
@@ -102,7 +100,7 @@ ColumnLayout {
 
   Banner {
     Layout.fillWidth: true
-    visible: page.browserInfo.command === undefined && !browserProc.running
+    visible: browserCli.data !== null && page.browserInfo.command === undefined
     icon: "󰀦"
     tint: Theme.orange
     text: "Web apps need a Chromium-based browser (Chromium, Chrome, Brave, Edge or Vivaldi). Install one under Software & Updates."
@@ -110,9 +108,12 @@ ColumnLayout {
   Banner {
     Layout.fillWidth: true
     visible: page.message !== ""
-    icon: "󰋼"
+    icon: page.messageIsError ? "󰀦" : "󰋼"
+    tint: page.messageIsError ? Theme.red : Theme.accent
     text: page.message
+    onDismissed: page.message = ""
   }
+  CliErrorBanner { sources: [listCli, browserCli] }
 
   // ---- popular -------------------------------------------------------------------
   SettingsGroup {
@@ -230,9 +231,9 @@ ColumnLayout {
       title: ""
       resettable: false
       PushButton {
-        text: addProc.running && page.busyId === page.idOf(page.newName) ? "Adding…" : "Add web app"
+        text: addCli.loading && page.busyId === page.idOf(page.newName) ? "Adding…" : "Add web app"
         primary: true
-        enabled: page.newName.trim() !== "" && page.newUrl.trim() !== "" && !addProc.running
+        enabled: page.newName.trim() !== "" && page.newUrl.trim() !== "" && !addCli.loading
         onClicked: page.add(page.newName.trim(), page.newUrl.trim(), page.newIcon, page.newSeparate)
       }
     }
@@ -262,7 +263,7 @@ ColumnLayout {
           text: page.armed === modelData.id ? (modelData.separateProfile ? "Remove + its logins?" : "Really remove?") : "Remove"
           destructive: true
           onClicked: {
-            if (page.armed !== modelData.id) { page.armed = modelData.id; disarm.restart(); return }
+            if (!armer.confirm(modelData.id)) return
             removeProc.command = [Paths.cli, "webapp", "remove", modelData.id]
             removeProc.running = true
           }
@@ -270,5 +271,4 @@ ColumnLayout {
       }
     }
   }
-  Timer { id: disarm; interval: 3000; onTriggered: page.armed = "" }
 }

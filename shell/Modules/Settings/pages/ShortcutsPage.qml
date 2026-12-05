@@ -19,6 +19,7 @@ ColumnLayout {
   property var bindings: []        // keybinds.json (written by Hyprland on every load)
   property var userBinds: []
   property string query: ""
+  property string dumpError: ""     // keybinds.json couldn't be read
 
   readonly property var overrides: Settings.get("keybinds.overrides") || ({})
   readonly property var custom: Settings.get("keybinds.custom") || []
@@ -38,7 +39,11 @@ ColumnLayout {
         const d = JSON.parse(text())
         page.bindings = d.bindings || []
         page.userBinds = d.user || []
-      } catch (e) {}
+        page.dumpError = ""
+      } catch (e) {
+        console.warn("ShortcutsPage: couldn't read keybinds.json:", e)
+        page.dumpError = "Couldn't read the shortcut list (" + Paths.state + "/keybinds.json): " + e
+      }
     }
   }
   Connections {
@@ -46,6 +51,14 @@ ColumnLayout {
     function onRevisionChanged() { reloadTimer.restart() }
   }
   Timer { id: reloadTimer; interval: 300; onTriggered: dump.reload() }
+  Banner {
+    Layout.fillWidth: true
+    visible: page.dumpError !== ""
+    icon: "󰀦"
+    tint: Theme.red
+    text: page.dumpError
+    onDismissed: page.dumpError = ""
+  }
 
   // ---- model -------------------------------------------------------------------
   // Workspace number rows (ws.goto.1 … ws.goto.10) collapse into one "family" row.

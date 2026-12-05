@@ -14,6 +14,7 @@ SettingsRow {
   StyledSwitch {
     id: sw
     checked: row.checked
+    accessibleName: row.title
     onToggled: c => {
       if (row.key !== "") Settings.set(row.key, c)
       row.toggled(c)

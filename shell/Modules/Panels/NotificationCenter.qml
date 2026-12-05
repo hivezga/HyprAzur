@@ -19,7 +19,7 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     StyledText { Layout.fillWidth: true; text: "Do not disturb"; color: Theme.foregroundDim }
-    StyledSwitch { checked: Notifs.dnd; onToggled: Notifs.toggleDnd() }
+    StyledSwitch { accessibleName: "Do not disturb"; checked: Notifs.dnd; onToggled: Notifs.toggleDnd() }
   }
 
   ColumnLayout {
