@@ -900,6 +900,18 @@ qt_rebuilds() {
   return 0
 }
 
+# version: "0.1.0" (VERSION), build: the commit, from git in a checkout or BUILD in a copy.
+hyprazur_version() { cat "$HYPRAZUR_PATH/VERSION" 2>/dev/null || echo unknown; }
+hyprazur_build() {
+  git -C "$HYPRAZUR_PATH" describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null \
+    || cat "$HYPRAZUR_PATH/BUILD" 2>/dev/null || true
+}
+version() {
+  local build
+  build=$(hyprazur_build)
+  echo "HyprAzur $(hyprazur_version)${build:+ ($build)}"
+}
+
 update_hyprazur() {
   # Pull the clone install.sh ran from and re-run it: it replaces HyprAzur's own files,
   # updates config stubs you haven't edited and runs new migrations. Your files stay.
@@ -955,6 +967,12 @@ update_review() {
   incoming=$(git -C "$src" log --oneline --no-decorate 'HEAD..@{upstream}' 2>/dev/null || true)
   if [[ -z $incoming ]]; then
     return 0
+  fi
+  local now next
+  now=$(hyprazur_version)
+  next=$(git -C "$src" show '@{upstream}:VERSION' 2>/dev/null | tr -d '[:space:]' || true)
+  if [[ -n $next && $next != "$now" ]]; then
+    echo "    HyprAzur $now -> $next (what changed: $src/CHANGELOG.md)"
   fi
   echo "    New in HyprAzur:"
   sed 's/^/      /' <<<"$incoming" | head -n 30
@@ -1056,6 +1074,7 @@ usage() {
   cat <<'EOF'
 hyprazur — HyprAzur control
 
+  version                              which HyprAzur this is (--version)
   settings [page]                      open System Settings (SUPER + I)
   settings get|set|reset|apply ...     change settings from scripts (see: settings help)
   theme list | current | set <name>    switch color theme (live)
@@ -1158,6 +1177,7 @@ case $cmd in
     hyprctl reload >/dev/null
     systemctl --user restart hyprazur-shell.service 2>/dev/null || true
     ;;
+  version|--version|-V) version ;;
   help|-h|--help) usage ;;
   *) usage; exit 1 ;;
 esac

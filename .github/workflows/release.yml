@@ -1,0 +1,47 @@
+# Publishes a HyprAzur release when a version tag (v0.1.0, ...) is pushed. The tag must match
+# VERSION, and the release notes are that version's section of CHANGELOG.md.
+# How to make one: docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "+$GITHUB_REF:$GITHUB_REF"
+          git checkout --quiet --detach "$GITHUB_REF"
+      - name: The tag matches VERSION and core/Cargo.toml
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -n1)
+          [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::tag $GITHUB_REF_NAME, but VERSION says $version"; exit 1; }
+          [[ $cargo == "$version" ]] || { echo "::error::core/Cargo.toml says $cargo, VERSION says $version"; exit 1; }
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md >notes.md
+          [[ -s notes.md ]] || { echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1; }
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "HyprAzur $VERSION" --notes-file notes.md

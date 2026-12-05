@@ -21,7 +21,7 @@ ColumnLayout {
   function report() {
     const i = info
     return [
-      `HyprAzur ${i.version} (${i.mode})`, `OS: ${i.os}, kernel ${i.kernel}`,
+      `HyprAzur ${i.version}${i.build ? ", build " + i.build : ""} (${i.mode})`, `OS: ${i.os}, kernel ${i.kernel}`,
       `Hyprland ${i.hyprland}, Quickshell ${i.quickshell}`, `CPU: ${i.cpu}`, `GPU: ${i.gpu}`,
       `Memory: ${i.memory}`, `Displays: ${i.displays}`, `Theme: ${i.theme}`
     ].join("\n")
@@ -68,6 +68,7 @@ ColumnLayout {
   SettingsGroup {
     title: "Software"
     InfoRow { anchor: "about.version"; title: "HyprAzur"; value: (page.info.version || "") + (page.info.mode ? "  ·  " + page.info.mode : "") }
+    InfoRow { title: "Build"; value: page.info.build || ""; visible: !!page.info.build }
     InfoRow { title: "Operating system"; value: page.info.os || "" }
     InfoRow { title: "Kernel"; value: page.info.kernel || "" }
     InfoRow { title: "Hyprland"; value: page.info.hyprland || "" }

@@ -515,10 +515,11 @@ fn about() -> Value {
     let installed = paths::hyprazur();
     let root = fs::canonicalize(&installed).unwrap_or_else(|_| installed.clone());
     let git = |args: &[&str]| if root.join(".git").exists() { first_line(&[&["git", "-C", &shown(&root)], args].concat()) } else { String::new() };
-    let mut version = git(&["describe", "--tags", "--always", "--dirty"]);
-    if version.is_empty() && root.join("VERSION").is_file() {
-        version = fs::read_to_string(root.join("VERSION")).unwrap_or_default().trim().to_string();
-    }
+    // The version is VERSION's; the build says which commit: from git in a checkout, else from
+    // the BUILD file install.sh writes. Only v* tags count (core-* are backend downloads).
+    let read = |name: &str| fs::read_to_string(root.join(name)).map(|t| t.trim().to_string()).unwrap_or_default();
+    let version = read("VERSION");
+    let build = Some(git(&["describe", "--tags", "--match", "v[0-9]*", "--always", "--dirty"])).filter(|b| !b.is_empty()).unwrap_or_else(|| read("BUILD"));
     let hyprctl = |args: &[&str]| -> Option<Value> { serde_json::from_str(&run(&[&["hyprctl"], args].concat(), 30)?.out).ok() };
     let (kernel, host) = uname();
     let os_release = fs::read_to_string("/etc/os-release").unwrap_or_default();
@@ -543,8 +544,9 @@ fn about() -> Value {
     let displays = hyprctl(&["monitors", "-j"]).and_then(|mons| mons.as_array()?.iter().map(display).collect::<Option<Vec<String>>>());
     let up = fs::read_to_string("/proc/uptime").ok().and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok());
     json!({
-        "mode": if installed.is_symlink() { format!("development (linked to {})", shown(&root)) } else { "installed copy".to_string() },
+        "mode": if installed.is_symlink() { format!("development (linked to {})", shown(&root).replacen(&shown(&paths::home()), "~", 1)) } else { "installed copy".to_string() },
         "version": if version.is_empty() { "unknown".to_string() } else { version },
+        "build": build,
         "updated": git(&["log", "-1", "--format=%cs"]),
         "hyprland": hyprctl(&["version", "-j"]).and_then(|v| v.get("tag").cloned()).unwrap_or(json!("")),
         "quickshell": first_line(&["qs", "--version"]).replace("Quickshell ", "").split(" (").next().unwrap_or(""),
