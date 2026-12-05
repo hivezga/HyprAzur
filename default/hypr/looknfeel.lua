@@ -97,7 +97,7 @@ hl.config({
   },
 })
 
--- Motion: one language with the shell (default/motion.json, checked by lib/tests):
+-- Motion: one language with the shell (default/motion.json, checked by core/src/generate.rs tests):
 -- azEase for everyday moves and fades, azArrive for arrivals (a small bounce), azExit
 -- for leaving. Windows and workspaces use springs in the default "springy" style.
 hl.curve("azEase", { type = "bezier", points = { { 0.33, 1 }, { 0.68, 1 } } })

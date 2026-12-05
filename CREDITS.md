@@ -68,5 +68,5 @@ is included in this repository; they're installed from your distribution's packa
 - Weather and city search from [Open-Meteo](https://open-meteo.com); the automatic location
   comes from [ipinfo.io](https://ipinfo.io)
 
-Everything else (the `hyprazur` command, the settings engine in `lib/`, HyprAzur Shell in
+Everything else (the `hyprazur` command, the backend in `core/`, HyprAzur Shell in
 `shell/`, the installer and the system setup) is HyprAzur's own, under the [MIT License](LICENSE).

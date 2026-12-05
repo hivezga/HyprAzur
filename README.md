@@ -53,7 +53,8 @@ The backend (`core/`, Rust) is built by `install.sh` when Rust is installed. Wit
 downloads the build GitHub made from the same source, and only if there is none does it offer
 to install Rust.
 
-Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (yay).
+Packages: `packages/*.txt` (official repos) and `packages/aur.txt` (AUR); `system/apply.sh` installs
+both (the AUR ones with paru or yay, after asking).
 
 ## Everyday keys
 

@@ -1,6 +1,6 @@
 # Moving HyprAzur to Rust: evaluation and plan
 
-Surveyed 2026-12-03 at commit `0919544`.
+Surveyed 2026-12-03 at commit `0919544`. **Outcome:** the backend was ported anyway (for maintainability), and Python was removed on 2026-12-04; see the table at the end.
 
 ## Verdict
 
