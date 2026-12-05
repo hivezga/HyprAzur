@@ -20,9 +20,9 @@ ColumnLayout {
   property string base: ""             // theme the colors (and wallpapers) came from
   property string picture: ""          // picture the palette came from (added as a wallpaper on save)
   property var c: ({})                 // the palette being edited
-  property var themes: []
+  readonly property var themes: Themes.list
   property string status: ""
-  property bool busy: saveProc.running || wallProc.running || applyProc.running || imageProc.running
+  property bool busy: saveProc.running || wallProc.running || applyProc.running || imageCli.loading
 
   readonly property string slug: isNew ? name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) : editing
   readonly property bool isNew: editing === ""
@@ -53,43 +53,34 @@ ColumnLayout {
   function pretty(n) { return n.split(/[-_]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") }
   function set(key, value) { const n = Object.assign({}, c); n[key] = value; c = n }
   function load(theme) {
-    colorsProc.command = [Paths.cli, "theme", "colors", theme]
-    colorsProc.running = true
+    colorsCli.command = [Paths.cli, "theme", "colors", theme]
+    colorsCli.run()
   }
 
   Component.onCompleted: {
-    listProc.running = true
+    Themes.refresh()
     if (isNew) { name = ""; base = currentFile.text().trim() || "everforest"; load(base) }
     else { name = pretty(editing); base = editing; load(editing) }
   }
 
   FileView { id: currentFile; path: Paths.state + "/current/theme.name"; blockLoading: true; printErrors: false }
-  Process {
-    id: listProc
-    command: [Paths.cli, "theme", "list", "--json"]
-    stdout: StdioCollector { onStreamFinished: { try { page.themes = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    id: colorsProc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const all = JSON.parse(text)
-          const out = {}
-          for (const k of page.keys) if (all[k]) out[k] = all[k]
-          page.c = out
-        } catch (e) {}
-      }
+  CliJson {
+    id: colorsCli
+    onLoaded: all => {
+      const out = {}
+      for (const k of page.keys) if (all[k]) out[k] = all[k]
+      page.c = out
     }
   }
   Process {
     id: picker
     command: ["zenity", "--file-selection", "--title=A picture to take the colors from", "--file-filter=Images | *.png *.jpg *.jpeg *.webp"]
-    stdout: StdioCollector { onStreamFinished: { const f = text.trim(); if (f) { page.picture = f; imageProc.command = [Paths.cli, "theme", "from-image", f, page.c.mode || "dark"]; imageProc.running = true } } }
+    stdout: StdioCollector { onStreamFinished: { const f = text.trim(); if (f) { page.picture = f; imageCli.command = [Paths.cli, "theme", "from-image", f, page.c.mode || "dark"]; imageCli.run() } } }
   }
-  Process {
-    id: imageProc
-    stdout: StdioCollector { onStreamFinished: { try { page.c = JSON.parse(text); page.status = "Colors taken from the picture — adjust anything you like." } catch (e) { page.status = "Couldn't read that picture." } } }
+  CliJson {
+    id: imageCli
+    onLoaded: data => { page.c = data; page.status = "Colors taken from the picture — adjust anything you like." }
+    onFailed: error => page.status = "Couldn't read that picture: " + error
   }
   Process {
     id: wallPicker
@@ -112,7 +103,7 @@ ColumnLayout {
     onExited: code => {
       if (code !== 0) { page.status = saveErr.text.replace(/^hyprazur: /, "").trim() || "Couldn't save the theme."; return }
       ShellState.themeEditTarget = page.slug
-      listProc.running = true
+      Themes.refresh()
       if (page.picture) {
         wallProc.command = [Paths.cli, "theme", "add-wallpaper", page.slug, page.picture]
         page.picture = ""
@@ -122,11 +113,11 @@ ColumnLayout {
   }
   Process {
     id: wallProc
-    onExited: { page.status = "Wallpaper added."; if (!saveProc.running) page.afterSave() }
+    onExited: code => { page.status = code === 0 ? "Wallpaper added." : "Couldn't add the wallpaper."; if (!saveProc.running) page.afterSave() }
   }
   Process {
     id: applyProc
-    onExited: page.status = "Saved and applied."
+    onExited: code => page.status = code === 0 ? "Saved and applied." : "Saved, but couldn't apply it."
   }
   function afterSave() {
     if (applyAfter) { applyAfter = false; applyProc.command = [Paths.cli, "theme", "set", slug]; applyProc.running = true }
@@ -251,6 +242,7 @@ ColumnLayout {
     icon: "󰋼"
     text: page.status
   }
+  CliErrorBanner { sources: [colorsCli, Themes] }
 
   // ---- identity -----------------------------------------------------------------
   SettingsGroup {
@@ -277,7 +269,7 @@ ColumnLayout {
       title: "Take the colors from a picture"
       help: "Picks a background, text, accent and all the colors from an image — a wallpaper you love, a photo, album art. The picture becomes the theme's wallpaper."
       subtitle: page.picture ? page.picture.split("/").pop() : "Any image; dark or light follows the setting below"
-      buttonText: imageProc.running ? "Reading…" : "Choose…"
+      buttonText: imageCli.loading ? "Reading…" : "Choose…"
       onPressed: picker.running = true
     }
     SegmentedRow {

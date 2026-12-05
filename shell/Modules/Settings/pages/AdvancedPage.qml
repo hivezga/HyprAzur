@@ -13,7 +13,7 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var options: []
+  readonly property var options: optCli.data || []
   property string query: ""
   readonly property var changed: Settings.get("advanced.hyprland") || ({})
   readonly property var env: Settings.get("env.extra") || ({})
@@ -24,14 +24,19 @@ ColumnLayout {
   }
   property string newEnvName: ""
   property string newEnvValue: ""
-  property bool confirmReset: false
+  readonly property bool confirmReset: resetArm.armed === "reset"
+  ArmedConfirm { id: resetArm }
 
-  Process {
-    id: optProc
-    running: true
-    command: [Paths.cli, "settings", "hypr-options"]
-    stdout: StdioCollector { onStreamFinished: { try { page.options = JSON.parse(text) } catch (e) {} } }
+  CliJson { id: optCli; command: [Paths.cli, "settings", "hypr-options"]; Component.onCompleted: run() }
+  // Settings re-read once the reset has rewritten settings.json (a backup is kept).
+  CliJson {
+    id: resetCli
+    command: [Paths.cli, "settings", "reset", "--all"]
+    expectJson: false
+    onLoaded: { Config.reloadUser(); Settings.refresh() }
+    onFailed: { Config.reloadUser(); Settings.refresh() }
   }
+  CliErrorBanner { sources: [optCli, resetCli] }
 
   function setOption(name, value) {
     const next = Object.assign({}, changed)
@@ -179,13 +184,7 @@ ColumnLayout {
       subtitle: page.confirmReset ? "Click again to reset everything to the HyprAzur defaults" : "A backup of the current file is kept in ~/.local/state/hyprazur/settings/backups"
       buttonText: page.confirmReset ? "Reset everything" : "Reset…"
       destructive: true
-      onPressed: {
-        if (!page.confirmReset) { page.confirmReset = true; return }
-        page.confirmReset = false
-        Quickshell.execDetached([Paths.cli, "settings", "reset", "--all"])
-        resetRefresh.restart()
-      }
-      Timer { id: resetRefresh; interval: 1500; onTriggered: { Config.reloadUser(); Settings.refresh() } }
+      onPressed: if (resetArm.confirm("reset")) resetCli.run()
     }
   }
 }

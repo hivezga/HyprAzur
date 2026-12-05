@@ -38,14 +38,33 @@ Scope {
   Process {
     id: lockoutProc
     command: [Paths.cli, "lockout-status"]
-    stdout: StdioCollector { onStreamFinished: root.lockout = text.trim() }
+    stdout: StdioCollector { onStreamFinished: root.lockoutSaid(text.trim()) }
   }
-  // pam_faillock countdown: checked after a failed attempt, then while it lasts.
+  // pam_faillock countdown: asked after a failed attempt, then counted down here from
+  // the time it gave ("locked for 9 min 41 s"), and asked once more when that runs out.
+  property string _lockoutText: ""
+  property real _unlockAt: 0       // ms since epoch, 0 = unknown
+  readonly property var _waitPattern: /(?:(\d+) min )?(\d+) s\b/
+  function lockoutSaid(t) {
+    const m = t.match(_waitPattern)
+    _lockoutText = t
+    _unlockAt = m ? Date.now() + (parseInt(m[1] || "0") * 60 + parseInt(m[2])) * 1000 : 0
+    renderLockout()
+  }
+  function renderLockout() {
+    if (!_unlockAt) { lockout = _lockoutText; return }
+    const total = Math.max(0, Math.ceil((_unlockAt - Date.now()) / 1000))
+    const mins = Math.floor(total / 60), secs = total % 60
+    lockout = _lockoutText.replace(_waitPattern, mins > 0 ? `${mins} min ${String(secs).padStart(2, "0")} s` : `${secs} s`)
+  }
   Timer {
     interval: 1000
     repeat: true
     running: (root.locked || root.previewing) && root.lockout !== ""
-    onTriggered: lockoutProc.running = true
+    onTriggered: {
+      if (root._unlockAt && Date.now() < root._unlockAt) root.renderLockout()
+      else lockoutProc.running = true      // over, or no time to count down: ask again
+    }
   }
   onPreviewingChanged: if (previewing) lockoutProc.running = true
 

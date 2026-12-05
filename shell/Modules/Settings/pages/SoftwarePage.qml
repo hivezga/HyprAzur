@@ -14,7 +14,7 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var info: ({ sets: {}, lastUpgrade: "", migrations: [] })
+  readonly property var info: infoCli.data || ({ sets: {}, lastUpgrade: "", migrations: [] })
   property var upd: null
   property var results: []
   property string query: ""
@@ -25,45 +25,37 @@ ColumnLayout {
 
   function loadInfo(names) {
     const todo = names.filter(n => !(n in pkgInfo))
-    if (!todo.length || infoQuery.running) return
-    infoQuery.command = [Paths.cli, "settings", "pkg-info"].concat(todo.slice(0, 300))
-    infoQuery.running = true
+    if (!todo.length || pkgCli.loading) return
+    pkgCli.command = [Paths.cli, "settings", "pkg-info"].concat(todo.slice(0, 300))
+    pkgCli.run()
   }
 
-  function refresh() { infoProc.running = true; updProc.running = true }
+  function refresh() { infoCli.run(); checkUpdates() }
+  function checkUpdates() { upd = null; updCli.run() }
   Component.onCompleted: refresh()
 
-  Process {
-    id: infoProc
-    command: [Paths.cli, "settings", "software"]
-    stdout: StdioCollector { onStreamFinished: { try { page.info = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    id: updProc
+  CliJson { id: infoCli; command: [Paths.cli, "settings", "software"] }
+  CliJson {
+    id: updCli
     command: [Paths.cli, "settings", "updates"]
-    onStarted: page.upd = null
-    stdout: StdioCollector { onStreamFinished: { try { page.upd = JSON.parse(text) } catch (e) { page.upd = { repo: 0, aur: 0, packages: [] } } } }
+    onLoaded: data => page.upd = data
+    onFailed: error => page.upd = { error: error, repo: 0, aur: 0, items: [] }
   }
-  Process {
-    id: infoQuery
-    stdout: StdioCollector { onStreamFinished: { try { page.pkgInfo = Object.assign({}, page.pkgInfo, JSON.parse(text)) } catch (e) {} } }
-  }
-  Process {
-    id: searchProc
-    stdout: StdioCollector { onStreamFinished: { try { page.results = JSON.parse(text) } catch (e) { page.results = [] } } }
-  }
+  CliJson { id: pkgCli; onLoaded: data => page.pkgInfo = Object.assign({}, page.pkgInfo, data) }
+  CliJson { id: searchCli; onLoaded: data => page.results = data; onFailed: page.results = [] }
+  CliErrorBanner { sources: [infoCli, pkgCli, searchCli] }
   Process {
     id: migrateProc
     command: [Paths.cli, "migrate"]
     stdout: StdioCollector { onStreamFinished: page.migrateLog = text.trim() || "Nothing to do." }
-    onExited: infoProc.running = true
+    onExited: infoCli.run()
   }
 
   function search() {
     const words = query.trim().split(/\s+/).filter(w => /^[\w.+-]+$/.test(w))
     if (!words.length) { results = []; return }
-    searchProc.command = [Paths.cli, "settings", "pkg-search"].concat(words)
-    searchProc.running = true
+    searchCli.command = [Paths.cli, "settings", "pkg-search"].concat(words)
+    searchCli.run()
   }
 
   SettingsGroup {
@@ -80,7 +72,7 @@ ColumnLayout {
              : (page.upd.repo + page.upd.aur) + " updates available" + (page.upd.aur ? ` (${page.upd.aur} from the AUR)` : "")
       subtitle: page.info.lastUpgrade ? "Last updated " + page.info.lastUpgrade : ""
       resettable: false
-      PushButton { text: "Check again"; enabled: !updProc.running; onClicked: updProc.running = true }
+      PushButton { text: "Check again"; enabled: !updCli.loading; onClicked: page.checkUpdates() }
       PushButton { text: "Update…"; primary: true; onClicked: Cli.term([Paths.cli, "update"], { hold: true }) }
     }
     SettingsRow {
@@ -180,7 +172,7 @@ ColumnLayout {
         onTextChanged: page.query = text
         onCommitted: page.search()
       }
-      PushButton { text: searchProc.running ? "Searching…" : "Search"; enabled: !searchProc.running; onClicked: page.search() }
+      PushButton { text: searchCli.loading ? "Searching…" : "Search"; enabled: !searchCli.loading; onClicked: page.search() }
     }
     Repeater {
       model: page.results

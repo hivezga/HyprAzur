@@ -21,15 +21,15 @@ IconButton {
     anchors.right: parent.right
     anchors.topMargin: 2
     anchors.rightMargin: 1
-    width: Math.max(14, badge.implicitWidth + 6)
-    height: 14
-    radius: 7
+    width: Math.max(height, badge.implicitWidth + 6)
+    height: Math.round(14 * Theme.fontScale)
+    radius: height / 2
     color: Theme.accent
     StyledText {
       id: badge
       anchors.centerIn: parent
       text: Notifs.count > 9 ? "9+" : Notifs.count
-      font.pixelSize: 9
+      font.pixelSize: Math.round(9 * Theme.fontScale)
       font.weight: Font.Bold
       color: Theme.onAccent
     }

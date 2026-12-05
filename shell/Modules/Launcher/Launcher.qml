@@ -17,12 +17,12 @@ Scope {
   property int selected: 0
   property var backStack: []
 
-  property var themes: []
-  property var wallpapers: []
+  readonly property var themes: Themes.list
+  readonly property var wallpapers: Wallpapers.files
   property var clips: []
   property var emojis: []
-  property string currentTheme: ""
-  property string currentWallpaper: ""
+  readonly property string currentTheme: Themes.current
+  readonly property string currentWallpaper: Wallpapers.current
 
   // Apps show as a grid of big icons until you type; typing switches to a ranked list.
   readonly property bool appGrid: mode === "apps" && query.trim() === ""
@@ -43,17 +43,15 @@ Scope {
   })
 
   property string onScreen: ""
-  onOpenChanged: {
-    if (open) {
-      if (!closing) onScreen = ShellState.targetScreenName()
-      closing = false
-      backStack = []
-      openedAt = Date.now()
-      keyedAt = openedAt      // rows appearing under a still pointer don't select
-      reset()
-    } else {
-      closing = true
-      closeTimer.restart()
+  OverlayLifecycle {
+    id: lifecycle
+    open: root.open
+    onOpened: wasClosing => {
+      if (!wasClosing) root.onScreen = ShellState.targetScreenName()
+      root.backStack = []
+      root.openedAt = Date.now()
+      root.keyedAt = root.openedAt      // rows appearing under a still pointer don't select
+      root.reset()
     }
   }
   onModeChanged: if (open) { keyedAt = Date.now(); reset() }
@@ -62,36 +60,19 @@ Scope {
   function reset() {
     query = ""
     selected = 0
-    if (mode === "theme") themeProc.running = true
-    else if (mode === "wallpaper") { wallProc.running = true; currentBgProc.running = true }
-    else if (mode === "clipboard") clipProc.running = true
+    if (mode === "theme") Themes.refresh()
+    else if (mode === "wallpaper") Wallpapers.refresh()
+    else if (mode === "clipboard") loadClips()
   }
 
   // ---------------------------------------------------------------- data --
 
-  Process {
-    id: themeProc
-    command: [Paths.cli, "theme", "list", "--json"]
-    stdout: StdioCollector {
-      onStreamFinished: { try { root.themes = JSON.parse(text) } catch (e) { root.themes = [] } }
-    }
-  }
-  FileView {
-    path: Paths.state + "/current/theme.name"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.currentTheme = text().trim()
-  }
-  Process {
-    id: wallProc
-    command: [Paths.cli, "bg", "list"]
-    stdout: StdioCollector { onStreamFinished: root.wallpapers = text.split("\n").filter(l => l) }
-  }
-  Process {
-    id: currentBgProc
-    command: ["readlink", "-f", Paths.background]
-    stdout: StdioCollector { onStreamFinished: root.currentWallpaper = text.trim() }
+  // A Process ignores `running = true` while it's already running, so each of these
+  // remembers a request that came in meanwhile and runs it once the current one exits.
+  property bool _clipsAgain: false
+  function loadClips() {
+    if (clipProc.running) { _clipsAgain = true; return }
+    clipProc.running = true
   }
   Process {
     id: clipProc
@@ -100,23 +81,50 @@ Scope {
       onStreamFinished: {
         root.clips = text.split("\n").filter(l => l).slice(0, 200)
         const ids = root.clips.filter(c => c.includes("\t[[ binary data")).map(c => c.split("\t")[0]).filter(id => /^\d+$/.test(id)).slice(0, 40)
-        thumbProc.command = ["sh", "-c", 'mkdir -p "$1" && chmod 700 "$1" && cd "$1" && shift && for id; do [ -s "$id.png" ] || cliphist decode "$id" > "$id.png"; done', "sh", root.thumbDir].concat(ids)
-        thumbProc.running = true
+        root.decodeThumbs(ids)
       }
     }
+    onRunningChanged: if (!running && root._clipsAgain) { root._clipsAgain = false; Qt.callLater(root.loadClips) }
   }
   // Pictures in the history, decoded once into a private folder that's gone at logout.
   readonly property string thumbDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hyprazur-clipboard"
   property int thumbsReady: 0
-  Process { id: thumbProc; onExited: root.thumbsReady++ }
+  property var _thumbNext: null
+  function decodeThumbs(ids) {
+    const command = ["sh", "-c", 'mkdir -p "$1" && chmod 700 "$1" && cd "$1" && shift && for id; do [ -s "$id.png" ] || cliphist decode "$id" > "$id.png"; done', "sh", root.thumbDir].concat(ids)
+    if (thumbProc.running) { _thumbNext = command; return }
+    thumbProc.command = command
+    thumbProc.running = true
+  }
+  Process {
+    id: thumbProc
+    onExited: root.thumbsReady++
+    onRunningChanged: {
+      if (running || root._thumbNext === null) return
+      const next = root._thumbNext
+      root._thumbNext = null
+      Qt.callLater(() => { thumbProc.command = next; thumbProc.running = true })
+    }
+  }
   // Delete forgets the selected copy (cliphist matches the whole listed line).
+  // Deletes queue up, so pressing Delete twice quickly forgets both.
+  property var _forgetQueue: []
+  property bool _forgetting: false     // (Process.running turns true only once it has started)
   function forgetClip(line) {
     const id = line.split("\t")[0]
     if (!/^\d+$/.test(id)) return
+    _forgetQueue = _forgetQueue.concat([id])
+    if (!_forgetting) _forgetNext()
+  }
+  function _forgetNext() {
+    if (!_forgetQueue.length) { _forgetting = false; loadClips(); return }
+    _forgetting = true
+    const id = _forgetQueue[0]
+    _forgetQueue = _forgetQueue.slice(1)
     forgetProc.command = ["sh", "-c", 'cliphist list | grep -m1 "^$1	" | cliphist delete; rm -f "$2/$1.png"', "sh", id, root.thumbDir]
     forgetProc.running = true
   }
-  Process { id: forgetProc; onExited: clipProc.running = true }
+  Process { id: forgetProc; onRunningChanged: if (!running) Qt.callLater(root._forgetNext) }
   FileView {
     path: Quickshell.shellDir + "/assets/emoji.json"
     onLoaded: { try { root.emojis = JSON.parse(text()) } catch (e) { root.emojis = [] } }
@@ -145,7 +153,12 @@ Scope {
       if (isNaN(n)) throw "number"
       return n
     }
-    function power() { const b = primary(); return peek() === "^" ? (take(), Math.pow(b, power())) : b }
+    function power() {
+      const b = primary()
+      if (peek() !== "^") return b
+      take()
+      return Math.pow(b, power())
+    }
     function product() {
       let v = power()
       while (peek() === "*" || peek() === "/" || peek() === "%") {
@@ -257,7 +270,7 @@ Scope {
         image: p,
         current: p === currentWallpaper,
         keepOpen: true,
-        run: () => { Cli.hyprazur(["bg", "set", p]); root.currentWallpaper = p }
+        run: () => Wallpapers.set(p)
       }))
     } else if (mode === "emoji") {
       return emojis.filter(e => !q || e[1].includes(q)).slice(0, 150).map(e => ({
@@ -315,8 +328,7 @@ Scope {
   // -------------------------------------------------------------- window --
 
   // Stays up a moment after closing so it can fade out.
-  property bool closing: false
-  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+  readonly property bool closing: lifecycle.closing
 
   LazyLoader {
     active: root.open || root.closing

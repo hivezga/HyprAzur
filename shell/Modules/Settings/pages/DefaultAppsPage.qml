@@ -13,27 +13,20 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var roles: ({})
-  property var terminals: []
+  readonly property var roles: appsCli.data || ({})
+  readonly property var terminals: termCli.data || []
 
-  function refresh() { appsProc.running = true }
-  Component.onCompleted: { refresh(); termProc.running = true }
+  function refresh() { appsCli.run() }
+  Component.onCompleted: { refresh(); termCli.run() }
 
-  Process {
-    id: appsProc
-    command: [Paths.cli, "settings", "default-apps"]
-    stdout: StdioCollector { onStreamFinished: { try { page.roles = JSON.parse(text) } catch (e) {} } }
-  }
-  Process {
-    id: termProc
-    command: [Paths.cli, "settings", "terminals"]
-    stdout: StdioCollector { onStreamFinished: { try { page.terminals = JSON.parse(text) } catch (e) {} } }
-  }
-  Process { id: setProc; onExited: page.refresh() }
+  CliJson { id: appsCli; command: [Paths.cli, "settings", "default-apps"] }
+  CliJson { id: termCli; command: [Paths.cli, "settings", "terminals"] }
+  CliJson { id: setCli; expectJson: false; onLoaded: page.refresh(); onFailed: page.refresh() }
+  CliErrorBanner { sources: [appsCli, termCli, setCli] }
 
   function setDefault(role, id) {
-    setProc.command = [Paths.cli, "settings", "set-default", role, id]
-    setProc.running = true
+    setCli.command = [Paths.cli, "settings", "set-default", role, id]
+    setCli.run()
   }
 
   component RoleRow: ChoiceRow {

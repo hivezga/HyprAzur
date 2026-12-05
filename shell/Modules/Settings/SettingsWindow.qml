@@ -42,7 +42,10 @@ Item {
     blockLoading: true
     printErrors: false
     atomicWrites: true
-    onLoaded: { try { root.lastPage = JSON.parse(text()).page || "" } catch (e) {} }
+    onLoaded: {
+      try { root.lastPage = JSON.parse(text()).page || "" }
+      catch (e) { console.warn("SettingsWindow: ignoring unreadable settings-ui.json:", e) }
+    }
   }
   function saveLastPage(id) {
     lastPage = id
@@ -152,7 +155,7 @@ Item {
             text: "Restart the shell to finish applying this change. The bar and this window reload."
             actionText: "Restart shell"
             onAction: Quickshell.execDetached(["systemd-run", "--user", "--quiet", "sh", "-c",
-              `systemctl --user restart hyprazur-shell.service; sleep 1.5; "${Paths.cli}" settings ${root.page}`])
+              'systemctl --user restart hyprazur-shell.service; sleep 1.5; "$1" settings ${2:+"$2"}', "sh", Paths.cli, root.page])
             onDismissed: Settings.restartShell = false
           }
           Banner {

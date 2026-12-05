@@ -17,6 +17,18 @@ Rectangle {
 
   readonly property int current: options.findIndex(o => o.value === value)
 
+  // Tab focuses it; Left/Right pick the neighbouring segment.
+  function step(d) {
+    const n = Math.max(0, Math.min(options.length - 1, current + d))
+    if (options[n] && n !== current) activated(options[n].value)
+  }
+  activeFocusOnTab: enabled && visible
+  Keys.onLeftPressed: step(-1)
+  Keys.onRightPressed: step(1)
+  Accessible.role: Accessible.PageTabList
+  Accessible.name: current >= 0 ? String(options[current].label) : ""
+  Accessible.focusable: true
+
   // Sliding highlight behind the selected segment.
   Rectangle {
     visible: root.current >= 0
@@ -66,4 +78,5 @@ Rectangle {
       }
     }
   }
+  FocusRing {}
 }

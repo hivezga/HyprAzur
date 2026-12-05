@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Components
 
 // Hover tooltip for a bar module. Fills its parent without taking clicks.
 //   BarTooltip { bar: root.bar; title: "Steam"; text: "Online" }
@@ -20,13 +21,13 @@ Item {
   // The popup window exists only while shown (one per module per bar would otherwise
   // sit in memory all the time), and fades out before it goes.
   property bool open: false
-  property bool closing: false
+  OverlayLifecycle { id: lifecycle; open: root.open }
+  readonly property bool closing: lifecycle.closing
   onWantedChanged: {
     if (wanted) showTimer.restart()
-    else { showTimer.stop(); if (open) { open = false; closing = true; closeTimer.restart() } }
+    else { showTimer.stop(); open = false }
   }
-  Timer { id: showTimer; interval: 450; onTriggered: if (root.wanted && root.bar) { root.closing = false; root.open = true } }
-  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
+  Timer { id: showTimer; interval: 450; onTriggered: if (root.wanted && root.bar) root.open = true }
 
   LazyLoader {
     active: root.open || root.closing

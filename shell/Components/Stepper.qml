@@ -24,6 +24,18 @@ Rectangle {
     if (next !== value) changed(Number(next.toFixed(decimals)))
   }
 
+  // Tab focuses it; arrow keys step the value.
+  activeFocusOnTab: enabled && visible
+  Keys.onLeftPressed: bump(-1)
+  Keys.onDownPressed: bump(-1)
+  Keys.onRightPressed: bump(1)
+  Keys.onUpPressed: bump(1)
+  Accessible.role: Accessible.SpinBox
+  Accessible.name: value.toFixed(decimals) + suffix
+  Accessible.focusable: true
+  Accessible.onIncreaseAction: bump(1)
+  Accessible.onDecreaseAction: bump(-1)
+
   RowLayout {
     id: row
     anchors.fill: parent
@@ -68,4 +80,5 @@ Rectangle {
     onWheel: w => { const n = notches.take(w.angleDelta.y); if (n) root.bump(n > 0 ? 1 : -1) }
   }
   WheelSteps { id: notches }
+  FocusRing {}
 }

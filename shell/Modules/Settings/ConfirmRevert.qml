@@ -24,12 +24,31 @@ Scope {
       root.secondsLeft = Math.max(0, Math.ceil((Settings.confirmUntil - Date.now()) / 1000))
       if (root.secondsLeft === 0) {
         Settings.confirmUntil = 0
-        revertedRefresh.start()
+        root.awaitRevert()
       }
     }
   }
-  // The timer-driven revert rewrites settings.json; pick it up.
-  Timer { id: revertedRefresh; interval: 1500; onTriggered: { Config.reloadUser(); Settings.refresh() } }
+  // The timer-driven revert rewrites settings.json: wait until it has, then re-read what
+  // Hyprland runs with. Config's file watch normally sees the rewrite; re-reading every
+  // half second covers a watch lost to the atomic rename. Gives up after 15 s.
+  property string _before: ""
+  property real _waitUntil: 0
+  function awaitRevert() {
+    _before = JSON.stringify(Config.user)
+    _waitUntil = Date.now() + 15000
+    revertWatch.start()
+  }
+  function checkReverted() {
+    if (JSON.stringify(Config.user) === _before && Date.now() < _waitUntil) return
+    revertWatch.stop()
+    Settings.refresh()
+  }
+  Connections {
+    target: Config
+    enabled: revertWatch.running
+    function onUserChanged() { root.checkReverted() }
+  }
+  Timer { id: revertWatch; interval: 500; repeat: true; onTriggered: { Config.reloadUser(); root.checkReverted() } }
 
   Variants {
     model: root.active ? Quickshell.screens : []

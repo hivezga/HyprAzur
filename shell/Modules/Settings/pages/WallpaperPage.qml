@@ -13,26 +13,12 @@ ColumnLayout {
   property var nav
   spacing: 22
 
-  property var files: []
-  property string current: ""
+  readonly property var files: Wallpapers.files
+  readonly property string current: Wallpapers.current
 
-  function refresh() {
-    listProc.running = true
-    currentProc.running = true
-  }
+  Component.onCompleted: Wallpapers.refresh()
 
-  Component.onCompleted: refresh()
-
-  Process {
-    id: listProc
-    command: [Paths.cli, "bg", "list"]
-    stdout: StdioCollector { onStreamFinished: page.files = text.split("\n").filter(l => l) }
-  }
-  Process {
-    id: currentProc
-    command: ["readlink", "-f", Paths.background]
-    stdout: StdioCollector { onStreamFinished: page.current = text.trim() }
-  }
+  CliErrorBanner { sources: [Wallpapers] }
 
   SettingsGroup {
     title: "Wallpaper"
@@ -90,10 +76,7 @@ ColumnLayout {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                page.current = tile.modelData
-                Cli.hyprazur(["bg", "set", tile.modelData])
-              }
+              onClicked: Wallpapers.set(tile.modelData)
             }
           }
         }
@@ -107,16 +90,14 @@ ColumnLayout {
       subtitle: "Cycle through this theme's wallpapers"
       buttonText: "Next"
       buttonIcon: "󰒭"
-      onPressed: { Cli.hyprazur(["bg", "next"]); refreshTimer.restart() }
+      onPressed: Wallpapers.next()
     }
     ButtonRow {
       title: "Your wallpapers"
       subtitle: "~/.config/hyprazur/backgrounds"
       buttonText: "Open folder"
       buttonIcon: "󰉋"
-      onPressed: Cli.sh(`mkdir -p "${Paths.config}/backgrounds" && xdg-open "${Paths.config}/backgrounds"`)
+      onPressed: Quickshell.execDetached(["sh", "-c", 'mkdir -p "$1" && xdg-open "$1"', "sh", Paths.config + "/backgrounds"])
     }
   }
-
-  Timer { id: refreshTimer; interval: 400; onTriggered: page.refresh() }
 }

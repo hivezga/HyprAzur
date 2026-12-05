@@ -20,3 +20,7 @@ HelpTip 1.0 HelpTip.qml
 Avatar 1.0 Avatar.qml
 ColorSwatch 1.0 ColorSwatch.qml
 WheelSteps 1.0 WheelSteps.qml
+CliErrorBanner 1.0 CliErrorBanner.qml
+ArmedConfirm 1.0 ArmedConfirm.qml
+FocusRing 1.0 FocusRing.qml
+OverlayLifecycle 1.0 OverlayLifecycle.qml

@@ -24,17 +24,16 @@ Scope {
     root.dim = dim
     if (!root.shown && !root.closing) root.onScreen = ShellState.focusedMonitor
     root.shown = true
-    root.closing = false
     hideTimer.restart()
   }
 
   // Ignore the initial values PipeWire reports at startup.
   Timer { running: true; interval: 1500; onTriggered: root.ready = true }
-  Timer { id: hideTimer; interval: Config.osd.timeout; onTriggered: { root.shown = false; root.closing = true; closeTimer.restart() } }
+  Timer { id: hideTimer; interval: Config.osd.timeout; onTriggered: root.shown = false }
   // Fades out before the window goes away; stays on the screen it appeared on meanwhile.
-  property bool closing: false
+  OverlayLifecycle { id: lifecycle; open: root.shown }
+  readonly property bool closing: lifecycle.closing
   property string onScreen: ""
-  Timer { id: closeTimer; interval: Theme.animExit + 20; onTriggered: root.closing = false }
 
   Connections {
     target: Audio.sink ? Audio.sink.audio : null

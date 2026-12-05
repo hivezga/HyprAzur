@@ -21,6 +21,6 @@ Rectangle {
     anchors.centerIn: parent
     text: root.icon
     size: root.size * 0.58
-    color: Theme.mode === "light" ? "#ffffff" : Theme.backgroundDarker
+    color: Theme.mode === "light" ? Theme.background : Theme.backgroundDarker
   }
 }

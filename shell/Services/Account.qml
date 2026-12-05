@@ -26,8 +26,8 @@ Singleton {
   function choosePicture() { picker.running = true }
 
   function run(args) {
-    writeProc.command = [Paths.cli, "settings"].concat(args)
-    writeProc.running = true
+    writeCli.command = [Paths.cli, "settings"].concat(args)
+    writeCli.run()
   }
 
   Component.onCompleted: refresh()
@@ -35,17 +35,12 @@ Singleton {
   Process {
     id: readProc
     command: [Paths.cli, "settings", "account"]
-    stdout: StdioCollector { onStreamFinished: { try { root.info = JSON.parse(text) } catch (e) {} } }
+    stdout: StdioCollector { onStreamFinished: { try { root.info = JSON.parse(text) } catch (e) { console.warn("Account:", e) } } }
   }
-  Process {
-    id: writeProc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { const r = JSON.parse(text); root.error = (r.errors || []).join("\n") } catch (e) { root.error = "" }
-        root.revision++
-        root.refresh()
-      }
-    }
+  CliJson {
+    id: writeCli
+    onLoaded: data => { root.error = (data.errors || []).join("\n"); root.revision++; root.refresh() }
+    onFailed: error => { root.error = error; root.revision++; root.refresh() }
   }
   Process {
     id: picker

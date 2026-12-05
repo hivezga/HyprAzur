@@ -25,6 +25,7 @@ RowLayout {
   StyledSwitch {
     visible: root.showSwitch
     checked: root.checked
+    accessibleName: root.title
     onToggled: c => root.toggled(c)
   }
 }

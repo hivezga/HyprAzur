@@ -19,6 +19,25 @@ Rectangle {
   property string filter: ""
   readonly property var shown: filter ? options.filter(o => String(o.label).toLowerCase().includes(filter.toLowerCase())) : options
 
+  function openPopup() { root.filter = ""; popup.open() }
+  // Up/Down pick the previous/next option without opening the list.
+  function step(d) {
+    const i = options.findIndex(o => o.value === value)
+    const n = Math.max(0, Math.min(options.length - 1, i + d))
+    if (options[n] && n !== i) activated(options[n].value)
+  }
+
+  activeFocusOnTab: enabled && visible
+  Keys.onSpacePressed: openPopup()
+  Keys.onReturnPressed: openPopup()
+  Keys.onEnterPressed: openPopup()
+  Keys.onUpPressed: step(-1)
+  Keys.onDownPressed: step(1)
+  Accessible.role: Accessible.ComboBox
+  Accessible.name: label.text
+  Accessible.focusable: true
+  Accessible.onPressAction: openPopup()
+
   implicitHeight: 28
   implicitWidth: Math.min(260, Math.max(130, label.implicitWidth + 44))
   radius: Theme.radiusSm + 2
@@ -54,7 +73,7 @@ Rectangle {
     anchors.fill: parent
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
-    onClicked: { root.filter = ""; popup.open() }
+    onClicked: root.openPopup()
   }
 
   C.Popup {
@@ -169,4 +188,5 @@ Rectangle {
       }
     }
   }
+  FocusRing {}
 }

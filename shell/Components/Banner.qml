@@ -38,7 +38,16 @@ Rectangle {
     }
 
     Rectangle {
+      id: actionButton
       visible: root.actionText !== ""
+      activeFocusOnTab: visible
+      Keys.onSpacePressed: root.action()
+      Keys.onReturnPressed: root.action()
+      Keys.onEnterPressed: root.action()
+      Accessible.role: Accessible.Button
+      Accessible.name: root.actionText
+      Accessible.focusable: true
+      Accessible.onPressAction: root.action()
       implicitWidth: actionLabel.implicitWidth + 20
       implicitHeight: 26
       radius: Theme.radiusSm
@@ -53,12 +62,21 @@ Rectangle {
         font.weight: Font.DemiBold
       }
       MouseArea { id: actionMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.action() }
+      FocusRing {}
     }
 
     Glyph {
       text: "󰅖"
       size: Theme.fontMd
       color: Theme.foregroundDim
+      activeFocusOnTab: true
+      Keys.onSpacePressed: root.dismissed()
+      Keys.onReturnPressed: root.dismissed()
+      Accessible.role: Accessible.Button
+      Accessible.name: "Dismiss"
+      Accessible.focusable: true
+      Accessible.onPressAction: root.dismissed()
+      FocusRing { radius: Theme.radiusSm }
       MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.dismissed() }
     }
   }

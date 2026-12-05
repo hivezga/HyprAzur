@@ -32,7 +32,7 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: Net.wifi !== null
     SectionLabel { Layout.fillWidth: true; text: "Wi-Fi" }
-    StyledSwitch { checked: Net.wifiEnabled; onToggled: c => Net.setWifiEnabled(c) }
+    StyledSwitch { accessibleName: "Wi-Fi"; checked: Net.wifiEnabled; onToggled: c => Net.setWifiEnabled(c) }
   }
 
   // Rows only; the password field lives outside the Repeater, because scan

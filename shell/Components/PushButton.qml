@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Commons
 
 // Compact push button. primary = filled accent; destructive = red text.
+// Tab focuses it; Space, Enter or Return press it. `enabled: false` dims it.
 Rectangle {
   id: root
 
@@ -10,8 +11,18 @@ Rectangle {
   property string icon: ""
   property bool primary: false
   property bool destructive: false
-  property bool enabled: true
   signal clicked()
+
+  function activate() { if (enabled) root.clicked() }
+
+  activeFocusOnTab: enabled && visible
+  Keys.onSpacePressed: activate()
+  Keys.onReturnPressed: activate()
+  Keys.onEnterPressed: activate()
+  Accessible.role: Accessible.Button
+  Accessible.name: text
+  Accessible.focusable: true
+  Accessible.onPressAction: activate()
 
   implicitHeight: 28
   implicitWidth: row.implicitWidth + 24
@@ -41,12 +52,13 @@ Rectangle {
     }
   }
 
+  // Item.enabled turns this off too when the button is disabled.
   MouseArea {
     id: mouse
     anchors.fill: parent
     hoverEnabled: true
-    enabled: root.enabled
     cursorShape: Qt.PointingHandCursor
     onClicked: root.clicked()
   }
+  FocusRing {}
 }

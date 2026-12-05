@@ -21,26 +21,19 @@ ColumnLayout {
   property var openWindows: []          // [{ class, title }]
   property var monitors: []
 
-  Component.onCompleted: { clientsProc.running = true; monProc.running = true }
+  Component.onCompleted: { clientsCli.run(); monCli.run() }
 
-  Process {
-    id: clientsProc
+  CliJson {
+    id: clientsCli
     command: ["hyprctl", "clients", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const seen = {}
-          page.openWindows = JSON.parse(text).filter(c => c.class && c.class !== "org.quickshell" && !seen[c.class] && (seen[c.class] = true))
-            .map(c => ({ cls: c.class, title: c.title })).sort((a, b) => a.cls.localeCompare(b.cls))
-        } catch (e) {}
-      }
+    onLoaded: data => {
+      const seen = {}
+      page.openWindows = data.filter(c => c.class && c.class !== "org.quickshell" && !seen[c.class] && (seen[c.class] = true))
+        .map(c => ({ cls: c.class, title: c.title })).sort((a, b) => a.cls.localeCompare(b.cls))
     }
   }
-  Process {
-    id: monProc
-    command: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector { onStreamFinished: { try { page.monitors = JSON.parse(text).map(m => m.name) } catch (e) {} } }
-  }
+  CliJson { id: monCli; command: ["hyprctl", "monitors", "-j"]; onLoaded: data => page.monitors = data.map(m => m.name) }
+  CliErrorBanner { sources: [clientsCli, monCli]; prefix: "Couldn't ask Hyprland about windows and screens: " }
 
   function esc(c) { return c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
   function entryFor(rule) {

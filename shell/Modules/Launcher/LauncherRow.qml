@@ -75,7 +75,7 @@ HoverButton {
         visible: !!row.modelData.emoji
         text: row.modelData.emoji || ""
         font.family: "Noto Color Emoji"
-        font.pixelSize: 22
+        font.pixelSize: Theme.fontXl
       }
     }
 

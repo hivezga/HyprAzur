@@ -32,7 +32,7 @@ Singleton {
           const kbs = JSON.parse(text).keyboards || []
           const main = kbs.find(k => k.main) || kbs[0]
           if (main) { root.index = main.active_layout_index || 0; root.name = main.active_keymap || "" }
-        } catch (e) {}
+        } catch (e) { console.warn("KeyboardLayout:", e) }
       }
     }
   }

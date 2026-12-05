@@ -74,7 +74,7 @@ Singleton {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
       requestLimit.stop()
       if (xhr.status === 200) {
-        try { done(JSON.parse(xhr.responseText)); return } catch (e) {}
+        try { done(JSON.parse(xhr.responseText)); return } catch (e) { console.warn("Weather:", e) }
       }
       root.loading = false
       root.error = xhr.status ? "Weather service error " + xhr.status : "Offline"
@@ -154,7 +154,7 @@ Singleton {
       try {
         const c = JSON.parse(text())
         if (c.fahrenheit === root.fahrenheit) { root.place = c.place; root.data = c.data; root.updated = c.updated }
-      } catch (e) {}
+      } catch (e) { console.warn("Weather:", e) }
     }
   }
 }

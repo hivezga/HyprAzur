@@ -84,7 +84,10 @@ Singleton {
 
   // When the last popup goes, its window unmaps under the pointer and never
   // gets a hover-leave, so release the expiry hold here.
-  onPopupsChanged: if (root.popups.length === 0) root.hoverHold = false
+  onPopupsChanged: {
+    if (root.popups.length === 0) root.hoverHold = false
+    Qt.callLater(root._schedule)
+  }
 
   // Close the popup and remove it from history.
   function dismiss(n) {
@@ -143,11 +146,22 @@ Singleton {
     return resolveIcon(n.image) || resolveIcon(n.appIcon) || resolveIcon(n.desktopEntry)
   }
 
-  // Expired popups first slide out (leaving), then go.
+  // Expired popups first slide out (leaving), then go. One single-shot timer is set for
+  // whatever is due next — a popup's expiry or the end of a leaving popup's exit — and
+  // is set again whenever the popups or the hover hold change.
+  function _schedule() {
+    let next = Infinity
+    for (const p of root.popups) {
+      if (root.leaving.indexOf(p) >= 0) next = Math.min(next, (root._leaveAt[p.id] || 0) + Theme.animExit + 40)
+      else if (!root.hoverHold && root._expiry[p.id]) next = Math.min(next, root._expiry[p.id])
+    }
+    if (next === Infinity) { expiryTimer.stop(); return }
+    expiryTimer.interval = Math.max(1, next - Date.now())
+    expiryTimer.restart()
+  }
+  onHoverHoldChanged: Qt.callLater(root._schedule)
   Timer {
-    interval: 100
-    repeat: true
-    running: root.popups.length > 0
+    id: expiryTimer
     onTriggered: {
       const now = Date.now()
       if (!root.hoverHold) {
@@ -164,6 +178,7 @@ Singleton {
         root.popups = root.popups.filter(p => gone.indexOf(p) < 0)
         root.leaving = root.leaving.filter(p => gone.indexOf(p) < 0)
       }
+      root._schedule()
     }
   }
 
