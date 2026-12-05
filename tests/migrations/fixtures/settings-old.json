@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "launcher": {
+    "terminal": "foot"
+  },
+  "bar": {
+    "widgets": {
+      "weather": false,
+      "stats": false,
+      "tray": true
+    }
+  }
+}

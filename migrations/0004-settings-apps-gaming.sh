@@ -22,4 +22,5 @@ edit_json "$HOME/.config/hyprazur/settings.json" '
       | .apps.terminal //= $term
       | if .launcher == {} then del(.launcher) else . end
     else . end'
-"$HYPRAZUR_PATH/bin/hyprazur" settings apply vars fish apps kitty themed >/dev/null
+# apps.terminal also sets $TERMINAL (the "env" domain).
+"$HYPRAZUR_PATH/bin/hyprazur" settings apply vars env fish apps kitty themed >/dev/null

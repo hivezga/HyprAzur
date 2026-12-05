@@ -9,3 +9,9 @@ files, retired services, new defaults in user stubs, …).
   `~/.local/state/hyprazur/migrations/`.
 - A fresh `install.sh` marks every existing migration as done.
 - Never require sudo here; system changes belong in `system/apply.sh`.
+- A failing migration stops the ones after it (they run again next time), so tolerate what an
+  update over SSH or a TTY lacks: `systemctl --user ...` needs a session bus, so add `|| true`.
+- Numbers are never reused. Gaps (0010, 0012–0015) are migrations that were deleted with the
+  feature they served (Android, 2026-12-02); done-markers are per file name, so that's harmless.
+- `tests/migrations/run.sh` runs each one twice in a throwaway home: it must succeed and the second
+  run must change nothing.

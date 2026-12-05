@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "bar": {
+    "layout": {
+      "start": [
+        "logo",
+        "workspaces",
+        "windowTitle"
+      ],
+      "center": [
+        "media",
+        "clock"
+      ],
+      "end": [
+        "privacy",
+        "recording",
+        "keyboard",
+        "updates",
+        "tray",
+        "caffeine",
+        "controlCenter",
+        "notifications",
+        "power"
+      ]
+    }
+  },
+  "apps": {
+    "terminal": "foot"
+  }
+}

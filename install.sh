@@ -13,7 +13,13 @@ set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")" && pwd)
 MODE=copy
-[[ ${1:-} == --dev ]] && MODE=dev
+for arg in "$@"; do
+  case $arg in
+    --dev) MODE=dev ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "install.sh: unknown option $arg (try --help)" >&2; exit 2 ;;
+  esac
+done
 
 TARGET="$HOME/.local/share/hyprazur"
 STATE="$HOME/.local/state/hyprazur"
@@ -164,9 +170,9 @@ FRESH=0
 
 # 1. HyprAzur itself -> ~/.local/share/hyprazur
 mkdir -p "$(dirname "$TARGET")"
-# Where `hyprazur update` pulls from, and the commit it last installed.
+# Where `hyprazur update` pulls from. (The commit it installed is written at the very end:
+# an install that stops halfway must not look up to date to the next `hyprazur update`.)
 printf '%s\n' "$REPO" >"$STATE/source"
-git -C "$REPO" rev-parse HEAD >"$STATE/source-rev" 2>/dev/null || rm -f "$STATE/source-rev"
 # The remote it came from: `hyprazur update` asks before trusting a different one.
 if url=$(git -C "$REPO" remote get-url origin 2>/dev/null) && [[ ! -s $STATE/source-remote ]]; then
   printf '%s\n' "$url" >"$STATE/source-remote"
@@ -177,7 +183,6 @@ if [[ $MODE == dev ]]; then
     ln -s "$REPO" "$TARGET"
   fi
 else
-  [[ -L $TARGET ]] && rm "$TARGET"
   # Build the new copy next to the old one and swap them in one step: Hyprland and the
   # shell watch these files, so they must never see a half-copied tree.
   NEXT="$TARGET.next"
@@ -188,8 +193,9 @@ else
     cp -r "$REPO/$dir" "$NEXT/$dir"
   done
   install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
-  # Don't install defaults that Hyprland rejects together with your config files.
-  if [[ -d $TARGET ]] && ! hypr_accepts "$NEXT"; then
+  # Don't install defaults that Hyprland rejects together with your config files (also when
+  # switching from a --dev link: the link stays until the new copy has passed).
+  if [[ -e $TARGET ]] && ! hypr_accepts "$NEXT"; then
     rm -rf "${NEXT:?}"
     echo "Hyprland rejects the new HyprAzur defaults with your config; nothing was changed." >&2
     echo "Details: $STATE/verify-config.log" >&2
@@ -198,6 +204,7 @@ else
   # The old tree stays as $PREV until the next update: the way back if this one goes
   # wrong, and where old data (e.g. web apps before 0009) is still found by migrations.
   PREV="$TARGET.prev"
+  [[ -L $TARGET ]] && rm "$TARGET"
   if [[ -d $TARGET ]]; then
     # One step, so Hyprland and the shell (they watch these files) never see a gap.
     mv --exchange "$NEXT" "$TARGET" 2>/dev/null || { rm -rf "${PREV:?}"; mv "$TARGET" "$PREV"; mv "$NEXT" "$TARGET"; }
@@ -285,8 +292,15 @@ HAVE_BUS=1
 systemctl --user daemon-reload 2>/dev/null || { HAVE_BUS=0; echo "    no user session here: services load at your next login"; }
 # Started by graphical-session.target in the uwsm session.
 if ((HAVE_BUS)); then
-  systemctl --user enable hyprazur-shell.service hyprpolkitagent.service hypridle.service \
-    cliphist.service hyprazur-update-check.path 2>&1 | sed 's/^/    /' || true
+  # One at a time: systemctl enables none of a list when one unit is missing (on a new PC the
+  # packages come later, from system/apply.sh), and HyprAzur's own units must not wait for those.
+  for unit in hyprazur-shell.service hyprazur-update-check.path hyprpolkitagent.service hypridle.service cliphist.service; do
+    if systemctl --user cat "$unit" >/dev/null 2>&1; then
+      systemctl --user enable "$unit" 2>&1 | sed 's/^/    /' || true
+    else
+      echo "    $unit isn't installed yet (system/apply.sh installs the packages); enable it later: systemctl --user enable $unit"
+    fi
+  done
   # The shell draws the wallpaper now; hyprpaper stays installed as a fallback only.
   systemctl --user disable hyprpaper.service 2>/dev/null || true
 fi
@@ -338,6 +352,9 @@ if [[ $MODE == copy && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl reload >/dev/null 2>&1 || true
   systemctl --user try-restart hyprazur-shell.service 2>/dev/null || true
 fi
+
+# Only now is this commit fully installed: `hyprazur update` compares against it.
+git -C "$REPO" rev-parse HEAD >"$STATE/source-rev" 2>/dev/null || rm -f "$STATE/source-rev"
 
 say "Done."
 [[ -d $BACKUP ]] && echo "    Replaced files were backed up to $BACKUP"

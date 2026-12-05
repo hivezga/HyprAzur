@@ -1,5 +1,7 @@
 # HyprAzur Shell runtime
 quickshell
+# The launcher while the shell is down (helpers.lua falls back to it)
+wofi
 qt6-imageformats
 qt6-positioning
 qt6-svg
@@ -23,6 +25,7 @@ satty
 gpu-screen-recorder
 tesseract
 tesseract-data-eng
+imagemagick
 
 # Media & hardware control
 playerctl
