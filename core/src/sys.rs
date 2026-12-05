@@ -129,13 +129,122 @@ pub fn write_if_changed(path: &Path, text: &str) -> Res<bool> {
     if fs::read_to_string(path).is_ok_and(|current| current == text) {
         return Ok(false);
     }
-    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(fail)?;
-    }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    fs::write(&tmp, text).map_err(fail)?;
-    fs::rename(&tmp, path).map_err(fail)?;
+    write_atomic(path, text.as_bytes())?;
     Ok(true)
+}
+
+/// A regular expression written into the code (so it can't fail at run time).
+pub fn re(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("built-in pattern")
+}
+
+/// A path as text, for messages and for programs that take paths as arguments.
+pub fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// A name no other run (or earlier call in this one) uses: pid, time and a counter.
+fn unique(prefix: &str) -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    format!("{prefix}-{}-{nanos}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// A new private (0700) folder in the temporary folder. The caller removes it.
+pub fn temp_dir(prefix: &str) -> Res<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = std::env::temp_dir().join(unique(prefix));
+    fs::DirBuilder::new().mode(0o700).create(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Replace a file in one step: write a temporary file beside it, flush it to disk, then
+/// rename it over the old one. An interruption (power, a full disk) leaves the old file,
+/// never half of the new one. An existing file's permissions are kept.
+pub fn write_atomic(path: &Path, content: &[u8]) -> Res<()> {
+    use std::io::Write;
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(fail)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = parent.join(format!(".{}.tmp", unique(&name)));
+    let written = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(content)?;
+        if let Ok(meta) = fs::metadata(path) {
+            file.set_permissions(meta.permissions())?;
+        }
+        file.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(fail(e));
+    }
+    // The rename itself reaches the disk with the folder (best effort: not every filesystem allows it).
+    if let Ok(dir) = fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
+}
+
+/// Local time now, broken down.
+pub fn local_time() -> libc::tm {
+    // SAFETY: time() with a null pointer only returns the time; localtime_r fills the `tm` we own.
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut tm);
+        tm
+    }
+}
+
+/// Hand a user's picture to ImageMagick safely. ImageMagick reads meaning into a file name
+/// ("label:x", "msl:x", "a%d.png", "x[2]", a leading "-"), so `draw` gets a link with a plain
+/// name ("picture.png") in a private folder instead of the path itself.
+pub fn with_plain_name<T>(src: &Path, draw: impl FnOnce(&Path) -> Res<T>) -> Res<T> {
+    let real = fs::canonicalize(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    let tmp = temp_dir("hyprazur-picture")?;
+    let kind: String = real.extension().and_then(|e| e.to_str()).unwrap_or("").chars().filter(char::is_ascii_alphanumeric).collect();
+    let link = tmp.join(if kind.is_empty() { "picture".to_string() } else { format!("picture.{kind}") });
+    let drawn = std::os::unix::fs::symlink(&real, &link).map_err(|e| format!("{}: {e}", link.display())).and_then(|()| draw(&link));
+    let _ = fs::remove_dir_all(&tmp);
+    drawn
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn files_are_replaced_whole_and_keep_their_permissions() {
+        let dir = temp_dir("hyprazur-core-test").unwrap();
+        let file = dir.join("limine.conf");
+        write_atomic(&file, b"old\n").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&file, b"new\n").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new\n");
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        // Nothing is left beside it.
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert!(!write_if_changed(&file, "new\n").unwrap());
+        assert!(write_if_changed(&dir.join("sub/new.txt"), "x").unwrap());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn pictures_reach_imagemagick_under_a_plain_name() {
+        let dir = temp_dir("hyprazur-core-test").unwrap();
+        let odd = dir.join("label:x[2]%d.JPG");
+        fs::write(&odd, "picture").unwrap();
+        let seen = with_plain_name(&odd, |p| Ok((text(p), fs::read_to_string(p).unwrap()))).unwrap();
+        assert!(seen.0.ends_with("/picture.JPG"), "{}", seen.0);
+        assert_eq!(seen.1, "picture");
+        // The link and its folder are gone afterwards.
+        assert!(!Path::new(&seen.0).exists());
+        assert!(with_plain_name(&dir.join("missing.png"), |_| Ok(())).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

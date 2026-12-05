@@ -8,7 +8,7 @@
 //!   ~/.config/<browser>-flags.conf                  a managed block for Chromium-based browsers
 //!                                                   (GPU video decoding on NVIDIA)
 
-use crate::{paths, py, settings, sys, Res};
+use crate::{paths, compat, settings, sys, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -27,9 +27,7 @@ const BLOCK_END: &str = "# <<< HyprAzur <<<";
 const PCI: &str = "/sys/bus/pci/devices";
 const CPUS: &str = "/sys/devices/system/cpu";
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("built-in pattern")
-}
+use crate::sys::re;
 
 static PCI_VENDOR: LazyLock<Regex> = LazyLock::new(|| re(r"^([0-9a-f]{4})\s+(.*)$"));
 static PCI_DEVICE: LazyLock<Regex> = LazyLock::new(|| re(r"^\t([0-9a-f]{4})\s+(.*)$"));
@@ -196,7 +194,7 @@ fn gpus() -> Res<Vec<Value>> {
                 let printed = sys::run("nvidia-smi", &args, 5).unwrap_or_default();
                 let mib = printed.trim().lines().next().unwrap_or("").trim();
                 if let Ok(mib) = mib.parse::<u64>() {
-                    g.insert("vramGiB".into(), (py::round(mib as f64 / 1024.0) as u64).into());
+                    g.insert("vramGiB".into(), (compat::round(mib as f64 / 1024.0) as u64).into());
                 }
             }
         }
@@ -308,7 +306,7 @@ fn detect() -> Res<Value> {
         "hybrid": gs.len() > 1 && disp.is_some_and(|i| gs[i]["integrated"] == true),
         "offloadGpu": slot(dgpu),
         "laptop": entries("/sys/class/power_supply").iter().any(|p| name_of(p).starts_with("BAT")),
-        "memoryGiB": py::round(kb / 1048576.0) as u64,
+        "memoryGiB": compat::round(kb / 1048576.0) as u64,
         "browsers": browsers(),
         "gpus": gs,
     }))
@@ -330,11 +328,11 @@ fn options() -> Map<String, Value> {
 
 /// An option that is on unless it was switched off.
 fn on(options: &Map<String, Value>, key: &str) -> bool {
-    options.get(key).is_none_or(py::truthy)
+    options.get(key).is_none_or(compat::truthy)
 }
 
 fn is(v: &Value, key: &str) -> bool {
-    v.get(key).is_some_and(py::truthy)
+    v.get(key).is_some_and(compat::truthy)
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -402,7 +400,7 @@ pub fn plan(p: &Value, o: &Map<String, Value>, machine: &Machine) -> Value {
         warnings.push(format!("Video decoding needs the {va_package} package (not installed)."));
     }
     for g in all {
-        if nvidia(g) && g.get("modeset").is_some_and(|m| !py::truthy(m)) {
+        if nvidia(g) && g.get("modeset").is_some_and(|m| !compat::truthy(m)) {
             warnings.push(
                 "The NVIDIA driver runs without kernel modesetting (nvidia_drm.modeset=1), \
                  which Hyprland needs: add it to your kernel command line."
@@ -542,10 +540,10 @@ pub fn apply() -> Res<Value> {
     ];
     for (key, value) in pl["env"].as_object().into_iter().flatten() {
         lines.push(format!("# {}", text(&pl["envWhy"], key)));
-        lines.push(format!("export {key}={}", py::str(value)));
+        lines.push(format!("export {key}={}", compat::str(value)));
     }
     let env_changed = sys::write_if_changed(&out.join("hardware.env"), &(lines.join("\n") + "\n"))?;
-    let features: Vec<String> = pl["browserFeatures"].as_array().into_iter().flatten().map(py::str).collect();
+    let features: Vec<String> = pl["browserFeatures"].as_array().into_iter().flatten().map(compat::str).collect();
     let mut browsers = Vec::new();
     let mut restart = Vec::new();
     for b in pl["profile"]["browsers"].as_array().into_iter().flatten() {
@@ -566,7 +564,7 @@ pub fn apply() -> Res<Value> {
         "offloadCommand": offload.map(|g| text(g, "command").split_whitespace().collect::<Vec<_>>()).unwrap_or_default(),
         "offloadApps": if offload.is_some() { offload_apps() } else { Vec::new() },
     });
-    sys::write_if_changed(&out.join("hardware.json"), &(py::dumps(&applied, Some(2)) + "\n"))?;
+    sys::write_if_changed(&out.join("hardware.json"), &(compat::dumps(&applied, Some(2)) + "\n"))?;
     Ok(json!({"ok": true, "relogin": env_changed, "browsers": browsers, "env": pl["env"], "restartBrowser": restart}))
 }
 
@@ -582,7 +580,7 @@ pub fn main(args: &[String]) -> ExitCode {
     };
     match result {
         Ok(value) => {
-            println!("{}", py::dumps(&value, None));
+            println!("{}", compat::dumps(&value, None));
             ExitCode::SUCCESS
         }
         Err(message) => {

@@ -2,7 +2,7 @@
 //! your settings (the same text the Python backend produced).
 
 use crate::settings::effective_flat;
-use crate::{paths, py, Res};
+use crate::{paths, compat, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
@@ -26,16 +26,16 @@ fn need<'a>(eff: &'a Settings, key: &str) -> Res<&'a Value> {
 }
 
 fn text(eff: &Settings, key: &str) -> Res<String> {
-    need(eff, key).map(py::str)
+    need(eff, key).map(compat::str)
 }
 
 fn on(eff: &Settings, key: &str) -> Res<bool> {
-    need(eff, key).map(py::truthy)
+    need(eff, key).map(compat::truthy)
 }
 
 /// A field of an object in a list setting, when it is there and not empty/false/0.
 fn field<'a>(item: &'a Value, name: &str) -> Option<&'a Value> {
-    item.get(name).filter(|v| py::truthy(v))
+    item.get(name).filter(|v| compat::truthy(v))
 }
 
 fn items<'a>(eff: &'a Settings, key: &str) -> Res<&'a Vec<Value>> {
@@ -51,7 +51,7 @@ pub fn float(v: &Value) -> Res<f64> {
     match v {
         Value::Bool(b) => Ok(f64::from(u8::from(*b))),
         Value::Number(n) => n.as_f64().ok_or_else(|| format!("{n} is not a number")),
-        Value::String(s) => s.trim().parse().map_err(|_| format!("could not convert string to float: {}", py::repr(v))),
+        Value::String(s) => s.trim().parse().map_err(|_| format!("could not convert string to float: {}", compat::repr(v))),
         other => Err(format!("{other} is not a number")),
     }
 }
@@ -77,7 +77,7 @@ pub fn lua(value: &Value, indent: usize) -> String {
     match value {
         Value::Null => "nil".into(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) if n.is_f64() => py::float(round_to(n.as_f64().unwrap_or(0.0), 4)),
+        Value::Number(n) if n.is_f64() => compat::float(round_to(n.as_f64().unwrap_or(0.0), 4)),
         Value::Number(n) => n.to_string(),
         Value::String(s) => {
             // Backslash, quote and every control character (a raw newline would end the
@@ -280,7 +280,7 @@ const SCREENCOPY_ALLOWED: [&str; 6] = [
 ];
 
 fn permission_lines(eff: &Settings) -> Vec<String> {
-    if !eff.get("privacy.screencopy.enforce").is_some_and(py::truthy) {
+    if !eff.get("privacy.screencopy.enforce").is_some_and(compat::truthy) {
         return Vec::new();
     }
     let mut lines = vec![
@@ -311,7 +311,7 @@ fn app_rule_lines(rules: &[Value]) -> Res<Vec<String>> {
         rule.insert("match".into(), Value::Object(matching));
         if let Some(workspace) = field(r, "workspace") {
             let silent = if field(r, "silent").is_some() { " silent" } else { "" };
-            rule.insert("workspace".into(), json!(py::str(workspace) + silent));
+            rule.insert("workspace".into(), json!(compat::str(workspace) + silent));
         }
         if let Some(monitor) = field(r, "monitor") {
             rule.insert("monitor".into(), monitor.clone());
@@ -319,7 +319,7 @@ fn app_rule_lines(rules: &[Value]) -> Res<Vec<String>> {
         if field(r, "float").is_some() {
             rule.insert("float".into(), json!(true));
             if let Some(size) = field(r, "size") {
-                let sides: Res<Vec<i64>> = py::str(size).split('x').map(|n| int(&json!(n))).collect();
+                let sides: Res<Vec<i64>> = compat::str(size).split('x').map(|n| int(&json!(n))).collect();
                 rule.insert("size".into(), json!(sides?));
             }
             for flag in ["center", "pin"] {
@@ -343,7 +343,7 @@ fn app_rule_lines(rules: &[Value]) -> Res<Vec<String>> {
             rule.insert("no_screen_share".into(), json!(true));
         }
         if rule.len() > 1 {
-            out.push(format!("-- {}", lua_comment(&py::str(field(r, "name").unwrap_or(class)))));
+            out.push(format!("-- {}", lua_comment(&compat::str(field(r, "name").unwrap_or(class)))));
             out.push(format!("hl.window_rule({})", lua(&Value::Object(rule), 0)));
         }
     }
@@ -362,7 +362,7 @@ pub fn hyprland(flat: &Settings, schema: &Settings) -> Res<String> {
     let mut cfg = Map::new();
     for (key, spec) in schema {
         if let (Some(option), Some(value)) = (spec.get("hypr"), flat.get(key)) {
-            set_nested(&mut cfg, &py::str(option), value.clone())?;
+            set_nested(&mut cfg, &compat::str(option), value.clone())?;
         }
     }
     if let Some(font) = flat.get("appearance.fonts.mono") {
@@ -406,7 +406,7 @@ pub fn hyprland(flat: &Settings, schema: &Settings) -> Res<String> {
         Some(other) => return Err(format!("power.powerButton: unknown action '{other}'")),
     };
     let custom = need(&eff, "keybinds.custom")?;
-    if !overrides.is_empty() || power_button.is_some() || py::truthy(custom) {
+    if !overrides.is_empty() || power_button.is_some() || compat::truthy(custom) {
         let mut ids: Vec<&str> = overrides.keys().map(String::as_str).collect();
         if power_button.is_some() {
             ids.push("sys.power-button");
@@ -453,7 +453,7 @@ pub fn late(flat: &Settings, schema: &Settings) -> Res<String> {
     }
     for m in items(&eff, "displays.monitors")? {
         let name = m.get("name").ok_or("displays.monitors: a monitor has no name")?;
-        if !m.get("enabled").is_none_or(py::truthy) {
+        if !m.get("enabled").is_none_or(compat::truthy) {
             lines.push(format!("hl.monitor({{ output = {}, disabled = true }})", lua(name, 0)));
             continue;
         }
@@ -477,7 +477,7 @@ pub fn late(flat: &Settings, schema: &Settings) -> Res<String> {
     lines.push(r#"hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })"#.into());
     for w in items(&eff, "displays.workspaces")? {
         let mut rule = Map::new();
-        rule.insert("workspace".into(), json!(py::str(w.get("workspace").ok_or("displays.workspaces: a rule has no workspace")?)));
+        rule.insert("workspace".into(), json!(compat::str(w.get("workspace").ok_or("displays.workspaces: a rule has no workspace")?)));
         rule.insert("monitor".into(), w.get("monitor").ok_or("displays.workspaces: a rule has no monitor")?.clone());
         for flag in ["default", "persistent"] {
             if field(w, flag).is_some() {
@@ -666,26 +666,26 @@ pub fn kitty(flat: &Settings, _schema: &Settings) -> Res<String> {
         ("terminal.kitty.cursorTrail", "cursor_trail"),
         ("terminal.kitty.scrollback", "scrollback_lines"),
     ];
-    let set = |key: &str| flat.get(key).filter(|v| py::truthy(v));
+    let set = |key: &str| flat.get(key).filter(|v| compat::truthy(v));
     let mut lines = vec![format!("# {HEADER}")];
     if let Some(family) = set("terminal.kitty.fontFamily").or_else(|| set("appearance.fonts.mono")) {
-        lines.push(format!("font_family {}", py::str(family)));
+        lines.push(format!("font_family {}", compat::str(family)));
     }
     for (key, option) in KEYS {
         match flat.get(key) {
-            Some(Value::Number(n)) if n.is_f64() => lines.push(format!("{option} {}", py::g(n.as_f64().unwrap_or(0.0)))),
-            Some(value) => lines.push(format!("{option} {}", py::str(value))),
+            Some(Value::Number(n)) if n.is_f64() => lines.push(format!("{option} {}", compat::g(n.as_f64().unwrap_or(0.0)))),
+            Some(value) => lines.push(format!("{option} {}", compat::str(value))),
             None => {}
         }
     }
     if let Some(style) = flat.get("terminal.kitty.tabBarStyle") {
-        lines.push(format!("tab_bar_style {}", py::str(style)));
+        lines.push(format!("tab_bar_style {}", compat::str(style)));
     }
     if let Some(copy) = flat.get("terminal.kitty.copyOnSelect") {
-        lines.push(format!("copy_on_select {}", if py::truthy(copy) { "clipboard" } else { "no" }));
+        lines.push(format!("copy_on_select {}", if compat::truthy(copy) { "clipboard" } else { "no" }));
     }
     if let Some(confirm) = flat.get("terminal.kitty.confirmClose") {
-        lines.push(format!("confirm_os_window_close {}", if py::truthy(confirm) { "-1" } else { "0" }));
+        lines.push(format!("confirm_os_window_close {}", if compat::truthy(confirm) { "-1" } else { "0" }));
     }
     Ok(lines.join("\n") + "\n")
 }
@@ -708,7 +708,7 @@ pub fn fish(flat: &Settings, schema: &Settings) -> Res<String> {
     let mut abbrs: Vec<(&String, &Value)> = object(&eff, "terminal.fish.abbrs")?.iter().collect();
     abbrs.sort_by(|a, b| a.0.cmp(b.0));
     for (name, expansion) in abbrs {
-        lines.push(format!("abbr -a {} {}", fish_quote(name), fish_quote(&py::str(expansion))));
+        lines.push(format!("abbr -a {} {}", fish_quote(name), fish_quote(&compat::str(expansion))));
     }
     Ok(lines.join("\n") + "\n")
 }
@@ -717,12 +717,12 @@ pub fn fish(flat: &Settings, schema: &Settings) -> Res<String> {
 pub fn theme_mode() -> String {
     let colors = std::fs::read_to_string(paths::state().join("current/theme/colors.json")).ok();
     let colors: Option<Value> = colors.and_then(|text| serde_json::from_str(&text).ok());
-    colors.as_ref().and_then(|c| c.get("mode")).map(py::str).unwrap_or_else(|| "dark".into())
+    colors.as_ref().and_then(|c| c.get("mode")).map(compat::str).unwrap_or_else(|| "dark".into())
 }
 
 pub fn icon_theme(eff: &Settings) -> String {
-    match eff.get("appearance.iconTheme").filter(|v| py::truthy(v)) {
-        Some(name) if name != "auto" => py::str(name),
+    match eff.get("appearance.iconTheme").filter(|v| compat::truthy(v)) {
+        Some(name) if name != "auto" => compat::str(name),
         _ if theme_mode() == "light" => "Papirus-Light".into(),
         _ => "Papirus-Dark".into(),
     }
@@ -733,7 +733,7 @@ pub fn shellenv(flat: &Settings, schema: &Settings) -> Res<String> {
 }
 
 fn sh_quote(value: &Value) -> String {
-    format!("'{}'", py::str(value).replace('\'', "'\\''"))
+    format!("'{}'", compat::str(value).replace('\'', "'\\''"))
 }
 
 /// (env, env-hyprland): sourced last by default/uwsm/env and env-hyprland.
@@ -750,11 +750,11 @@ pub fn env(flat: &Settings, _schema: &Settings) -> Res<(String, String)> {
     if let Some(terminal) = flat.get("apps.terminal") {
         env.push(format!("export TERMINAL={}", sh_quote(terminal)));
     }
-    if let Some(editor) = flat.get("apps.editor").filter(|v| py::truthy(v)) {
+    if let Some(editor) = flat.get("apps.editor").filter(|v| compat::truthy(v)) {
         env.push(format!("export VISUAL={}", sh_quote(editor)));
         env.push(format!("export EDITOR={}", sh_quote(editor)));
     }
-    if let Some(extra) = flat.get("env.extra").filter(|v| py::truthy(v)) {
+    if let Some(extra) = flat.get("env.extra").filter(|v| compat::truthy(v)) {
         for (name, value) in extra.as_object().ok_or("env.extra must be an object")? {
             env.push(format!("export {name}={}", sh_quote(value)));
         }
@@ -773,13 +773,13 @@ pub fn wireplumber(flat: &Settings, schema: &Settings) -> Res<String> {
     let (mut alsa, mut bluez) = (Vec::new(), Vec::new());
     let mut add = |name: &str, rule: String| if name.starts_with("bluez") { bluez.push(rule) } else { alsa.push(rule) };
     for card in items(&eff, "sound.disabledCards")? {
-        let card = py::str(card);
+        let card = compat::str(card);
         add(&card, format!("  {{ matches = [ {{ device.name = {} }} ]\n    actions = {{ update-props = {{ device.disabled = true }} }} }}", spa_string(&card)));
     }
     let mut devices: Vec<(&String, &Value)> = object(&eff, "sound.devices")?.iter().collect();
     devices.sort_by(|a, b| a.0.cmp(b.0));
     for (node, opts) in devices {
-        let Some(name) = opts.as_object().and_then(|o| o.get("name")).filter(|v| py::truthy(v)).map(py::str) else { continue };
+        let Some(name) = opts.as_object().and_then(|o| o.get("name")).filter(|v| compat::truthy(v)).map(compat::str) else { continue };
         let name = spa_string(&name);
         add(
             node,
@@ -915,7 +915,7 @@ mod tests {
         set_nested(&mut cfg, "decoration.blur.size", json!(8)).unwrap();
         set_nested(&mut cfg, "general.layout", json!("master")).unwrap();
         set_nested(&mut cfg, "general.gaps_in", json!(7)).unwrap();
-        assert_eq!(py::dumps(&Value::Object(cfg.clone()), None), r#"{"general": {"gaps_in": 7, "layout": "master"}, "decoration": {"blur": {"size": 8}}}"#);
+        assert_eq!(compat::dumps(&Value::Object(cfg.clone()), None), r#"{"general": {"gaps_in": 7, "layout": "master"}, "decoration": {"blur": {"size": 8}}}"#);
         assert!(set_nested(&mut cfg, "general.gaps_in.top", json!(1)).is_err());
     }
 
@@ -983,5 +983,50 @@ mod tests {
         assert!(float(&json!([1])).is_err());
         assert_eq!(round_to(0.125, 2), 0.12);
         assert_eq!(round_to(2.675, 2), 2.67);
+    }
+}
+
+/// One motion language: default/motion.json, looknfeel.lua, the presets above and the schema
+/// must agree (the shell reads motion.json for its own curves).
+#[cfg(test)]
+mod motion {
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    fn repo(file: &str) -> String {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(file)).unwrap()
+    }
+
+    #[test]
+    fn motion_language_is_shared() {
+        let motion: Value = serde_json::from_str(&repo("default/motion.json")).unwrap();
+        let lua = repo("default/hypr/looknfeel.lua");
+        let curves = motion["curves"].as_object().unwrap();
+        // Hyprland defines exactly motion.json's bezier curves.
+        for (name, points) in curves {
+            let p: Vec<String> = points.as_array().unwrap().iter().map(|n| compat::g(n.as_f64().unwrap())).collect();
+            let line = format!("hl.curve(\"{name}\", {{ type = \"bezier\", points = {{ {{ {}, {} }}, {{ {}, {} }} }} }})", p[0], p[1], p[2], p[3]);
+            assert!(lua.contains(&line), "looknfeel.lua lacks {line}");
+        }
+        // Every preset uses only those curves (or springs, or Hyprland's "default").
+        for preset in [SPRINGY, SMOOTH, SNAPPY, MINIMAL] {
+            for (leaf, _, kind, curve, _) in preset {
+                if *kind == "bezier" && *curve != "default" {
+                    assert!(curves.contains_key(*curve), "{leaf}: {curve} isn't in motion.json");
+                }
+            }
+        }
+        // The styles are the schema's options.
+        let schema: Value = serde_json::from_str(&repo("default/settings/schema.json")).unwrap();
+        let options: BTreeSet<String> = schema["keys"]["desktop.animations.style"]["options"].as_array().unwrap().iter().map(|o| o.as_str().unwrap().to_string()).collect();
+        let styles: BTreeSet<String> = motion["styles"].as_object().unwrap().keys().cloned().collect();
+        assert_eq!(styles, options);
+        // looknfeel.lua's built-in animations are the springy preset.
+        for (leaf, speed, kind, curve, style) in SPRINGY {
+            let style = style.map(|s| format!(", style = \"{s}\"")).unwrap_or_default();
+            let line = format!("hl.animation({{ leaf = \"{leaf}\", enabled = true, speed = {speed}, {kind} = \"{curve}\"{style} }})");
+            assert!(lua.contains(&line), "looknfeel.lua lacks {line}");
+        }
     }
 }

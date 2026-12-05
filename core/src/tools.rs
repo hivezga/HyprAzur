@@ -1,12 +1,12 @@
 //! Small helpers for bin/hyprazur that need more than a line of shell.
 
-use crate::Res;
+use crate::{sys, Res};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::sync::LazyLock;
 
 const USAGE: &str = "\
@@ -15,9 +15,7 @@ Usage: tools keys                 `hyprctl binds -j` on stdin -> \"KEYS<TAB>desc
        tools mute-window <pid>    `pactl -f json list sink-inputs` on stdin -> mutes or unmutes
                                   that window's sound; prints muted, unmuted or none";
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("built-in pattern")
-}
+use crate::sys::re;
 
 static WORKSPACE: LazyLock<Regex> = LazyLock::new(|| re(r"^(.*workspace) ([0-9]+)$"));
 static FAILLOCK_CONF: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(deny|unlock_time|fail_interval)\s*=\s*([0-9]+)"));
@@ -231,7 +229,7 @@ fn mute_window(root: u64) -> Res<&'static str> {
     }
     let mute = streams.iter().any(|(_, muted)| !muted);
     for (index, _) in &streams {
-        let _ = Command::new("pactl").args(["set-sink-input-mute", &index.to_string(), if mute { "1" } else { "0" }]).status();
+        let _ = sys::exec("pactl", &["set-sink-input-mute", &index.to_string(), if mute { "1" } else { "0" }], &[], 5);
     }
     Ok(if mute { "muted" } else { "unmuted" })
 }

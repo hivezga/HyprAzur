@@ -1,6 +1,6 @@
-//! Output that has to match what the Python backend wrote, byte for byte: JSON layout,
-//! number formatting and rounding. Files such as colors.json are compared by the golden
-//! tests and read by people, so they stay exactly as they were.
+//! Python-compatible output: JSON layout, number formatting and rounding exactly as the old
+//! Python backend wrote them. Files such as colors.json are compared byte for byte by the golden
+//! tests and read by people, so they stay the same. New code should not lean on `truthy`.
 
 use serde_json::Value;
 
@@ -45,14 +45,14 @@ fn number(n: &serde_json::Number) -> String {
     }
 }
 
-/// `str(value)` for a JSON value.
+/// `str(value)` for a JSON value, except that true, false and null are written as in JSON.
 pub fn str(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Number(n) => number(n),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Null => "None".into(),
+        Value::Bool(true) => "true".into(),
+        Value::Bool(false) => "false".into(),
+        Value::Null => "null".into(),
         other => dumps(other, None),
     }
 }
@@ -224,9 +224,9 @@ mod tests {
     }
 
     #[test]
-    fn values_are_shown_like_python() {
+    fn values_are_shown_python_style_but_json_literals() {
         assert_eq!(repr(&json!({"a": [1, 2.0, true, null], "b": "it's", "c": "x\ny", "d": "say \"hi\" it's"})),
-                   r#"{'a': [1, 2.0, True, None], 'b': "it's", 'c': 'x\ny', 'd': 'say "hi" it\'s'}"#);
+                   r#"{'a': [1, 2.0, true, null], 'b': "it's", 'c': 'x\ny', 'd': 'say "hi" it\'s'}"#);
         assert_eq!(dumps_unicode(&json!({"a": "é\n\u{1}"}), None), "{\"a\": \"é\\n\\u0001\"}");
         assert_eq!(dumps(&json!({"a": "é"}), None), "{\"a\": \"\\u00e9\"}");
     }

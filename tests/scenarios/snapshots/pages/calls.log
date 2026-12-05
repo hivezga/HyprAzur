@@ -102,11 +102,11 @@ magick -size 512x512 xc:#ff0000 -fill #181d20 -gravity center -pointsize 220 -an
 busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
 hyprazur lock-background
 ## 29: account-picture ~/pic.jpg
-magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+magick @PICTURE LINK@/picture.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
 busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s @HOME@/.face
 hyprazur lock-background
 ## 30: account-picture @HOME@/pic.jpg
-magick @HOME@/pic.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
+magick @PICTURE LINK@/picture.jpg[0] -auto-orient -resize 512x512^ -gravity center -extent 512x512 ( -size 512x512 xc:black -fill white -draw circle 256,256 256,0 ) -alpha off -compose CopyOpacity -composite PNG:@HOME@/.face
 ## 31: account-picture --remove
 busctl --system call org.freedesktop.Accounts /org/freedesktop/Accounts/User@UID@ org.freedesktop.Accounts.User SetIconFile s 
 hyprazur lock-background
