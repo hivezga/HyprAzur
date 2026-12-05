@@ -17,6 +17,9 @@ An Omarchy-style Hyprland desktop for CachyOS: CachyOS's speed, Hyprland's looks
 
 See [PLAN.md](PLAN.md) for the design and decisions.
 
+Current version: see [VERSION](VERSION); what changed in each one: [CHANGELOG.md](CHANGELOG.md).
+Your installed version: `hyprazur --version`, or System Settings > About.
+
 ## Screenshots
 
 ![Desktop with the bar and a themed wallpaper](screenshots/desktop.png)

@@ -57,3 +57,18 @@ fn main() -> ExitCode {
         }
     }
 }
+
+/// VERSION (what `hyprazur --version` and About show), core/Cargo.toml and the CHANGELOG must
+/// name the same version.
+#[cfg(test)]
+mod version {
+    #[test]
+    fn version_cargo_and_changelog_agree() {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let version = std::fs::read_to_string(repo.join("VERSION")).unwrap().trim().to_string();
+        assert_eq!(version, env!("CARGO_PKG_VERSION"), "VERSION and core/Cargo.toml differ");
+        let changelog = std::fs::read_to_string(repo.join("CHANGELOG.md")).unwrap();
+        assert!(changelog.contains(&format!("\n## [{version}] - ")), "CHANGELOG.md has no section for {version}");
+        assert!(changelog.contains(&format!("\n[{version}]: ")), "CHANGELOG.md has no link for {version}");
+    }
+}

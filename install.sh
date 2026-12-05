@@ -192,6 +192,9 @@ else
   for dir in bin default config shell themes migrations packages system; do
     cp -r "$REPO/$dir" "$NEXT/$dir"
   done
+  cp "$REPO/VERSION" "$NEXT/VERSION"
+  # A copy has no git: keep which commit it is (`hyprazur --version`, System Settings > About).
+  git -C "$REPO" describe --tags --match 'v[0-9]*' --always --dirty >"$NEXT/BUILD" 2>/dev/null || rm -f "$NEXT/BUILD"
   install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
   # Don't install defaults that Hyprland rejects together with your config files (also when
   # switching from a --dev link: the link stays until the new copy has passed).

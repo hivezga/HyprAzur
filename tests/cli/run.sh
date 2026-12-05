@@ -19,7 +19,7 @@ for program in systemctl hyprctl notify-send qs pkill pgrep app2unit uwsm makoct
   printf '#!/bin/sh\necho "%s $*" >>"$HOME/calls.log"\n[ "%s" = pgrep ] && exit 1\nexit 0\n' "$program" "$program" >"$stubs/$program"
   chmod +x "$stubs/$program"
 done
-for dir in bin default config migrations themes shell packages system; do ln -s "$REPO/$dir" "$tree/$dir"; done
+for dir in bin default config migrations themes shell packages system VERSION; do ln -s "$REPO/$dir" "$tree/$dir"; done
 cp "$CORE" "$tree/core/target/release/hyprazur-core"
 ln -s "$tree" "$home/.local/share/hyprazur"
 
@@ -40,6 +40,7 @@ check() {
 }
 
 check help 0 "theme" help
+check version 0 "^HyprAzur [0-9]+\.[0-9]+\.[0-9]+$" --version
 check unknown-command 1 "" no-such-command
 check theme-list 0 "everforest" theme list
 check theme-set 0 "" theme set nord
