@@ -22,10 +22,16 @@ Item {
 
   implicitWidth: 400
   implicitHeight: inDetail ? detailCol.implicitHeight : main.implicitHeight
-  Behavior on implicitHeight { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
+  // Only once it's open (switching views, a row appearing): animating from nothing as
+  // the panel is created would resize its window on every frame.
+  property bool settled: false
+  Behavior on implicitHeight { enabled: cc.settled; NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
 
   property string uptime: ""
-  Component.onCompleted: { NightLight.users++; Brightness.refresh(); uptimeFile.reload() }
+  Component.onCompleted: { NightLight.users++; uptimeFile.reload() }
+  // Brightness is read once the panel has arrived: the read stalls drawing (see Brightness).
+  Timer { interval: 200; running: true; onTriggered: cc.settled = true }
+  Timer { interval: 600; running: true; onTriggered: Brightness.refresh() }
   Component.onDestruction: NightLight.users--
 
   FileView {
