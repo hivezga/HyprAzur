@@ -13,6 +13,7 @@ var modules = {
   recording:     { label: "Recording", icon: "󰑋", file: "RecordingIndicator.qml", auto: true, description: "While recording the screen: elapsed time; click to stop" },
   keyboard:      { label: "Keyboard layout", icon: "󰌌", file: "LayoutIndicator.qml", auto: true, description: "Current keyboard layout (with two or more); click to switch" },
   updates:       { label: "Updates", icon: "󰚰", file: "UpdatesButton.qml", auto: true, description: "How many updates are available; click for Software & Updates" },
+  kernel:        { label: "EAC kernel", icon: "󰕥", file: "KernelButton.qml", auto: true, description: "Whether the anti-cheat (EAC) kernel is running (on computers that have one); click to restart into it" },
   tray:          { label: "System tray", icon: "󰀻", file: "Tray.qml", auto: true, description: "Icons of background apps (Steam, Discord…): click, right-click menu, scroll" },
   stats:         { label: "System stats", icon: "󰻠", file: "SystemStats.qml", description: "CPU load and GPU temperature; click for btop" },
   caffeine:      { label: "Caffeine", icon: "󰛊", file: "CaffeineButton.qml", description: "Keeps the screen awake while the cup is full" },
@@ -29,7 +30,7 @@ var zones = ["start", "center", "end"]
 var defaultLayout = {
   start: ["logo", "workspaces", "windowTitle"],
   center: ["media", "clock", "weather"],
-  end: ["privacy", "recording", "keyboard", "updates", "tray", "stats", "caffeine", "controlCenter", "notifications", "power"]
+  end: ["privacy", "recording", "keyboard", "updates", "kernel", "tray", "stats", "caffeine", "controlCenter", "notifications", "power"]
 }
 
 // The layout with unknown ids and duplicates dropped (a module appears at most once).

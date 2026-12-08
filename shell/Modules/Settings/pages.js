@@ -122,7 +122,7 @@ var pages = {
       ["bar.floating", "Floating bar", "island"],
       ["bar.height", "Bar thickness", "height size"],
       ["bar.margin", "Distance from the screen edge", "margin"],
-      ["bar.layout", "Bar modules", "widgets arrange order media tray stats caffeine privacy weather keyboard updates recording"],
+      ["bar.layout", "Bar modules", "widgets arrange order media tray stats caffeine privacy weather keyboard updates recording eac kernel anticheat"],
       ["bar.logo.icon", "Menu button symbol", "logo icon arch hyprland"],
       ["bar.logo.image", "Menu button picture", "logo image"],
       ["bar.monitors", "Show the bar on", "monitors displays screens"],

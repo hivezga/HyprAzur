@@ -2,6 +2,7 @@ AudioButton 1.0 AudioButton.qml
 BluetoothButton 1.0 BluetoothButton.qml
 CaffeineButton 1.0 CaffeineButton.qml
 Clock 1.0 Clock.qml
+KernelButton 1.0 KernelButton.qml
 LayoutIndicator 1.0 LayoutIndicator.qml
 Logo 1.0 Logo.qml
 MediaPill 1.0 MediaPill.qml
