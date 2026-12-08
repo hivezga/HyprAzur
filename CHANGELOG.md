@@ -15,6 +15,10 @@ How to make a release: [docs/releasing.md](docs/releasing.md).
 - Alacritty follows the theme: its config imports HyprAzur's defaults and the theme's colors,
   and it reloads by itself when the theme changes.
 
+### Changed
+- `tests/check.sh` runs everything CI runs, in one command, before pushing. Scripts pass the
+  current shellcheck (0.12) again.
+
 ### Fixed
 - System tray: the menu of a hidden icon stays open, so its options and "Show in the bar" work
   (it used to close at once, leaving no way to bring a hidden icon back).

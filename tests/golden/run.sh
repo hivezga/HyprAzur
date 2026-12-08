@@ -352,7 +352,7 @@ for fn in $(declare -F | awk '$3 ~ /^case_/ {print $3}'); do
   scrub
   ran=$((ran + 1))
   if ((update)); then
-    rm -rf "${SNAP:?}/$name"; mkdir -p "$SNAP"; cp -r "$out" "$SNAP/$name"
+    rm -rf "${SNAP:?}/$name"; mkdir -p "$SNAP"; cp -R "$out" "$SNAP/$name"
     echo "updated  $name"
   elif diff -r "$SNAP/$name" "$out" >"$WORK/$name/diff" 2>&1; then
     echo "ok       $name"

@@ -95,5 +95,5 @@ s check
 mv "$H/calls.log" "$OUTDIR/calls.log"; sed -i "s#$H#@HOME@#g" "$OUTDIR/calls.log"
 # The files the commands wrote (backups are named after the second they were made in).
 rm -rf "$H/.local/state/hyprazur/settings/backups" "$H/.local/state/hyprazur/settings/.lock"
-mkdir -p "$OUTDIR/home/.local/state"; cp -r "$H/.config" "$OUTDIR/home/"; cp -r "$H/.local/state/hyprazur" "$OUTDIR/home/.local/state/"
+mkdir -p "$OUTDIR/home/.local/state"; cp -R "$H/.config" "$OUTDIR/home/"; cp -R "$H/.local/state/hyprazur" "$OUTDIR/home/.local/state/"
 grep -rl "$H" "$OUTDIR/home" | while read -r f; do sed -i "s#$H#@HOME@#g" "$f"; done

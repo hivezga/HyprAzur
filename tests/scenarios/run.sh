@@ -31,7 +31,7 @@ for name in settings pages; do
   mkdir "$WORK/$name"
   bash "$HERE/$name.sh" "$CORE" "$WORK/$name" "$WORK/$name/out"
   if ((update)); then
-    rm -rf "$HERE/snapshots/$name"; mkdir -p "$HERE/snapshots"; cp -r "$WORK/$name/out" "$HERE/snapshots/$name"
+    rm -rf "$HERE/snapshots/$name"; mkdir -p "$HERE/snapshots"; cp -R "$WORK/$name/out" "$HERE/snapshots/$name"
     echo "recorded  $name"
   elif diff -r "$HERE/snapshots/$name" "$WORK/$name/out" >"$WORK/$name.diff" 2>&1; then
     echo "ok        $name"

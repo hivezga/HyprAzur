@@ -96,5 +96,5 @@ echo '{"bar": {"height": 44}, "launcher": {"terminal": "foot"}, "unknown": {"key
 echo '{"bar": {"height": 900}}' > "$H/.config/hyprazur/shell.json"; s import-legacy; : > "$H/.config/hyprazur/shell.json"; s import-legacy
 # xkb, about and hypr-options read this PC (layout lists, kernel, Hyprland), so they are not here.
 mv "$H/calls.log" "$OUTDIR/calls.log"; me=$(id -un); sed -i -E -e "s#Accounts/User[0-9]+#Accounts/User@UID@#g" -e "s#[^ ]*/hyprazur-picture-[0-9-]+/#@PICTURE LINK@/#g" -e "s#-annotate \\+0\\+0 $(tr a-z A-Z <<<"${me:0:1}") #-annotate +0+0 @OWN INITIAL@ #" -e "s#$H#@HOME@#g" -e "s#$(id -un)#@USER@#gI" "$OUTDIR/calls.log"
-mkdir -p "$OUTDIR/home"; cp -r "$H/.config" "$OUTDIR/home/"
+mkdir -p "$OUTDIR/home"; cp -R "$H/.config" "$OUTDIR/home/"
 grep -rl "$H" "$OUTDIR/home" | while read -r f; do sed -i "s#$H#@HOME@#g" "$f"; done

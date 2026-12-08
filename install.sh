@@ -190,7 +190,7 @@ else
   mkdir -p "$NEXT"
   # config/: the current stubs, to compare yours against.
   for dir in bin default config shell themes migrations packages system; do
-    cp -r "$REPO/$dir" "$NEXT/$dir"
+    cp -R "$REPO/$dir" "$NEXT/$dir"
   done
   cp "$REPO/VERSION" "$NEXT/VERSION"
   # A copy has no git: keep which commit it is (`hyprazur --version`, System Settings > About).
