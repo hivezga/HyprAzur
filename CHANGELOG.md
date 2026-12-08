@@ -16,6 +16,8 @@ How to make a release: [docs/releasing.md](docs/releasing.md).
   and it reloads by itself when the theme changes.
 
 ### Fixed
+- System tray: the menu of a hidden icon stays open, so its options and "Show in the bar" work
+  (it used to close at once, leaving no way to bring a hidden icon back).
 - System Settings > Displays: a display starts on the first workspace assigned to it (the
   start workspace used to be whatever an imported config said, with no way to change it).
 

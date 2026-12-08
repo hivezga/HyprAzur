@@ -19,12 +19,20 @@ HoverButton {
   implicitWidth: (bar ? bar.inner : 28)
   implicitHeight: (bar ? bar.inner : 28)
 
+  // An icon in the hidden-icons popup can't open a menu of its own: the menu takes the
+  // focus grab, which closes that popup and this icon (and its menu) with it. The tray
+  // opens it instead.
+  function openMenu() {
+    if (hiddenHere && tray) tray.openHiddenMenu(item)
+    else menu.open()
+  }
+
   onClicked: m => {
     if (m.button === Qt.MiddleButton) item.secondaryActivate()
-    else if (item.onlyMenu && item.hasMenu) menu.open()
+    else if (item.onlyMenu && item.hasMenu) openMenu()
     else item.activate()
   }
-  onRightClicked: menu.open()
+  onRightClicked: openMenu()
   onScrolled: d => item.scroll(d, false)
 
   IconImage {

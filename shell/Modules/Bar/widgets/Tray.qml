@@ -34,6 +34,14 @@ GridLayout {
     Settings.set("bar.tray.hidden", next)
   }
 
+  // The menu of an icon in the hidden-icons popup ("Show in the bar" is its last entry):
+  // opens from the chevron once that popup has closed.
+  function openHiddenMenu(item) {
+    overflow.visible = false
+    hiddenMenu.item = item
+    Qt.callLater(hiddenMenu.open)
+  }
+
   flow: vertical ? GridLayout.LeftToRight : GridLayout.TopToBottom
   columns: vertical ? 1 : -1
   rows: vertical ? -1 : 1
@@ -61,7 +69,15 @@ GridLayout {
     iconColor: Theme.foregroundDim
     active: overflow.visible
     onClicked: overflow.visible = !overflow.visible
-    BarTooltip { bar: root.bar; active: !overflow.visible; title: root.overflowItems.length + " hidden icons" }
+    BarTooltip { bar: root.bar; active: !overflow.visible && !hiddenMenu.visible; title: root.overflowItems.length + " hidden icons" }
+
+    TrayMenu {
+      id: hiddenMenu
+      bar: root.bar
+      target: more
+      hidden: true
+      onToggleHidden: if (item) root.setHidden(item, false)
+    }
 
     BarMenu {
       id: overflow
