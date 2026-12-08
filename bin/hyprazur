@@ -676,11 +676,16 @@ power() {
     # Leaving runs in its own scope: hyprshutdown SIGTERMs layer-shell clients like the
     # shell, and when called from the shell everything here would otherwise sit in
     # hyprazur-shell.service's cgroup and be killed along with it.
-    logout|reboot|poweroff)
-      exec systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- "$0" power --leave "$1" ;;
+    logout|reboot|poweroff) power_scope "$1" ;;
     --leave) power_leave "${2:-}" ;;
     *) die "usage: hyprazur power lock|suspend|logout|reboot|poweroff" ;;
   esac
+}
+
+power_scope() {
+  # Nothing of the caller's may be left on it either: called from the shell with pipes for
+  # its output, hyprshutdown would die writing to them once it has closed the shell.
+  exec systemd-run --user --scope --quiet --collect --unit=hyprazur-power -- "$0" power --leave "$1" </dev/null >/dev/null 2>&1
 }
 
 power_leave() {
@@ -733,6 +738,37 @@ power_guard() {
   touch "$marker"
   notify "${why[@]:0:2}" -u critical "${why[@]:2}"
   return 1
+}
+
+# ---------------------------------------------------------------- kernel ---
+
+kernel() {
+  # The anti-cheat (EAC) kernel is its own firmware boot entry, next to the usual boot
+  # menu. `kernel eac` asks the firmware to start it once (BootNext) and restarts: any
+  # restart after that is back on the usual kernel. Writing BootNext needs root, so
+  # polkit asks for the password each time.
+  local release found entry="" next=-
+  release=$(uname -r)
+  if have efibootmgr && found=$(efibootmgr 2>/dev/null | backend tools boot-entry eac) && [[ -n $found ]]; then
+    read -r entry next <<<"$found"
+  fi
+  case ${1:-} in
+    status)
+      printf '{"release": "%s", "eac": %s, "entry": "%s", "next": %s}\n' "$release" \
+        "$([[ $release == *-eac* ]] && echo true || echo false)" "$entry" "$([[ $next == next ]] && echo true || echo false)" ;;
+    eac)
+      [[ $release == *-eac* ]] && die "already on the EAC kernel ($release)"
+      [[ -n $entry ]] || die "no firmware boot entry named EAC (see: efibootmgr)"
+      # Like CachyOS's own `sudo eac-setup boot` (efibootmgr --bootnext, then restart), but
+      # closing apps first. Checked before selecting: a restart that is held back must not
+      # leave the EAC kernel selected for whichever restart comes next.
+      power_guard reboot || return 0
+      if [[ $next != next ]]; then
+        pkexec efibootmgr --quiet --bootnext "$entry" || die "the EAC kernel was not selected (not authorized?)"
+      fi
+      power_scope reboot ;;
+    *) die "usage: hyprazur kernel status|eac" ;;
+  esac
 }
 
 # --------------------------------------------------------------- restart ---
@@ -1085,6 +1121,7 @@ hyprazur — HyprAzur control
   term [--hold] [--class X] [-- cmd]   open your terminal (optionally running a command)
   lock                                 lock the screen
   power lock|suspend|logout|reboot|poweroff
+  kernel status|eac                    the running kernel; restart once into the EAC kernel
   toggle idle|nightlight|gaps|perf|mute-window
   capture region|screen|window|record|color|ocr
   webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] [--hidden] | remove <id> | open <id>
@@ -1164,6 +1201,7 @@ case $cmd in
   brightness) brightness "$@" ;;
   session) session "$@" ;;
   power) power "$@" ;;
+  kernel) kernel "$@" ;;
   welcome) welcome ;;
   lockout-status) lockout_status ;;
   restart-needed) restart_needed ;;

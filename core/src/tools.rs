@@ -13,12 +13,16 @@ const USAGE: &str = "\
 Usage: tools keys                 `hyprctl binds -j` on stdin -> \"KEYS<TAB>description\" lines
        tools lockout              `faillock --user $USER` on stdin -> a message while locked out
        tools mute-window <pid>    `pactl -f json list sink-inputs` on stdin -> mutes or unmutes
-                                  that window's sound; prints muted, unmuted or none";
+                                  that window's sound; prints muted, unmuted or none
+       tools boot-entry <word>    `efibootmgr` on stdin -> \"<number> <next|->\" for the firmware boot
+                                  entry with that word in its name (next: it boots on the next restart)";
 
 use crate::sys::re;
 
 static WORKSPACE: LazyLock<Regex> = LazyLock::new(|| re(r"^(.*workspace) ([0-9]+)$"));
 static FAILLOCK_CONF: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(deny|unlock_time|fail_interval)\s*=\s*([0-9]+)"));
+static BOOT_ENTRY: LazyLock<Regex> = LazyLock::new(|| re(r"^Boot([0-9A-Fa-f]{4})\* ([^\t]*)"));
+static BOOT_NEXT: LazyLock<Regex> = LazyLock::new(|| re(r"^BootNext: ([0-9A-Fa-f]{4})"));
 static FAILED_LOGIN: LazyLock<Regex> =
     LazyLock::new(|| re(r"^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})\s.*\sV\s*$"));
 
@@ -169,6 +173,18 @@ fn lockout(conf: &Faillock, faillock_output: &str, now: f64) -> Option<String> {
     Some(format!("Too many failed attempts: locked for {wait}. Your password will work after that."))
 }
 
+/// The active firmware boot entry with `word` as a word of its name ("CachyOS EAC" for
+/// "eac"), and whether the firmware boots it on the next restart (BootNext).
+fn boot_entry(efibootmgr_output: &str, word: &str) -> Option<(String, bool)> {
+    let number = efibootmgr_output.lines().find_map(|line| {
+        let entry = BOOT_ENTRY.captures(line)?;
+        let named = entry[2].split(|c: char| !c.is_alphanumeric()).any(|w| w.eq_ignore_ascii_case(word));
+        named.then(|| entry[1].to_uppercase())
+    })?;
+    let next = efibootmgr_output.lines().find_map(|line| BOOT_NEXT.captures(line)).is_some_and(|m| m[1].eq_ignore_ascii_case(&number));
+    Some((number, next))
+}
+
 fn now() -> f64 {
     // (Tests point this at a moment of their own.)
     if let Some(fixed) = std::env::var("HYPRAZUR_NOW").ok().and_then(|t| t.parse().ok()) {
@@ -248,6 +264,10 @@ fn command(args: &[String]) -> Res<Option<Vec<String>>> {
             let root = args[1].parse().map_err(|_| format!("not a process id: {}", args[1]))?;
             vec![mute_window(root)?.to_string()]
         }
+        (Some("boot-entry"), 2) => boot_entry(&stdin()?, &args[1])
+            .map(|(number, next)| format!("{number} {}", if next { "next" } else { "-" }))
+            .into_iter()
+            .collect(),
         _ => return Ok(None),
     }))
 }
@@ -307,6 +327,21 @@ mod tests {
         let conf = faillock_conf("# deny = 9\ndeny = 5\n  unlock_time=120\nfail_interval = 60 # a minute\nother = 1\n");
         assert_eq!(conf, Faillock { deny: 5, unlock_time: 120, fail_interval: 60 });
         assert_eq!(faillock_conf(""), Faillock { deny: 3, unlock_time: 600, fail_interval: 900 });
+    }
+
+    #[test]
+    fn the_boot_entry_is_found_by_a_word_of_its_name() {
+        let text = "BootCurrent: 0001\nTimeout: 1 seconds\nBootOrder: 0001,0011,0000\n\
+                    Boot0000* CachyOS EAC\tHD(1,GPT,ab)/\\EFI\\eac\\systemd-bootx64.efi\n\
+                    Boot0001* Limine\tHD(1,GPT,ab)/\\EFI\\limine\\limine_x64.efi\n\
+                    Boot0002  Old EAC\tHD(1,GPT,ab)\nBoot0011* UEFI OS\tHD(1,GPT,ab)\n";
+        assert_eq!(boot_entry(text, "eac"), Some(("0000".into(), false)));
+        assert_eq!(boot_entry(text, "limine"), Some(("0001".into(), false)));
+        assert_eq!(boot_entry(text, "os"), Some(("0011".into(), false))); // a word, not part of "CachyOS"
+        assert_eq!(boot_entry(text, "windows"), None);
+        assert_eq!(boot_entry(&format!("BootNext: 0000\n{text}"), "eac"), Some(("0000".into(), true)));
+        assert_eq!(boot_entry(&format!("BootNext: 0001\n{text}"), "eac"), Some(("0000".into(), false)));
+        assert_eq!(boot_entry(&text.replace("Boot0000* ", "Boot0000  "), "eac"), None); // inactive
     }
 
     #[test]

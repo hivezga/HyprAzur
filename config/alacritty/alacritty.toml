@@ -1,0 +1,4 @@
+# Your Alacritty config. HyprAzur's defaults (font, padding, theme) load first:
+# anything you set below wins.
+[general]
+import = ["~/.local/share/hyprazur/default/alacritty/alacritty.toml"]

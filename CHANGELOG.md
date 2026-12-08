@@ -8,6 +8,17 @@ How to make a release: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- Bar module "EAC kernel": shows whether the anti-cheat kernel is running (on computers with
+  an EAC firmware boot entry) and, on click, asks before restarting into it for one boot.
+  `hyprazur kernel status|eac` does the same from a terminal.
+- Alacritty follows the theme: its config imports HyprAzur's defaults and the theme's colors,
+  and it reloads by itself when the theme changes.
+
+### Fixed
+- System Settings > Displays: a display starts on the first workspace assigned to it (the
+  start workspace used to be whatever an imported config said, with no way to change it).
+
 ## [0.1.0] - 2026-12-05
 
 The first numbered version: everything built from 2026-10-05 up to today.

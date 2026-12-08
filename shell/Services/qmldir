@@ -10,6 +10,7 @@ singleton ShellState 1.0 ShellState.qml
 singleton Cli 1.0 Cli.qml
 singleton Settings 1.0 Settings.qml
 singleton Caffeine 1.0 Caffeine.qml
+singleton Kernel 1.0 Kernel.qml
 singleton Power 1.0 Power.qml
 singleton Weather 1.0 Weather.qml
 singleton Privacy 1.0 Privacy.qml
