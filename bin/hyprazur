@@ -395,7 +395,7 @@ launch_editor() {
 
 dropdown() {
   # Summon/hide a drop-down terminal on its own special workspace.
-  if ! hyprctl clients -j | grep -q '"class": "hyprazur.dropdown"'; then
+  if ! grep -q '"class": "hyprazur.dropdown"' <<<"$(hyprctl clients -j)"; then
     term --class hyprazur.dropdown &
     disown
     sleep 0.3
@@ -879,7 +879,7 @@ session() {
       fi
       local i
       for i in 1 2 3 4 5 6 7 8 9 10; do
-        hyprctl layers 2>/dev/null | grep -q 'namespace: hyprazur-' && return 0
+        grep -q 'namespace: hyprazur-' <<<"$(hyprctl layers 2>/dev/null)" && return 0
         sleep 0.5
       done
       if nvidia_changed >/dev/null; then

@@ -86,11 +86,11 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
       - name: Syntax
         run: |
-          for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*/*.sh; do
+          for script in bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*.sh tests/*/*.sh; do
             bash -n "$script"
           done
       - name: shellcheck (warnings and errors)
-        run: shellcheck --severity=warning bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*/*.sh
+        run: shellcheck --severity=warning bin/hyprazur install.sh system/apply.sh migrations/*.sh tests/*.sh tests/*/*.sh
       - name: Lua syntax (Hyprland config)
         run: git ls-files -z '*.lua' | xargs -0 -n1 luac -p
       - name: fish syntax
