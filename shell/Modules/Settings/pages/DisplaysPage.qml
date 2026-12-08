@@ -337,8 +337,11 @@ ColumnLayout {
         value: rule ? rule.monitor : ""
         onChosen: v => {
           const list = (Settings.get("displays.workspaces") || []).filter(r => String(r.workspace) !== ws)
-          if (v) list.push({ workspace: ws, monitor: v, default: rule ? !!rule.default : false, persistent: rule ? !!rule.persistent : false })
+          if (v) list.push({ workspace: ws, monitor: v, default: false, persistent: rule ? !!rule.persistent : false })
           list.sort((a, b) => Number(a.workspace) - Number(b.workspace))
+          // A display starts on the first of its workspaces.
+          const first = {}
+          for (const r of list) { r.default = !(r.monitor in first); first[r.monitor] = true }
           Settings.set("displays.workspaces", list)
         }
       }
