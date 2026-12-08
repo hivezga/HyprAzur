@@ -29,7 +29,7 @@ ColumnLayout {
   readonly property var currentLive: live.find(m => m.name === selected) || null
 
   function refresh() { monProc.running = true }
-  Component.onCompleted: { refresh(); Brightness.refresh() }
+  Component.onCompleted: { refresh(); Brightness.refresh(true) }
   onSavedChanged: Qt.callLater(resetDraft)
 
   function resetDraft() {

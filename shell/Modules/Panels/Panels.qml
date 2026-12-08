@@ -122,7 +122,11 @@ Scope {
           NumberAnimation { target: grow; property: "xScale"; to: 0.94; duration: Theme.animExit; easing.type: Theme.easingExit }
           NumberAnimation { target: grow; property: "yScale"; to: 0.9; duration: Theme.animExit; easing.type: Theme.easingExit }
         }
-        Behavior on height { NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
+        // Not while it's being created: the window follows this height, and growing from
+        // nothing would resize the surface on every frame.
+        property bool settled: false
+        Timer { interval: 200; running: true; onTriggered: card.settled = true }
+        Behavior on height { enabled: card.settled; NumberAnimation { duration: Theme.anim; easing.type: Theme.easing } }
 
         Flickable {
           anchors.fill: parent
