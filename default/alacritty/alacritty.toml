@@ -1,0 +1,19 @@
+# HyprAzur Alacritty defaults. Override in ~/.config/alacritty/alacritty.toml.
+
+[general]
+# The theme's colors. Alacritty reloads by itself when `hyprazur theme set` rewrites them.
+import = ["~/.local/state/hyprazur/current/theme/alacritty.toml"]
+
+[font]
+normal = { family = "JetBrainsMono Nerd Font" }
+size = 11.5
+
+[window]
+padding = { x = 14, y = 14 }
+decorations = "None"
+
+[cursor]
+style = { shape = "Beam" }
+
+[scrolling]
+history = 20000
