@@ -63,6 +63,7 @@ Scope {
     if (mode === "theme") Themes.refresh()
     else if (mode === "wallpaper") Wallpapers.refresh()
     else if (mode === "clipboard") loadClips()
+    else if (mode === "apps") Apps.syncGames()
   }
 
   // ---------------------------------------------------------------- data --

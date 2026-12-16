@@ -25,6 +25,7 @@ const USAGE: &str = r#"Usage:
   hyprazur settings about                     versions and hardware (About page)
   hyprazur settings qt-check                  packages that need a rebuild after a Qt upgrade
   hyprazur settings games                     installed games: Steam, Lutris, added folders (Gaming page)
+  hyprazur settings game-shortcuts            launcher entries for installed games their store left out
   hyprazur settings account | account-name <name> | account-picture <file|--initials|--remove>   Your Account page
   hyprazur settings import-legacy             merge an old shell.json into settings.json
 

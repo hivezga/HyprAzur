@@ -727,24 +727,37 @@ fn wine_games(prefix: &Path, source: &str) -> Vec<Value> {
     folders.iter().filter(|f| f.is_dir()).flat_map(|f| folder_games(f, source, true)).collect()
 }
 
+/// A Steam library's games (appid, name, install folder), its runtimes and Proton left out.
+fn steam_games(library: &Path) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for manifest in sorted(entries(&library.join("steamapps")).into_iter().filter(|p| wildcard("appmanifest_*.acf", &file_name(p))).collect()) {
+        let acf = read(&manifest).unwrap_or_default();
+        let first = |key: &str| vdf_values(&acf, key).into_iter().next().unwrap_or_default();
+        let (appid, name, folder) = (first("appid"), first("name"), first("installdir"));
+        if !appid.is_empty() && !name.is_empty() && !STEAM_TOOLS.is_match(&name) {
+            out.push((appid, name, folder));
+        }
+    }
+    out
+}
+
+/// Libraries added in System Settings > Gaming.
+fn extra_libraries(eff: &Map<String, Value>) -> Vec<PathBuf> {
+    eff.get("gaming.libraries").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(typed_path).collect()
+}
+
 /// Installed games for System Settings > Gaming: Steam, Lutris, and folders you added.
 fn games() -> Res<Value> {
     let schema = load_schema()?;
     let eff = effective_flat(&flatten(&load_user()?, &schema, ""), &schema);
-    let extra: Vec<PathBuf> = eff.get("gaming.libraries").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(typed_path).collect();
+    let extra = extra_libraries(&eff);
     let home = paths::home();
     let (mut found, mut sources) = (Vec::new(), Vec::new());
 
     let libraries = steam_libraries(&extra);
     for library in &libraries {
         let mut count = 0;
-        for manifest in sorted(entries(&library.join("steamapps")).into_iter().filter(|p| wildcard("appmanifest_*.acf", &file_name(p))).collect()) {
-            let acf = read(&manifest).unwrap_or_default();
-            let first = |key: &str| vdf_values(&acf, key).into_iter().next().unwrap_or_default();
-            let (appid, name, folder) = (first("appid"), first("name"), first("installdir"));
-            if appid.is_empty() || name.is_empty() || STEAM_TOOLS.is_match(&name) {
-                continue;
-            }
+        for (appid, name, folder) in steam_games(library) {
             let common = library.join("steamapps/common");
             let path = if folder.is_empty() { common } else { common.join(typed_path(&folder)) };
             found.push(json!({
@@ -977,6 +990,196 @@ fn set_account_picture(source: &str) -> Res<Value> {
     Ok(json!({"ok": true, "errors": [], "picture": if face.is_file() { shown(&face) } else { String::new() }}))
 }
 
+// ------------------------------------------------------------ game shortcuts --
+
+/// What a launcher URL in an Exec line starts: steam:<appid>, lutris:<id>, lutris-slug:<slug>,
+/// epic:<namespace>:<item> or heroic:<app name>.
+static GAME_URL: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"steam://(?:rungameid|run)/(\d+)|lutris:rungameid/(\d+)|lutris:rungame/([\w.-]+)|com\.epicgames\.launcher://apps/([^:/?\s\x22']+):([^:/?\s\x22']+)|heroic://launch(?:/(?:[a-z]+/)?|\?(?:\S*&)?appName=)([\w-]+)")
+});
+const GAME_PREFIX: &str = "hyprazur-game-";
+
+fn game_key(exec: &str) -> Option<String> {
+    let exec = exec.replace("%3A", ":").replace("%3a", ":");
+    let m = GAME_URL.captures(&exec)?;
+    let at = |i: usize| m.get(i).map(|g| g.as_str());
+    Some(match (at(1), at(2), at(3), at(4), at(6)) {
+        (Some(appid), ..) => format!("steam:{appid}"),
+        (_, Some(id), ..) => format!("lutris:{id}"),
+        (_, _, Some(slug), ..) => format!("lutris-slug:{slug}"),
+        (.., Some(namespace), _) => format!("epic:{namespace}:{}", at(5)?),
+        (.., Some(app)) => format!("heroic:{app}"),
+        _ => return None,
+    })
+}
+
+/// A desktop entry's [Desktop Entry] value for `key` (later groups are actions).
+fn entry_value(content: &str, key: &str) -> Option<String> {
+    let mut main = false;
+    for line in content.lines() {
+        if line.starts_with('[') {
+            main = line.trim() == "[Desktop Entry]";
+        } else if let Some(value) = line.strip_prefix(key).and_then(|rest| rest.trim_start().strip_prefix('=')).filter(|_| main) {
+            return Some(value.trim().to_string());
+        }
+    }
+    None
+}
+
+/// Folders the launcher reads entries from: $XDG_DATA_HOME and $XDG_DATA_DIRS's applications/.
+fn application_dirs() -> Vec<PathBuf> {
+    let home = paths::home();
+    let data_home = std::env::var("XDG_DATA_HOME").ok().filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    let data_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let mut dirs = vec![data_home.join("applications")];
+    dirs.extend(data_dirs.split(':').filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("applications")));
+    dirs.extend([home.join(".local/share/flatpak/exports/share/applications"), PathBuf::from("/var/lib/flatpak/exports/share/applications")]);
+    dirs.dedup();
+    dirs
+}
+
+/// The desktop entries in a folder and the folders below it.
+fn desktop_files(dir: &Path, depth: u8) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for path in entries(dir) {
+        if path.is_dir() && depth > 0 {
+            out.extend(desktop_files(&path, depth - 1));
+        } else if file_name(&path).ends_with(".desktop") {
+            out.push(path);
+        }
+    }
+    out
+}
+
+/// The desktop folder (XDG_DESKTOP_DIR from user-dirs.dirs, else ~/Desktop).
+fn desktop_dir() -> PathBuf {
+    let home = paths::home();
+    let dirs = read(&home.join(".config/user-dirs.dirs")).unwrap_or_default();
+    dirs.lines()
+        .find_map(|line| line.trim().strip_prefix("XDG_DESKTOP_DIR="))
+        .map(|value| value.trim_matches('"').replace("$HOME", &shown(&home)))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("Desktop"))
+}
+
+/// An icon name the icon theme has (as Steam and Lutris install them), else a picture of the game.
+fn theme_icon(name: &str, fallback: String) -> String {
+    let home = paths::home();
+    let themes = [home.join(".local/share/icons/hicolor"), PathBuf::from("/usr/share/icons/hicolor")];
+    let found = themes.iter().any(|t| entries(t).iter().any(|size| ["png", "svg"].iter().any(|ext| size.join(format!("apps/{name}.{ext}")).is_file())));
+    if found { name.to_string() } else { fallback }
+}
+
+fn shortcut(name: &str, exec: &str, icon: &str, key: &str) -> String {
+    use crate::webapps::desktop_escape;
+    let lines = [
+        "[Desktop Entry]".to_string(),
+        "Type=Application".into(),
+        format!("Name={}", desktop_escape(name)),
+        format!("Exec={exec}"),
+        format!("Icon={}", desktop_escape(icon)),
+        "Terminal=false".into(),
+        "Categories=Game;".into(),
+        format!("X-HyprAzur-Game={key}"),
+    ];
+    lines.join("\n") + "\n"
+}
+
+/// A copy of a Desktop shortcut for the launcher, marked as ours.
+fn mirrored(content: &str, key: &str) -> String {
+    let mut out = String::new();
+    for line in content.lines() {
+        if line.starts_with("X-HyprAzur-Game") {
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+        if line.trim() == "[Desktop Entry]" {
+            out.push_str(&format!("X-HyprAzur-Game={key}\n"));
+        }
+    }
+    out
+}
+
+/// Installed games the app launcher can't start because their store made no menu entry:
+/// Steam and Lutris games get one, and Epic / Heroic shortcuts that only went on the Desktop are
+/// copied. Entries made here are hyprazur-game-*.desktop, removed once the game is gone or has
+/// an entry of its own.
+fn game_shortcuts() -> Res<Value> {
+    let home = paths::home();
+    let apps = home.join(".local/share/applications");
+    let ours = |path: &Path| path.parent() == Some(apps.as_path()) && file_name(path).starts_with(GAME_PREFIX);
+
+    // Games something else already puts in the launcher.
+    let mut covered = BTreeSet::new();
+    for file in application_dirs().iter().flat_map(|d| desktop_files(d, 2)).filter(|f| !ours(f)) {
+        if let Some(key) = read(&file).and_then(|c| entry_value(&c, "Exec")).and_then(|e| game_key(&e)) {
+            covered.insert(key);
+        }
+    }
+
+    // file name -> content of each entry this run wants.
+    let mut wanted: BTreeMap<String, String> = BTreeMap::new();
+    let schema = load_schema()?;
+    let eff = effective_flat(&flatten(&load_user()?, &schema, ""), &schema);
+    let steam = if sys::which("steam").is_some() { "steam".to_string() } else { "flatpak run com.valvesoftware.Steam".to_string() };
+    for library in steam_libraries(&extra_libraries(&eff)) {
+        for (appid, name, _) in steam_games(&library) {
+            let key = format!("steam:{appid}");
+            if !covered.contains(&key) {
+                let icon = theme_icon(&format!("steam_icon_{appid}"), steam_art(&appid));
+                wanted.insert(format!("{GAME_PREFIX}steam-{appid}.desktop"), shortcut(&name, &format!("{steam} steam://rungameid/{appid}"), &icon, &key));
+            }
+        }
+    }
+
+    let lutris = home.join(".local/share/lutris");
+    if lutris.join("pga.db").is_file() && sys::which("sqlite3").is_some() {
+        let database = format!("file:{}?mode=ro", shown(&lutris.join("pga.db")));
+        let listing = printed(&["sqlite3", "-json", &database, "select id, name, slug from games where installed = 1"], 30);
+        let rows: Vec<Value> = serde_json::from_str(listing.trim()).unwrap_or_default();
+        for row in &rows {
+            let (id, slug) = (row.get("id").map(compat::str).unwrap_or_default(), text(row, "slug").to_string());
+            let key = format!("lutris:{id}");
+            if id.is_empty() || covered.contains(&key) || covered.contains(&format!("lutris-slug:{slug}")) {
+                continue;
+            }
+            let art = [lutris.join("coverart"), lutris.join("banners")].map(|folder| folder.join(format!("{slug}.jpg")));
+            let picture = art.iter().find(|a| a.is_file()).map(|a| shown(a)).unwrap_or_else(|| "lutris".into());
+            let name = Some(text(row, "name")).filter(|n| !n.is_empty()).unwrap_or(&slug);
+            let exec = format!("env LUTRIS_SKIP_INIT=1 lutris lutris:rungameid/{id}");
+            wanted.insert(format!("{GAME_PREFIX}lutris-{id}.desktop"), shortcut(name, &exec, &theme_icon(&format!("lutris_{slug}"), picture), &key));
+        }
+    }
+
+    // Epic and Heroic say what's installed only on the Desktop.
+    for file in desktop_files(&desktop_dir(), 0) {
+        let Some(content) = read(&file) else { continue };
+        let Some(key) = entry_value(&content, "Exec").and_then(|e| game_key(&e)) else { continue };
+        if key.starts_with("steam:") || key.starts_with("lutris") || covered.contains(&key) {
+            continue;
+        }
+        let slug: String = key.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        wanted.insert(format!("{GAME_PREFIX}{slug}.desktop"), mirrored(&content, &key));
+    }
+
+    let (mut added, mut removed) = (Vec::new(), Vec::new());
+    for stale in entries(&apps).into_iter().filter(|p| ours(p) && file_name(p).ends_with(".desktop") && !wanted.contains_key(&file_name(p))) {
+        if fs::remove_file(&stale).is_ok() {
+            removed.push(file_name(&stale));
+        }
+    }
+    for (name, content) in &wanted {
+        if sys::write_if_changed(&apps.join(name), content)? {
+            added.push(name.clone());
+        }
+    }
+    if !added.is_empty() || !removed.is_empty() {
+        printed(&["update-desktop-database", &shown(&apps)], 10);
+    }
+    Ok(json!({"ok": true, "entries": wanted.keys().collect::<Vec<_>>(), "written": added, "removed": removed}))
+}
+
 // ---------------------------------------------------------------- commands --
 
 /// The pages' commands. None: not one of them (or not called the way it needs).
@@ -996,6 +1199,7 @@ pub fn command(name: &str, args: &[String]) -> Option<Res<Value>> {
         ("account-name", [_, ..]) => Ok(set_account_name(&args.join(" "))),
         ("account-picture", [source, ..]) => set_account_picture(source),
         ("games", _) => games(),
+        ("game-shortcuts", _) => game_shortcuts(),
         ("about", _) => Ok(about()),
         ("qt-check", _) => Ok(qt_check()),
         ("import-legacy", _) => import_legacy(),
@@ -1006,6 +1210,28 @@ pub fn command(name: &str, args: &[String]) -> Option<Res<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_launch_urls_are_recognized() {
+        let key = |exec: &str| game_key(exec);
+        assert_eq!(key("steam steam://rungameid/1142710").as_deref(), Some("steam:1142710"));
+        assert_eq!(key("xdg-open steam://run/730").as_deref(), Some("steam:730"));
+        assert_eq!(key("env LUTRIS_SKIP_INIT=1 lutris lutris:rungameid/12").as_deref(), Some("lutris:12"));
+        assert_eq!(key("lutris lutris:rungame/battlenet").as_deref(), Some("lutris-slug:battlenet"));
+        let epic = r#""/x/Epic.AppImage" "com.epicgames.launcher://apps/fn:4fe75bbc:Fortnite?action=launch""#;
+        assert_eq!(key(epic).as_deref(), Some("epic:fn:4fe75bbc"));
+        assert_eq!(key("start com.epicgames.launcher://apps/fn%3A4fe75bbc%3AFortnite?action=launch").as_deref(), Some("epic:fn:4fe75bbc"));
+        assert_eq!(key("xdg-open heroic://launch/legendary/Quail").as_deref(), Some("heroic:Quail"));
+        assert_eq!(key("xdg-open heroic://launch?appName=Quail&runner=legendary").as_deref(), Some("heroic:Quail"));
+        assert_eq!(key("firefox %u"), None);
+    }
+
+    #[test]
+    fn desktop_shortcuts_are_copied_marked() {
+        let entry = "[Desktop Entry]\nName=Fortnite\nExec=x\n\n[Desktop Action Stop]\nExec=y\n";
+        assert_eq!(entry_value(entry, "Exec").as_deref(), Some("x"));
+        assert_eq!(mirrored(entry, "epic:fn:1"), "[Desktop Entry]\nX-HyprAzur-Game=epic:fn:1\nName=Fortnite\nExec=x\n\n[Desktop Action Stop]\nExec=y\n");
+    }
 
     #[test]
     fn names_match_patterns() {
