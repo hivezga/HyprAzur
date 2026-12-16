@@ -127,7 +127,7 @@ fn slug(name: &str) -> String {
 }
 
 /// A Desktop Entry string: no raw newlines/tabs (they'd start a new key).
-fn desktop_escape(value: &str) -> String {
+pub(crate) fn desktop_escape(value: &str) -> String {
     let value = value.replace('\\', "\\\\").replace('\t', "\\t").replace('\r', "\\r").replace('\n', "\\n");
     match value.strip_prefix(' ') {
         Some(rest) => format!("\\s{rest}"),
@@ -136,7 +136,7 @@ fn desktop_escape(value: &str) -> String {
 }
 
 /// One quoted Exec argument (freedesktop Exec spec: escape " ` $ \, double %).
-fn exec_arg(value: &str) -> String {
+pub(crate) fn exec_arg(value: &str) -> String {
     format!("\"{}\"", EXEC_SPECIAL.replace_all(value, "\\$1").replace('%', "%%"))
 }
 

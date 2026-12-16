@@ -69,6 +69,16 @@ Singleton {
     onLoaded: { try { root.offload = JSON.parse(text()) } catch (e) { console.warn("Apps:", e) } }
   }
 
+  // Games whose store made no menu entry (Steam and Lutris games, Epic shortcuts that only
+  // went on the Desktop) get one from the backend; the list above picks it up as it lands.
+  property real _gamesSyncedAt: 0
+  function syncGames() {
+    if (Date.now() - root._gamesSyncedAt < 60000) return
+    root._gamesSyncedAt = Date.now()
+    Quickshell.execDetached([Paths.cli, "settings", "game-shortcuts"])
+  }
+  Component.onCompleted: syncGames()
+
   function launch(entry) {
     const usage = Object.assign({}, root.usage)
     usage[entry.id] = (usage[entry.id] || 0) + 1
