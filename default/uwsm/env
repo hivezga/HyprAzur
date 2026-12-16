@@ -22,6 +22,11 @@ export XCURSOR_SIZE=24
 # Default terminal for xdg-terminal-exec / app2unit-term
 export TERMINAL=kitty
 
+# app2unit's slice choices, first one the default (apps start in app.slice).
+# Must stay set: when it's unset, app2unit 1.5.2 can't split its built-in default and shows
+# "Invalid slice choice" as a critical notification on every launch.
+export APP2UNIT_SLICES="a=app.slice b=background.slice s=session.slice"
+
 # Graphics drivers for this machine's GPU (NVIDIA / AMD / Intel, hybrid laptops) and
 # a bigger shader cache: generated from the hardware by System Settings >
 # Graphics & Hardware (core/src/hardware.rs, `hyprazur hardware apply`).
