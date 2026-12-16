@@ -55,4 +55,11 @@ check settings-effective 0 "smooth" settings effective
 check hardware-plan 0 "" hardware plan
 check bg-list 0 "" bg list
 check migrate 0 "" migrate
+# app2unit 1.5.2 reports every launch as an error unless the session sets its slice choices.
+slices=$(env -i HOME="$home" /bin/sh -c '. "$1" && printf %s "${APP2UNIT_SLICES:-}"' sh "$REPO/default/uwsm/env")
+if [[ $slices =~ ^[a-z]+=[A-Za-z0-9_.-]+\.slice( |$) ]]; then
+  echo "ok      session-app2unit-slices"
+else
+  echo "FAILED  session-app2unit-slices: default/uwsm/env sets APP2UNIT_SLICES='$slices'"; failed=1
+fi
 exit "$failed"
