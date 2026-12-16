@@ -81,7 +81,11 @@ Singleton {
     }
     const args = ["app2unit"]
     if (entry.runInTerminal) args.push("-T")
-    args.push(entry.id + ".desktop")
+    // app2unit only takes spec-valid IDs; Steam names its shortcuts after the game
+    // ("Total War WARHAMMER III.desktop"), so those run from their Exec line instead.
+    if (/^[A-Za-z0-9_.-]+$/.test(entry.id)) args.push(entry.id + ".desktop")
+    else if (entry.command.length) args.push.apply(args, ["--"].concat(entry.command))
+    else return
     Quickshell.execDetached(args)
   }
 
