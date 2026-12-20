@@ -17,6 +17,7 @@ az.def("shell.emoji", "SUPER + CTRL + E", "Emoji picker", { shell = "emoji" })
 az.def("shell.clipboard", "SUPER + CTRL + V", "Clipboard history", { shell = "clipboard" })
 
 az.def("panel.audio", "SUPER + CTRL + A", "Audio panel", { shell = "panel-audio" })
+az.def("panel.audio-switch", "SUPER + CTRL + G", "Switch audio device (output / input)", { shell = "audio-switch" })
 az.def("panel.bluetooth", "SUPER + CTRL + B", "Bluetooth panel", { shell = "panel-bluetooth" })
 az.def("panel.network", "SUPER + CTRL + W", "Network panel", { shell = "panel-network" })
 az.def("panel.power", "SUPER + CTRL + P", "Power profiles panel", { shell = "panel-power" })

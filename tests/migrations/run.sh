@@ -68,4 +68,5 @@ for m in "$REPO"/migrations/*.sh; do all+=("$(basename "$m")"); done
 run_case fresh-home "" "${all[@]}"
 run_case old-settings settings-old.json "${all[@]}"
 run_case bar-layout settings-layout.json 0005-bar-layout.sh 0007-control-center.sh
+run_case bt-devices settings-no-control-center.json 0020-bar-bluetooth-devices.sh
 exit "$failed"

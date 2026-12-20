@@ -1,0 +1,9 @@
+{
+  "bar": {
+    "layout": {
+      "start": ["logo", "workspaces"],
+      "center": ["clock"],
+      "end": ["tray", "power"]
+    }
+  }
+}

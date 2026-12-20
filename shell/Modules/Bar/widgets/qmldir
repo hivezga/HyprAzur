@@ -1,5 +1,6 @@
 AudioButton 1.0 AudioButton.qml
 BluetoothButton 1.0 BluetoothButton.qml
+BluetoothDevices 1.0 BluetoothDevices.qml
 CaffeineButton 1.0 CaffeineButton.qml
 Clock 1.0 Clock.qml
 KernelButton 1.0 KernelButton.qml

@@ -12,6 +12,11 @@ How to make a release: [docs/releasing.md](docs/releasing.md).
 - Bar module "EAC kernel": shows whether the anti-cheat kernel is running (on computers with
   an EAC firmware boot entry) and, on click, asks before restarting into it for one boot.
   `hyprazur kernel status|eac` does the same from a terminal.
+- Bar module "Bluetooth devices": the connected headsets, controllers and mice, each with its
+  battery when the device reports one. Click for Bluetooth, right-click to switch audio. Added
+  to existing bars next to the control center (System Settings > Bar removes it).
+- Audio device switcher (`SUPER + CTRL + G`, also in the HyprAzur menu): pick the output or
+  input from the keyboard; the one in use is marked.
 - Alacritty follows the theme: its config imports HyprAzur's defaults and the theme's colors,
   and it reloads by itself when the theme changes.
 

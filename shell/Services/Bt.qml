@@ -15,6 +15,13 @@ Singleton {
 
   readonly property string icon: !enabled ? "󰂲" : connected.length ? "󰂱" : "󰂯"
 
+  // A glyph for the kind of device (BlueZ icon name: audio-headset, input-mouse, phone…).
+  function deviceIcon(d) {
+    const i = d ? d.icon || "" : ""
+    return i.includes("headset") || i.includes("headphone") ? "󰋋" : i.includes("gaming") || i.includes("joystick") ? "󰊗"
+         : i.includes("mouse") ? "󰍽" : i.includes("keyboard") ? "󰌌" : i.includes("phone") ? "󰏲" : i.includes("audio") ? "󰓃" : "󰂯"
+  }
+
   function setEnabled(on) { if (available) adapter.enabled = on }
   function scan(on) { if (available) adapter.discovering = on }
 }

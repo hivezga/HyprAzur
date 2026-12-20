@@ -72,6 +72,7 @@ both (the AUR ones with paru or yay, after asking).
 | `PRINT` (+`SHIFT`/`CTRL`/`ALT`) | Screenshot region, on a frozen screen (screen / window / record) |
 | `SUPER + CTRL + PRINT` | Copy text from the screen (OCR) |
 | `SUPER + SHIFT + G` | Performance mode (no blur, shadows, animations, gaps) |
+| `SUPER + CTRL + G` | Switch the audio device (speakers, headset, microphone) |
 | `SUPER + ALT + M` | Mute just the focused window |
 | `SUPER + ESCAPE` | Session menu (lock, sleep, log out, restart, shut down; log out/restart/shut down ask for a second press) |
 | `SUPER + CTRL + L` | Lock (`SUPER + CTRL + ALT + L` on the lock screen brings a crashed one back) |

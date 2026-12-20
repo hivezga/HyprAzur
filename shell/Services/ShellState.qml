@@ -12,7 +12,7 @@ Singleton {
 
   // The launcher handles every list-style picker.
   property bool launcherOpen: false
-  property string launcherMode: "apps"   // apps | menu | power | theme | wallpaper | emoji | clipboard
+  property string launcherMode: "apps"   // apps | menu | power | theme | wallpaper | emoji | clipboard | audio
 
   // A single dropdown panel at a time (opened from the bar or a shortcut).
   // control | audio | bluetooth | network | power (the last four open the control
@@ -126,6 +126,7 @@ Singleton {
     { name: "overview", description: "Workspace overview", run: () => root.overviewOpen ? root.overviewOpen = false : root.openOverview() },
     { name: "bar", description: "Toggle bar", run: () => root.barVisible = !root.barVisible },
     { name: "panel-audio", description: "Audio panel", run: () => root.togglePanel("audio") },
+    { name: "audio-switch", description: "Switch audio device", run: () => root.toggleLauncher("audio") },
     { name: "panel-bluetooth", description: "Bluetooth panel", run: () => root.togglePanel("bluetooth") },
     { name: "panel-network", description: "Network panel", run: () => root.togglePanel("network") },
     { name: "panel-power", description: "Power panel", run: () => root.togglePanel("power") },
