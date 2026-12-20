@@ -35,11 +35,16 @@ Scope {
   property real keyedAt: 0
   onQueryChanged: keyedAt = Date.now()
   function hoverSelect(i) { if (Date.now() - keyedAt > 350) selected = i }
-  readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper)
+  // Audio devices are read only in that mode: they change whenever any app starts or stops
+  // playing, which must not rebuild the other lists.
+  readonly property bool audioMode: mode === "audio"
+  readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper,
+                                          audioMode ? Audio.sinks : [], audioMode ? Audio.sources : [],
+                                          audioMode ? Audio.outputDevice : null, audioMode ? Audio.source : null)
 
   readonly property var titles: ({
     apps: "Apps", menu: "HyprAzur", power: "Power", theme: "Themes", wallpaper: "Wallpapers",
-    emoji: "Emoji", clipboard: "Clipboard", capture: "Capture", toggles: "Toggles"
+    emoji: "Emoji", clipboard: "Clipboard", capture: "Capture", toggles: "Toggles", audio: "Audio devices"
   })
 
   property string onScreen: ""
@@ -64,6 +69,7 @@ Scope {
     else if (mode === "wallpaper") Wallpapers.refresh()
     else if (mode === "clipboard") loadClips()
     else if (mode === "apps") Apps.syncGames()
+    else if (mode === "audio") selected = Math.max(0, items.findIndex(i => i.current))
   }
 
   // ---------------------------------------------------------------- data --
@@ -191,7 +197,28 @@ Scope {
     return () => Cli.sh(`sleep 0.3; "${Paths.cli}" capture ${what}`)
   }
 
-  function buildItems(mode, query, themes, wallpapers, clips, emojis, apps, currentTheme, currentWallpaper) {
+  // Outputs, then inputs; the one in use is marked. Picking one switches to it.
+  function audioItems(sinks, sources, output, input) {
+    const kind = n => /bluez/i.test(n.name || "") ? "Bluetooth" : /hdmi|displayport/i.test(n.name || "") ? "Display" : /usb/i.test(n.name || "") ? "USB" : ""
+    const sub = (what, n, cur) => [what, kind(n), cur ? "in use" : ""].filter(s => s).join("  ·  ")
+    return sinks.map(n => ({
+      title: Audio.nodeName(n) + (Audio.eqEnabled && n === output ? "  ·  EQ" : ""),
+      subtitle: sub("Output", n, n === output),
+      icon: /bluez/i.test(n.name || "") ? "󰋋" : /hdmi|displayport/i.test(n.name || "") ? "󰡁" : "󰓃",
+      current: n === output,
+      keepOpen: true,
+      run: () => Audio.setDefaultSink(n)
+    })).concat(sources.map(n => ({
+      title: Audio.nodeName(n),
+      subtitle: sub("Input", n, n === input),
+      icon: /bluez/i.test(n.name || "") ? "󰋎" : "󰍬",
+      current: n === input,
+      keepOpen: true,
+      run: () => Audio.setDefaultSource(n)
+    })))
+  }
+
+  function buildItems(mode, query, themes, wallpapers, clips, emojis, apps, currentTheme, currentWallpaper, sinks, sources, output, input) {
     const q = query.trim().toLowerCase()
     let list = []
 
@@ -225,6 +252,7 @@ Scope {
         { title: "Emoji", subtitle: "Copy an emoji", icon: "󰞅", to: "emoji" },
         { title: "Capture", subtitle: "Screenshots, recording, color picker, OCR", icon: "󰄀", to: "capture" },
         { title: "Toggles", subtitle: "Nightlight, idle lock, do not disturb, gaps", icon: "󰔡", to: "toggles" },
+        { title: "Audio devices", subtitle: "Switch speakers, headset or microphone  ·  SUPER + CTRL + G", icon: "󰓃", to: "audio" },
         { title: "Keybindings", subtitle: "SUPER + K", icon: "󰌌", run: () => ShellState.toggleCheatsheet(), keepOpen: true },
         { title: "Update system", subtitle: "Packages, AUR and HyprAzur migrations", icon: "󰚰", run: () => Cli.term([Paths.cli, "update"], { hold: true }) },
         { title: "Edit Hyprland config", subtitle: "~/.config/hypr", icon: "󰒓", run: () => Cli.launch(["nautilus", "--new-window", Paths.home + "/.config/hypr"]) },
@@ -239,6 +267,8 @@ Scope {
         { title: "Color picker", subtitle: "SUPER + PRINT", icon: "󰈊", run: capture("color") },
         { title: "Copy text from screen", subtitle: "SUPER + CTRL + PRINT", icon: "󰊄", run: capture("ocr") }
       ]
+    } else if (mode === "audio") {
+      list = audioItems(sinks, sources, output, input)
     } else if (mode === "toggles") {
       list = [
         { title: "Nightlight", subtitle: "Warmer colors in the evening", icon: "󰖔", run: () => Cli.hyprazur(["toggle", "nightlight"]) },
@@ -502,7 +532,8 @@ Scope {
           StyledText {
             visible: root.items.length === 0
             Layout.alignment: Qt.AlignHCenter
-            text: root.mode === "clipboard" ? "Clipboard history is empty" : "Nothing matches"
+            text: root.mode === "clipboard" ? "Clipboard history is empty"
+                : root.mode === "audio" && !root.query ? "No audio devices found" : "Nothing matches"
             color: Theme.foregroundDim
           }
 
@@ -511,7 +542,7 @@ Scope {
             Layout.fillWidth: true
             spacing: Theme.padLg
             Repeater {
-              model: [["↵", root.gridMode && root.mode === "theme" ? "apply" : root.mode === "clipboard" ? "paste" : "open"], ["↑↓", "move"]]
+              model: [["↵", root.gridMode && root.mode === "theme" ? "apply" : root.mode === "clipboard" ? "paste" : root.mode === "audio" ? "switch" : "open"], ["↑↓", "move"]]
                 .concat(root.mode === "clipboard" ? [["del", "forget"]] : [])
                 .concat([["esc", root.backStack.length ? "back" : "close"]])
               RowLayout {
@@ -555,7 +586,7 @@ Scope {
     target: "launcher"
     // An unknown mode would open an empty launcher.
     function open(mode: string): string {
-      const modes = ["apps", "menu", "capture", "toggles", "power", "theme", "wallpaper", "emoji", "clipboard"]
+      const modes = ["apps", "menu", "capture", "toggles", "power", "theme", "wallpaper", "emoji", "clipboard", "audio"]
       if (mode && modes.indexOf(mode) < 0) return "unknown mode: " + mode + " (" + modes.join(", ") + ")"
       ShellState.openLauncher(mode || "apps")
       return ""

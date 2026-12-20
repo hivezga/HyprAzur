@@ -101,6 +101,14 @@ HoverButton {
       }
     }
 
+    // The one in use (audio devices).
+    Glyph {
+      visible: !!row.modelData.current
+      text: "󰄬"
+      size: Theme.fontMd
+      color: Theme.accent
+    }
+
     Glyph {
       visible: !!row.modelData.to
       text: "󰅂"

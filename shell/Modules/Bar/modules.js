@@ -21,6 +21,7 @@ var modules = {
   audio:         { label: "Volume", icon: "󰕾", file: "AudioButton.qml", description: "Click for sound settings, scroll to change volume, right-click to mute" },
   network:       { label: "Network", icon: "󰖩", file: "NetworkButton.qml", description: "Connection status; click for Wi-Fi & network" },
   bluetooth:     { label: "Bluetooth", icon: "󰂯", file: "BluetoothButton.qml", auto: true, description: "Bluetooth status and devices" },
+  btDevices:     { label: "Bluetooth devices", icon: "󰋋", file: "BluetoothDevices.qml", auto: true, description: "Connected headsets, controllers and mice with their battery; click for Bluetooth, right-click to switch audio" },
   notifications: { label: "Notifications", icon: "󰂚", file: "NotificationBell.qml", description: "Notification center; right-click for do not disturb" },
   power:         { label: "Power", icon: "󰐥", file: "PowerButton.qml", description: "Lock, sleep, log out, restart, shut down" }
 }
@@ -30,7 +31,7 @@ var zones = ["start", "center", "end"]
 var defaultLayout = {
   start: ["logo", "workspaces", "windowTitle"],
   center: ["media", "clock", "weather"],
-  end: ["privacy", "recording", "keyboard", "updates", "kernel", "tray", "stats", "caffeine", "controlCenter", "notifications", "power"]
+  end: ["privacy", "recording", "keyboard", "updates", "kernel", "tray", "stats", "caffeine", "btDevices", "controlCenter", "notifications", "power"]
 }
 
 // The layout with unknown ids and duplicates dropped (a module appears at most once).

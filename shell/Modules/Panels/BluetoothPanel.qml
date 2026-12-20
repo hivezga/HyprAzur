@@ -35,10 +35,7 @@ ColumnLayout {
 
     DeviceRow {
       required property BluetoothDevice modelData
-      icon: {
-        const i = modelData.icon || ""
-        return i.includes("headset") || i.includes("headphone") ? "󰋋" : i.includes("mouse") ? "󰍽" : i.includes("keyboard") ? "󰌌" : i.includes("phone") ? "󰏲" : i.includes("audio") ? "󰓃" : "󰂯"
-      }
+      icon: Bt.deviceIcon(modelData)
       label: modelData.name || modelData.address
       sublabel: modelData.pairing ? "Pairing…" : modelData.connected ? "Connected" : modelData.paired ? "Paired" : "Available"
       trailing: modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : ""
