@@ -34,7 +34,19 @@ Scope {
   // steal the selection from the keyboard; only a moving pointer selects.
   property real keyedAt: 0
   onQueryChanged: keyedAt = Date.now()
-  function hoverSelect(i) { if (Date.now() - keyedAt > 350) selected = i }
+  function hoverSelect(i) { if (Date.now() - keyedAt > 350) select(i) }
+  // The audio device picked by hand ("" = none yet: the one in use). Devices come and go
+  // while the list is open, so the selection follows the device, not its place in the list.
+  property string deviceKey: ""
+  function select(i) {
+    selected = i
+    deviceKey = (items[i] || {}).key || ""
+  }
+  function selectDevice() {
+    let i = deviceKey ? items.findIndex(d => d.key === deviceKey) : -1
+    if (i < 0) { deviceKey = ""; i = items.findIndex(d => d.current) }
+    selected = Math.max(0, i)
+  }
   // Audio devices are read only in that mode: they change whenever any app starts or stops
   // playing, which must not rebuild the other lists.
   readonly property bool audioMode: mode === "audio"
@@ -60,16 +72,23 @@ Scope {
     }
   }
   onModeChanged: if (open) { keyedAt = Date.now(); reset() }
-  onItemsChanged: if (selected >= items.length) selected = Math.max(0, items.length - 1)
+  onItemsChanged: {
+    if (mode === "audio") {
+      keyedAt = Date.now()              // rebuilt rows under a still pointer don't select
+      selectDevice()
+    } else if (selected >= items.length) selected = Math.max(0, items.length - 1)
+  }
 
   function reset() {
     query = ""
     selected = 0
+    deviceKey = ""
     if (mode === "theme") Themes.refresh()
     else if (mode === "wallpaper") Wallpapers.refresh()
     else if (mode === "clipboard") loadClips()
     else if (mode === "apps") Apps.syncGames()
-    else if (mode === "audio") selected = Math.max(0, items.findIndex(i => i.current))
+    // Coming from the menu, `items` is still the menu's: onItemsChanged selects once it isn't.
+    else if (mode === "audio") selectDevice()
   }
 
   // ---------------------------------------------------------------- data --
@@ -202,6 +221,7 @@ Scope {
     const kind = n => /bluez/i.test(n.name || "") ? "Bluetooth" : /hdmi|displayport/i.test(n.name || "") ? "Display" : /usb/i.test(n.name || "") ? "USB" : ""
     const sub = (what, n, cur) => [what, kind(n), cur ? "in use" : ""].filter(s => s).join("  ·  ")
     return sinks.map(n => ({
+      key: "output:" + n.name,
       title: Audio.nodeName(n) + (Audio.eqEnabled && n === output ? "  ·  EQ" : ""),
       subtitle: sub("Output", n, n === output),
       icon: /bluez/i.test(n.name || "") ? "󰋋" : /hdmi|displayport/i.test(n.name || "") ? "󰡁" : "󰓃",
@@ -209,6 +229,7 @@ Scope {
       keepOpen: true,
       run: () => Audio.setDefaultSink(n)
     })).concat(sources.map(n => ({
+      key: "input:" + n.name,
       title: Audio.nodeName(n),
       subtitle: sub("Input", n, n === input),
       icon: /bluez/i.test(n.name || "") ? "󰋎" : "󰍬",
@@ -353,7 +374,7 @@ Scope {
 
   function move(delta) {
     if (!root.items.length) return
-    root.selected = Math.max(0, Math.min(root.items.length - 1, root.selected + delta))
+    root.select(Math.max(0, Math.min(root.items.length - 1, root.selected + delta)))
   }
 
   // -------------------------------------------------------------- window --
@@ -447,7 +468,7 @@ Scope {
             icon: root.mode === "apps" ? "󰍉" : root.mode === "emoji" ? "󰞅" : "󰈲"
             placeholder: root.mode === "apps" ? "Search apps…   (>command runs it)" : "Type to filter…"
             text: root.query
-            input.onTextChanged: { root.query = input.text; root.selected = 0 }
+            input.onTextChanged: { root.query = input.text; root.select(0) }
             Component.onCompleted: input.forceActiveFocus()
 
             input.Keys.onPressed: event => {
