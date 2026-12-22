@@ -39,9 +39,11 @@
       "recording",
       "keyboard",
       "updates",
+      "kernel",
       "tray",
       "stats",
       "caffeine",
+      "btDevices",
       "controlCenter",
       "notifications",
       "power"

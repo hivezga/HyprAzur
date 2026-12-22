@@ -28,6 +28,8 @@ var modules = {
 
 var zones = ["start", "center", "end"]
 
+// The same as the default of bar.layout in default/settings/schema.json, which is what a bar
+// nobody rearranged shows: change both.
 var defaultLayout = {
   start: ["logo", "workspaces", "windowTitle"],
   center: ["media", "clock", "weather"],
