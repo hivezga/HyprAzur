@@ -7,6 +7,7 @@ import qs.Services
 
 // Output/input volume, device selection and per-app volume.
 ColumnLayout {
+  id: root
   // True inside System Settings (hides the "Settings…" link).
   property bool embedded: false
   spacing: Theme.pad
@@ -61,8 +62,18 @@ ColumnLayout {
       onClicked: Audio.setDefaultSink(modelData)
     }
   }
+  Repeater {
+    model: Audio.failed.filter(d => d.output)
+    DeviceRow {
+      required property var modelData
+      icon: "󰀦"
+      label: modelData.name
+      sublabel: Audio.failedText
+      onClicked: if (!root.embedded) ShellState.openSettings("sound")
+    }
+  }
 
-  SectionLabel { text: "Input"; visible: Audio.sources.length > 0; Layout.topMargin: 4 }
+  SectionLabel { text: "Input"; visible: Audio.sources.length > 0 || Audio.failed.some(d => !d.output); Layout.topMargin: 4 }
   Repeater {
     model: Audio.sources
     DeviceRow {
@@ -71,6 +82,16 @@ ColumnLayout {
       label: Audio.nodeName(modelData)
       current: Audio.source === modelData
       onClicked: Audio.setDefaultSource(modelData)
+    }
+  }
+  Repeater {
+    model: Audio.failed.filter(d => !d.output)
+    DeviceRow {
+      required property var modelData
+      icon: "󰀦"
+      label: modelData.name
+      sublabel: Audio.failedText
+      onClicked: if (!root.embedded) ShellState.openSettings("sound")
     }
   }
 

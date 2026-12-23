@@ -121,7 +121,52 @@ Singleton {
 
   // ---- sound cards and profiles (pactl) -------------------------------------
   property var cards: []       // [{ name, description, active, profiles: [{ name, description, available }] }]
+  // Devices that are connected but couldn't be opened, so there's no output/input to pick:
+  // [{ card, name, output }]
+  property var failed: []
+  readonly property string failedText: "Connected, but failed to start"
   function refreshCards() { cardsProc.running = true }
+
+  // A card whose profile promises an output (or input) that never appeared. Only ALSA
+  // cards: Bluetooth ones add and drop theirs on their own while they connect.
+  function findFailed(data) {
+    const has = (nodes, card) => nodes.some(n => {
+      const id = (n.properties || {})["device.id"]
+      return (id !== undefined && id === card.properties["object.id"])
+        || n.name.replace(/^alsa_(output|input)\./, "").startsWith(card.name.replace(/^alsa_card\./, "") + ".")
+    })
+    const sources = data.sources.filter(n => !/\.monitor$/.test(n.name))
+    const out = []
+    for (const c of data.cards) {
+      const p = c.properties || {}, profile = (c.profiles || {})[c.active_profile]
+      if (p["device.api"] !== "alsa" || !profile) continue
+      const name = p["device.description"] || c.name
+      if (profile.sinks > 0 && !has(data.sinks, c)) out.push({ card: c.name, name: name, output: true })
+      if (profile.sources > 0 && !has(sources, c)) out.push({ card: c.name, name: name, output: false })
+    }
+    return out
+  }
+
+  // Look again shortly after a card, output or input comes, goes or changes profile; the
+  // wait gives a device that was just plugged in time to start.
+  Timer {
+    id: settleTimer
+    interval: 1500
+    running: true
+    onTriggered: cardsProc.running ? restart() : root.refreshCards()
+  }
+  Process {
+    id: watchProc
+    running: true
+    command: ["pactl", "subscribe"]
+    environment: ({ LC_ALL: "C" })
+    stdout: SplitParser {
+      onRead: line => { if (/ on card #|'(new|remove)' on (sink|source) #/.test(line)) settleTimer.restart() }
+    }
+    onExited: watchRetry.restart()     // the sound service restarted
+  }
+  Timer { id: watchRetry; interval: 3000; onTriggered: { watchProc.running = true; settleTimer.restart() } }
+
   function setProfile(card, profile) {
     Quickshell.execDetached(["pactl", "set-card-profile", card, profile])
     cardsTimer.restart()
@@ -129,17 +174,22 @@ Singleton {
   Timer { id: cardsTimer; interval: 600; onTriggered: root.refreshCards() }
   Process {
     id: cardsProc
-    command: ["pactl", "-f", "json", "list", "cards"]
+    command: ["pactl", "-f", "json", "list"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
-          root.cards = JSON.parse(text).map(c => ({
+          const data = JSON.parse(text)
+          const cards = data.cards.map(c => ({
             name: c.name,
             description: (c.properties || {})["device.description"] || c.name,
             active: c.active_profile,
             profiles: Object.keys(c.profiles || {}).map(k => ({ name: k, description: c.profiles[k].description, available: c.profiles[k].available }))
           }))
-        } catch (e) { root.cards = [] }
+          const failed = root.findFailed(data)
+          // Only on a real change: a new list rebuilds the rows (and closes an open menu).
+          if (JSON.stringify(cards) !== JSON.stringify(root.cards)) root.cards = cards
+          if (JSON.stringify(failed) !== JSON.stringify(root.failed)) root.failed = failed
+        } catch (e) { root.cards = []; root.failed = [] }
       }
     }
   }

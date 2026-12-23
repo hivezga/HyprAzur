@@ -172,6 +172,7 @@ ColumnLayout {
         icon: "󰓃"
         iconTint: Theme.blue
         title: modelData.description
+        subtitle: Audio.failed.some(d => d.card === modelData.name) ? Audio.failedText + ". Try plugging it in again, or into another port." : ""
         resettable: false
         Dropdown {
           popupWidth: 360
