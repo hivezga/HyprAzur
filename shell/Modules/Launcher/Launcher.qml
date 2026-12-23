@@ -40,7 +40,8 @@ Scope {
   readonly property bool audioMode: mode === "audio"
   readonly property var items: buildItems(mode, query, themes, wallpapers, clips, emojis, Apps.all, currentTheme, currentWallpaper,
                                           audioMode ? Audio.sinks : [], audioMode ? Audio.sources : [],
-                                          audioMode ? Audio.outputDevice : null, audioMode ? Audio.source : null)
+                                          audioMode ? Audio.outputDevice : null, audioMode ? Audio.source : null,
+                                          audioMode ? Audio.failed : [])
 
   readonly property var titles: ({
     apps: "Apps", menu: "HyprAzur", power: "Power", theme: "Themes", wallpaper: "Wallpapers",
@@ -198,7 +199,7 @@ Scope {
   }
 
   // Outputs, then inputs; the one in use is marked. Picking one switches to it.
-  function audioItems(sinks, sources, output, input) {
+  function audioItems(sinks, sources, output, input, failed) {
     const kind = n => /bluez/i.test(n.name || "") ? "Bluetooth" : /hdmi|displayport/i.test(n.name || "") ? "Display" : /usb/i.test(n.name || "") ? "USB" : ""
     const sub = (what, n, cur) => [what, kind(n), cur ? "in use" : ""].filter(s => s).join("  ·  ")
     return sinks.map(n => ({
@@ -215,10 +216,15 @@ Scope {
       current: n === input,
       keepOpen: true,
       run: () => Audio.setDefaultSource(n)
+    }))).concat(failed.map(d => ({
+      title: d.name,
+      subtitle: (d.output ? "Output" : "Input") + "  ·  " + Audio.failedText,
+      icon: "󰀦",
+      run: () => ShellState.openSettings("sound")
     })))
   }
 
-  function buildItems(mode, query, themes, wallpapers, clips, emojis, apps, currentTheme, currentWallpaper, sinks, sources, output, input) {
+  function buildItems(mode, query, themes, wallpapers, clips, emojis, apps, currentTheme, currentWallpaper, sinks, sources, output, input, failed) {
     const q = query.trim().toLowerCase()
     let list = []
 
@@ -268,7 +274,7 @@ Scope {
         { title: "Copy text from screen", subtitle: "SUPER + CTRL + PRINT", icon: "󰊄", run: capture("ocr") }
       ]
     } else if (mode === "audio") {
-      list = audioItems(sinks, sources, output, input)
+      list = audioItems(sinks, sources, output, input, failed)
     } else if (mode === "toggles") {
       list = [
         { title: "Nightlight", subtitle: "Warmer colors in the evening", icon: "󰖔", run: () => Cli.hyprazur(["toggle", "nightlight"]) },

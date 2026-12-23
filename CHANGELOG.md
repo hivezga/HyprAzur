@@ -17,6 +17,8 @@ How to make a release: [docs/releasing.md](docs/releasing.md).
   to existing bars next to the control center (System Settings > Bar removes it).
 - Audio device switcher (`SUPER + CTRL + G`, also in the HyprAzur menu): pick the output or
   input from the keyboard; the one in use is marked.
+- A sound device that is plugged in but couldn't be opened is listed as "Connected, but failed to
+  start" in the sound panel, the audio switcher and System Settings > Sound, instead of missing.
 - Alacritty follows the theme: its config imports HyprAzur's defaults and the theme's colors,
   and it reloads by itself when the theme changes.
 
