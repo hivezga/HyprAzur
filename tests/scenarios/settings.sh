@@ -128,6 +128,8 @@ s set bar.mode modules
 [[ -L $H/.config/systemd/user/hyprazur-island.service && ! -L $H/.config/systemd/user/graphical-session.target.wants/hyprazur-island.service ]] \
   && echo "unit kept, not started at login" > "$OUTDIR/island-off.txt"
 rm -f "$H/.config/systemd/user/hyprazur-island.service"
+# Empty by now, and Git keeps no empty folders in the snapshots.
+rmdir "$H/.config/systemd/user/graphical-session.target.wants"
 # A mistake in one of your own Hyprland files: other settings still work, a wrong change doesn't.
 flag broken
 s set desktop.gaps.inner 7

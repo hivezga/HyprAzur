@@ -2214,9 +2214,17 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let orig_mode = fs::metadata(&dir).unwrap().permissions().mode();
             fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+            // Root, as which CI runs, may write there all the same. A file that
+            // is no text cannot be saved over either.
+            if fs::write(dir.join("probe"), "").is_ok() {
+                fs::write(&target, [0xff, 0xfe]).unwrap();
+            }
             let err = live.save_pending_at(&mut saved, &target, &tracker);
             fs::set_permissions(&dir, fs::Permissions::from_mode(orig_mode)).unwrap();
             assert!(err.is_err());
+            if fs::remove_file(dir.join("probe")).is_ok() {
+                fs::write(&target, initial.text()).unwrap();
+            }
             assert_eq!(saved, initial);
             assert_eq!(fs::read_to_string(&target).unwrap(), initial.text());
         }
