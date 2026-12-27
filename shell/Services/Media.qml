@@ -35,8 +35,17 @@ Singleton {
     repeat: true
     triggeredOnStart: true
     running: root.progressUsers > 0 && root.playing
-    onTriggered: if (root.player && root.player.positionSupported) { root.player.positionChanged(); root.position = root.player.position }
+    onTriggered: root.readPosition()
   }
+  // Paused, it stays where it is: read once for each player and song, and when it's shown.
+  function readPosition() {
+    if (player && player.positionSupported) { player.positionChanged(); position = player.position }
+    else position = 0
+  }
+  onPlayerChanged: Qt.callLater(readPosition)
+  onPlayingChanged: Qt.callLater(readPosition)
+  onTitleChanged: Qt.callLater(readPosition)
+  onProgressUsersChanged: if (progressUsers > 0) Qt.callLater(readPosition)
   function seek(seconds) { if (player && player.canSeek) { player.position = seconds; position = seconds } }
 
   function toggle() { if (player && player.canTogglePlaying) player.togglePlaying() }

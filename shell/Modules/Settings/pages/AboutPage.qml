@@ -46,6 +46,7 @@ ColumnLayout {
         smooth: true
       }
       Text {
+        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
         text: page.info.version ? "Version " + page.info.version + (page.info.updated ? "  ·  " + page.info.updated : "") : ""
         color: Theme.foregroundDim

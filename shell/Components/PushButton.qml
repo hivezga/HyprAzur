@@ -43,6 +43,7 @@ Rectangle {
       color: label.color
     }
     Text {
+      textFormat: Text.PlainText
       id: label
       text: root.text
       color: root.primary ? Theme.onAccent : root.destructive ? Theme.red : Theme.foreground

@@ -223,6 +223,7 @@ ColumnLayout {
             Repeater {
               model: parent.modelData
               Text {
+                textFormat: Text.PlainText
                 required property var modelData
                 text: modelData[0]
                 color: modelData[1] === "fg" ? preview.fg : modelData[1] === "dim" ? preview.dim : (page.c[modelData[1]] || preview.fg)
@@ -241,6 +242,7 @@ ColumnLayout {
     visible: page.status !== ""
     icon: "󰋼"
     text: page.status
+    onDismissed: page.status = ""
   }
   CliErrorBanner { sources: [colorsCli, Themes] }
 
@@ -255,7 +257,7 @@ ColumnLayout {
       subtitle: page.nameTaken ? "There's already a theme called that" : page.slug ? "Saved as " + page.slug : ""
       value: page.name
       placeholder: "My theme"
-      onCommitted: t => page.name = t
+      onEdited: t => page.name = t
     }
     ChoiceRow {
       title: "Start from"
@@ -297,6 +299,7 @@ ColumnLayout {
           help: modelData[2]
           resettable: false
           Text {
+            textFormat: Text.PlainText
             text: page.c[modelData[0]] || ""
             color: Theme.foregroundDim
             font.family: Theme.fontFamily

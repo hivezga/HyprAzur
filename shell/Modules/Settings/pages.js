@@ -9,7 +9,7 @@
 var groups = [
   ["network", "bluetooth"],
   ["notifications", "sound"],
-  ["appearance", "desktop", "bar", "displays", "apprules"],
+  ["appearance", "desktop", "bar", "island", "displays", "apprules"],
   ["lock", "privacy", "power", "hardware", "loginboot", "software"],
   ["keyboard", "shortcuts", "mouse"],
   ["apps", "webapps", "terminal", "gaming"],
@@ -114,12 +114,40 @@ var pages = {
       ["desktop.groupbar.height", "Tab bar height", "group groupbar tabs"]
     ]
   },
+  island: {
+    title: "Island", icon: "󰜬", chip: "accent", source: "pages/IslandPage.qml",
+    keywords: "dynamic island dock skylight notch cards",
+    rows: [
+      ["island.on", "Island", "dynamic turn on off"],
+      ["bar.island.open", "Open the island with a click or the pointer", "hover"],
+      ["bar.island.monitors", "Show the island on", "monitor screen display follow every all several both"],
+      ["bar.island.fullscreen", "Island over fullscreen apps", "games videos"],
+      ["bar.island.lyrics", "Lyrics", "music song words"],
+      ["island.tools", "AI tools", "claude code codex antigravity hooks"],
+      ["bar.island.replies", "Show AI replies", "claude codex"],
+      ["bar.island.usage", "AI usage", "claude codex limits"],
+      ["bar.island.focus", "Focus timer", "pomodoro work break"],
+      ["bar.island.todo", "To-do list", "tasks"],
+      ["bar.island.memory", "Memory use on the island", "ram"],
+      ["bar.island.power", "Charging and battery alerts", "power low"],
+      ["bar.island.bluetooth", "Bluetooth alerts", "headphones devices"],
+      ["bar.island.github", "GitHub pull requests", "checks reviews merges"],
+      ["bar.island.notify", "Notifications on the island", "apps popups"],
+      ["island.discord", "Discord on the island", "voice call who is talking"],
+      ["island.plugins", "Island plugins", "extensions store"],
+      ["bar.island.pet", "Pet", "animal cat dog fox owl"]
+    ]
+  },
   bar: {
     title: "Bar", icon: "󰍜", chip: "green", source: "pages/BarPage.qml",
     keywords: "panel waybar status bar top bottom left right vertical clock tray widgets modules weather logo",
     rows: [
       ["bar.position", "Bar position", "top bottom left right side vertical edge"],
-      ["bar.floating", "Floating bar", "island"],
+      ["bar.floating", "Floating bar", "rounded"],
+      ["bar.mode", "Modules, island or both", "dynamic island dock"],
+      ["bar.shared.media", "Now playing in the bar or island", "music media duplicate"],
+      ["bar.shared.clock", "Clock in the bar or island", "time date duplicate"],
+      ["bar.shared.microphone", "Microphone in the bar or island", "privacy calls duplicate"],
       ["bar.height", "Bar thickness", "height size"],
       ["bar.margin", "Distance from the screen edge", "margin"],
       ["bar.layout", "Bar modules", "widgets arrange order media tray stats caffeine privacy weather keyboard updates recording eac kernel anticheat"],

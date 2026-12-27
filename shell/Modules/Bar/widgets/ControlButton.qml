@@ -37,6 +37,6 @@ HoverButton {
     bar: root.bar
     active: !root.active
     title: "Control center"
-    text: Net.label + " · " + (Audio.muted ? "muted" : "volume " + Math.round(Audio.volume * 100) + "%") + (Bt.connected.length ? " · " + Bt.connected.map(d => d.name).join(", ") : "")
+    text: Markup.plain(Net.label) + " · " + (Audio.muted ? "muted" : "volume " + Math.round(Audio.volume * 100) + "%") + (Bt.connected.length ? " · " + Bt.connected.map(d => Markup.plain(d.name)).join(", ") : "")
   }
 }

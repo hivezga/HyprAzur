@@ -17,9 +17,9 @@ PanelWindow {
   // the first popup arrived: they stay put while any are showing, not chase the pointer.
   property string shownOn: ""
   readonly property bool active: Notifs.popups.length > 0
-  onActiveChanged: shownOn = active ? (Config.get("notifications.monitor") || ShellState.focusedMonitor) : ""
-  screen: Quickshell.screens.find(s => s.name === (shownOn || Config.get("notifications.monitor") || ShellState.focusedMonitor))
-    || Quickshell.screens[0]
+  // (A chosen screen that isn't connected counts as none.)
+  onActiveChanged: shownOn = active ? (ShellState.screenNamed(Config.get("notifications.monitor") || "")?.name ?? "") : ""
+  screen: ShellState.screenNamed(shownOn || Config.get("notifications.monitor") || "")
   visible: active
 
   readonly property string position: Config.notifications.position || "top-right"

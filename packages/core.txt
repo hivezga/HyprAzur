@@ -16,6 +16,10 @@ xdg-desktop-portal-gtk
 qt5-wayland
 qt6-wayland
 xdg-terminal-exec
+# Default apps and the default browser (xdg-mime, xdg-settings)
+xdg-utils
+# The CPU scheduler (scx_loader), which system/apply.sh sets up
+scx-tools
 
 # Builds the backend (core/) during install and update
 rust

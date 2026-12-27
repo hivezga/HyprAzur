@@ -17,6 +17,9 @@ ExecStartPre=-/usr/bin/systemctl --user --no-block stop hyprpaper.service
 ExecStart=/usr/bin/qs --no-duplicate -p %h/.local/share/hyprazur/shell
 Restart=on-failure
 RestartSec=2
+# The fallback (OnFailure) is for when it gives up. Otherwise every single crash would start it, and
+# a second lock screen beside the shell's own.
+RestartMode=direct
 Slice=session-graphical.slice
 
 [Install]

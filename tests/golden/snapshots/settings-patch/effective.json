@@ -88,6 +88,118 @@
     "set": true,
     "value": 40
   },
+  "bar.island.bluetooth": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.breakMinutes": {
+    "set": false,
+    "value": 5
+  },
+  "bar.island.discordApp": {
+    "set": false,
+    "value": ""
+  },
+  "bar.island.focus": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.focusMinutes": {
+    "set": false,
+    "value": 25
+  },
+  "bar.island.focusPausesMusic": {
+    "set": false,
+    "value": false
+  },
+  "bar.island.fullscreen": {
+    "set": false,
+    "value": false
+  },
+  "bar.island.github": {
+    "set": false,
+    "value": false
+  },
+  "bar.island.githubChecks": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.githubMerges": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.githubReviewRequests": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.githubReviews": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.hide": {
+    "set": false,
+    "value": "apps"
+  },
+  "bar.island.lowBattery": {
+    "set": false,
+    "value": 20
+  },
+  "bar.island.lyrics": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.lyricsBeside": {
+    "set": false,
+    "value": false
+  },
+  "bar.island.memory": {
+    "set": false,
+    "value": "open"
+  },
+  "bar.island.monitors": {
+    "set": false,
+    "value": []
+  },
+  "bar.island.notify": {
+    "set": false,
+    "value": []
+  },
+  "bar.island.open": {
+    "set": false,
+    "value": "click"
+  },
+  "bar.island.pet": {
+    "set": false,
+    "value": "no"
+  },
+  "bar.island.petVisits": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.power": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.replies": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.todo": {
+    "set": false,
+    "value": false
+  },
+  "bar.island.usage": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.usageInBar": {
+    "set": false,
+    "value": true
+  },
+  "bar.island.usageNumbers": {
+    "set": false,
+    "value": true
+  },
   "bar.layout": {
     "set": false,
     "value": {
@@ -133,6 +245,10 @@
     "set": false,
     "value": 12
   },
+  "bar.mode": {
+    "set": false,
+    "value": "modules"
+  },
   "bar.monitors": {
     "set": false,
     "value": []
@@ -140,6 +256,18 @@
   "bar.position": {
     "set": false,
     "value": "top"
+  },
+  "bar.shared.clock": {
+    "set": false,
+    "value": "island"
+  },
+  "bar.shared.media": {
+    "set": false,
+    "value": "island"
+  },
+  "bar.shared.microphone": {
+    "set": false,
+    "value": "island"
   },
   "bar.tray.hidden": {
     "set": false,

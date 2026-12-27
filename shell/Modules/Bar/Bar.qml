@@ -27,9 +27,14 @@ Variants {
     // Size of a module across the bar (28 px in the default 36 px bar): pills follow the bar.
     readonly property int inner: Math.max(18, thickness - 8)
     readonly property int edge: Config.bar.floating ? Config.bar.margin : 0
-    readonly property var layout: Modules.clean(Config.bar.layout)
+    // Where the island is, the bar leaves out what that shows, and its middle when it's at the
+    // top. Where it isn't now, those modules are in the middle themselves.
+    readonly property var layout: {
+      const own = Modules.clean(Config.bar.layout)
+      return Island.covers(monitorName) ? Modules.withIsland(own, Island.taken(monitorName), position === "top", Object.values(Island.modules)) : own
+    }
 
-    visible: ShellState.barVisible
+    visible: ShellState.barVisible && !Island.alone
     anchors {
       top: position !== "bottom"
       bottom: position !== "top"
@@ -46,7 +51,7 @@ Variants {
     WlrLayershell.layer: WlrLayer.Top
 
     Rectangle {
-      id: island
+      id: background
       anchors.fill: parent
       radius: Config.bar.floating ? Theme.radiusLg : 0
       color: Theme.surface

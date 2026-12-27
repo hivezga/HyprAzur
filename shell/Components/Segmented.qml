@@ -61,6 +61,7 @@ Rectangle {
         Layout.preferredWidth: Math.max(56, label.implicitWidth + 24)
 
         Text {
+          textFormat: Text.PlainText
           id: label
           anchors.centerIn: parent
           text: (parent.modelData.icon ? parent.modelData.icon + "  " : "") + parent.modelData.label

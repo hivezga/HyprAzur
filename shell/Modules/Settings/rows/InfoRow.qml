@@ -10,6 +10,7 @@ SettingsRow {
   resettable: false
 
   Text {
+    textFormat: Text.PlainText
     text: row.value
     color: Theme.foregroundDim
     elide: Text.ElideMiddle

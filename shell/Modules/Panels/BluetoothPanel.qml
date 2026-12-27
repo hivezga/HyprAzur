@@ -11,6 +11,13 @@ ColumnLayout {
   property bool embedded: false
   spacing: Theme.pad
 
+  // Asked again until it searches: an adapter that was just turned on isn't ready for a moment.
+  Timer {
+    interval: 1500
+    repeat: true
+    running: Bt.enabled && !Bt.adapter.discovering
+    onTriggered: Bt.scan(true)
+  }
   Component.onCompleted: Bt.scan(true)
   Component.onDestruction: Bt.scan(false)
 

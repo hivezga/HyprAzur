@@ -34,6 +34,6 @@ HoverButton {
     bar: root.bar
     active: ShellState.panel !== "weather"
     title: Weather.ready ? Weather.summary + ", " + Math.round(Weather.now.temperature_2m) + Weather.unit : Weather.summary
-    text: Weather.place.name ? Weather.place.name + (Weather.ready ? " · feels like " + Math.round(Weather.now.apparent_temperature) + "°" : "") : ""
+    text: Weather.place.name ? Markup.plain(Weather.place.name) + (Weather.ready ? " · feels like " + Math.round(Weather.now.apparent_temperature) + "°" : "") : ""
   }
 }

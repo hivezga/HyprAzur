@@ -4,6 +4,7 @@ import qs.Commons
 // A Nerd Font icon glyph.
 Text {
   property real size: Theme.fontLg
+  textFormat: Text.PlainText
   color: Theme.foreground
   font.family: Theme.fontFamily
   font.pixelSize: size

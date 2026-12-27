@@ -10,10 +10,16 @@ name=${0##*/}
 echo "$name $*" >> "$HOME/calls.log"
 case "$name $*" in
   "systemctl --user is-active --quiet "*) [ -e "$HOME/active-$4" ]; exit ;;
+  "systemctl --user is-enabled --quiet "*) [ -e "$HOME/enabled-$4" ]; exit ;;
   "systemd-run "*) [ ! -e "$HOME/no-timer" ]; exit ;;
   "pw-dump"*) [ -e "$HOME/no-sink" ] && { echo '[]'; exit; }
      echo '[{"id": 41, "info": {"props": {"node.name": "alsa_output.usb"}}}, {"id": 7}, {"id": 52, "info": {"props": {"node.name": "hyprazur_eq_sink"}}}]' ;;
-  "Hyprland --verify-config"*) if [ -e "$HOME/reject" ]; then printf '==== x\nDEBUG y\n\033[31mConfig error in /tmp/hyprazur-verify-abc12/hyprazur/settings/hyprland.lua:3: bad value\033[0m\n'; else echo "config ok"; fi ;;
+  # "broken": a mistake in one of your own files, there with and without the change. "reject":
+  # the change itself is wrong (nothing is staged when the running config is checked).
+  "Hyprland --verify-config"*) bad=; staged=$HYPRAZUR_VERIFY_STATE/hyprazur/settings
+     [ -e "$HOME/broken" ] && { bad=1; printf '======== Config parsing result:\n\n/x/looknfeel.lua:9: oops\n'; }
+     if [ -e "$HOME/reject" ] && [ -e "$staged/hyprland.lua" ]; then bad=1; printf '==== x\nDEBUG y\n\033[31mConfig error in /tmp/hyprazur-verify-abc12/hyprazur/settings/hyprland.lua:3: bad value\033[0m\n'; fi
+     [ -n "$bad" ] || echo "config ok" ;;
   "hyprazur theme refresh") [ -e "$HOME/theme-fails" ] && { echo "  no such theme " >&2; exit 1; } ;;
   "hyprazur lock-background") : > "$HOME/.local/state/hyprazur/current/lock-background.png" ;;
 esac
@@ -28,7 +34,10 @@ n=0
 s() {
   n=$((n+1)); local out rc=0
   echo "## $n: $*" >> "$H/calls.log"
-  local env=(HOME="$H" HYPRAZUR_PATH="$REPO" PATH="$H/bin" LANG=C.UTF-8 TZ=UTC HYPRAZUR_HW_PROFILE="$REPO/tests/golden/fixtures/hw-hybrid-laptop.json" HYPRAZUR_HW_VA=iHD)
+  local session=()
+  # "session": inside Hyprland, as far as its socket is concerned (nothing answers on it).
+  [[ -e $H/session ]] && session=(XDG_RUNTIME_DIR="$H/run" HYPRLAND_INSTANCE_SIGNATURE=test)
+  local env=("${session[@]}" HOME="$H" HYPRAZUR_PATH="$REPO" PATH="$H/bin" LANG=C.UTF-8 TZ=UTC HYPRAZUR_HW_PROFILE="$REPO/tests/golden/fixtures/hw-hybrid-laptop.json" HYPRAZUR_HW_VA=iHD)
   out=$(env -i "${env[@]}" "$CORE" settings "$@" 2>&1) || rc=$?
   printf '%s\nrc=%s\n' "$out" "$rc" | sed "s#$H#@HOME@#g" > "$OUTDIR/$(printf %02d $n).txt"
 }
@@ -92,6 +101,39 @@ s reset --all
 s reset old.gone
 s apply --all
 s check
+# The island: its own settings file keeps every line HyprAzur doesn't write.
+mkdir -p "$H/.config/Skylight" "$H/.local/state/hyprazur/current/theme"
+printf '# mine\ntheme = solid\nfavourite = spotify\n' > "$H/.config/Skylight/settings.txt"
+echo '{"mode": "dark", "background": "#1B1A28", "dark_background": "#13121c", "darker_background": "#0d0c13", "foreground": "#d4d2e4", "accent": "#967fe6",
+  "red": "#d59090", "orange": "#d5b090", "yellow": "#d5c790", "green": "#9cd590", "magenta": "#be87de"}' > "$H/.local/state/hyprazur/current/theme/colors.json"
+# Outside a session it's only set to start at login; inside one it starts too.
+s set bar.mode both
+flag enabled-hyprazur-island.service
+s apply island
+mkdir -p "$H/run/hypr/test"; : > "$H/run/hypr/test/.socket.sock"; flag session
+s apply island
+flag active-hyprazur-island.service
+s apply island
+unflag session
+s patch '{"bar.island.monitors": ["DP-1", "DP-3"], "bar.height": 46}'
+s set bar.position left
+s apply island
+cp "$H/.config/Skylight/settings.txt" "$OUTDIR/island-on.txt"
+s patch '{"bar.shared.media": "bar", "bar.shared.clock": "bar", "bar.island.open": "hover", "bar.island.notify": ["Mail", "Team Chat"], "bar.island.focusMinutes": 50}'
+cp "$H/.config/Skylight/settings.txt" "$OUTDIR/island-shared.txt"
+mkdir -p "$H/.config/systemd/user/graphical-session.target.wants"
+ln -s ../hyprazur-island.service "$H/.config/systemd/user/graphical-session.target.wants/hyprazur-island.service"
+s set bar.mode modules
+# Off keeps the unit (a link into HyprAzur), so it can be turned on again.
+[[ -L $H/.config/systemd/user/hyprazur-island.service && ! -L $H/.config/systemd/user/graphical-session.target.wants/hyprazur-island.service ]] \
+  && echo "unit kept, not started at login" > "$OUTDIR/island-off.txt"
+rm -f "$H/.config/systemd/user/hyprazur-island.service"
+# A mistake in one of your own Hyprland files: other settings still work, a wrong change doesn't.
+flag broken
+s set desktop.gaps.inner 7
+flag reject; s set desktop.gaps.inner 8; s apply hyprland; unflag reject
+unflag broken
+s set apps.terminal alacritty
 mv "$H/calls.log" "$OUTDIR/calls.log"; sed -i "s#$H#@HOME@#g" "$OUTDIR/calls.log"
 # The files the commands wrote (backups are named after the second they were made in).
 rm -rf "$H/.local/state/hyprazur/settings/backups" "$H/.local/state/hyprazur/settings/.lock"

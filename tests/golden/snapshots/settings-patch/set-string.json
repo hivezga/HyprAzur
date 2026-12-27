@@ -3,7 +3,8 @@
     "bar.clockFormat"
   ],
   "domains": [
-    "shell"
+    "shell",
+    "island"
   ],
   "errors": [],
   "ok": true,

@@ -11,6 +11,7 @@ hyprazur lock-background
 systemctl --user set-environment TERMINAL=kitty
 systemctl --user try-restart wireplumber.service
 systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user is-active --quiet hyprazur-island.service
 systemctl --user daemon-reload
 systemctl --user restart cliphist.service
 ## 2: apply
@@ -20,6 +21,7 @@ systemctl --user disable --now hyprsunset.service
 hyprazur lock-background
 systemctl --user set-environment TERMINAL=kitty
 systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user is-active --quiet hyprazur-island.service
 ## 3: patch {
   "appearance.fonts.ui": "Inter",
   "appearance.fonts.mono": "Fira Code",
@@ -68,6 +70,7 @@ systemctl --user is-active --quiet hyprazur-eq.service
 systemctl --user restart hyprazur-eq.service
 pw-dump 
 wpctl set-default 52
+systemctl --user is-active --quiet hyprazur-island.service
 ## 4: patch {"displays.managed": true, "displays.monitors": [{"name": "DP-1", "mode": "2560x1440@144", "scale": 1.5}]}
 systemctl --user stop hyprazur-settings-revert.timer
 systemctl --user reset-failed hyprazur-settings-revert.timer hyprazur-settings-revert.service
@@ -153,14 +156,17 @@ systemctl --user stop cliphist.service
 hyprazur lock-background
 ## 23: patch {"desktop.gaps.inner": 3, "terminal.kitty.padding": 2}
 Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 pkill -USR1 -x kitty
 pkill -USR1 -x kitty
 ## 24: patch {"displays.vrr": 1}
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 ## 25: get desktop.gaps.inner
 ## 26: set desktop.gaps.inner 4
 Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 ## 27: set appearance.fonts.ui Fuenté Sans
+systemctl --user is-active --quiet hyprazur-island.service
 ## 28: set apps.terminal foot
 systemctl --user set-environment TERMINAL=foot
 ## 29: set apps.editor nvim
@@ -187,7 +193,9 @@ gsettings set org.gnome.desktop.interface monospace-font-name Iosevka 11
 systemctl --user set-environment XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=30
 ## 36: set bar.height 40.5
 ## 37: set bar.height 41.5
+systemctl --user is-active --quiet hyprazur-island.service
 ## 38: set bar.height 40
+systemctl --user is-active --quiet hyprazur-island.service
 ## 39: set desktop.opacity.active 1
 Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 ## 40: set desktop.opacity.active 1.0
@@ -203,6 +211,7 @@ Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
 ## 49: patch {}
 ## 50: reset desktop.gaps.inner bar.height
 Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+systemctl --user is-active --quiet hyprazur-island.service
 ## 51: reset nope
 ## 52: set nope 1
 ## 53: set old.gone 2
@@ -222,6 +231,7 @@ systemctl --user disable --now hyprsunset.service
 hyprazur lock-background
 systemctl --user set-environment TERMINAL=kitty
 systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user is-active --quiet hyprazur-island.service
 systemctl --user daemon-reload
 systemctl --user restart cliphist.service
 ## 55: reset old.gone
@@ -233,4 +243,40 @@ systemctl --user disable --now hyprsunset.service
 hyprazur lock-background
 systemctl --user set-environment TERMINAL=kitty
 systemctl --user is-active --quiet hyprazur-eq.service
+systemctl --user is-active --quiet hyprazur-island.service
 ## 57: check
+## 58: set bar.mode both
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+systemctl --user is-enabled --quiet hyprazur-island.service
+systemctl --user daemon-reload
+systemctl --user enable hyprazur-island.service
+## 59: apply island
+systemctl --user is-enabled --quiet hyprazur-island.service
+## 60: apply island
+systemctl --user is-enabled --quiet hyprazur-island.service
+systemctl --user is-active --quiet hyprazur-island.service
+systemctl --user reset-failed hyprazur-island.service
+systemctl --user --no-block start hyprazur-island.service
+## 61: apply island
+systemctl --user is-enabled --quiet hyprazur-island.service
+systemctl --user is-active --quiet hyprazur-island.service
+## 62: patch {"bar.island.monitors": ["DP-1", "DP-3"], "bar.height": 46}
+systemctl --user is-enabled --quiet hyprazur-island.service
+## 63: set bar.position left
+systemctl --user is-enabled --quiet hyprazur-island.service
+## 64: apply island
+systemctl --user is-enabled --quiet hyprazur-island.service
+## 65: patch {"bar.shared.media": "bar", "bar.shared.clock": "bar", "bar.island.open": "hover", "bar.island.notify": ["Mail", "Team Chat"], "bar.island.focusMinutes": 50}
+systemctl --user is-enabled --quiet hyprazur-island.service
+## 66: set bar.mode modules
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+systemctl --user stop hyprazur-island.service
+## 67: set desktop.gaps.inner 7
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 68: set desktop.gaps.inner 8
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+Hyprland --verify-config -c @HOME@/.config/hypr/hyprland.lua
+## 69: apply hyprland
+## 70: set apps.terminal alacritty
+systemctl --user set-environment TERMINAL=alacritty

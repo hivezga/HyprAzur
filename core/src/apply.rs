@@ -4,7 +4,7 @@
 use crate::generate::{self, is_control, round_to};
 use crate::settings::{effective_flat, flatten, hypr_options, hypr_request, hypr_socket, load_schema, load_user, number, same};
 use crate::sys::{self, write_if_changed, Done};
-use crate::{hardware, paths, compat, Res};
+use crate::{hardware, island, paths, compat, Res};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -15,9 +15,9 @@ use std::time::Duration;
 type Settings = Map<String, Value>;
 
 /// Every domain, in the order they are applied.
-const DOMAIN_ORDER: [&str; 19] = [
+const DOMAIN_ORDER: [&str; 20] = [
     "vars", "hyprland", "displays", "themed", "gtk", "cursor", "env", "kitty", "shellenv", "shell", "idle", "nightlight", "lock", "fish",
-    "apps", "wireplumber", "eq", "hardware", "clipboard",
+    "apps", "wireplumber", "eq", "island", "hardware", "clipboard",
 ];
 const REVERT_UNIT: &str = "hyprazur-settings-revert";
 const REVERT_SECONDS: u64 = 20;
@@ -38,7 +38,8 @@ static MONITOR: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w.-]+$"));
 static VARIABLE: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*$"));
 static GAIN: LazyLock<Regex> = LazyLock::new(|| re(r#""Gain" = -?[\d.]+"#));
 static ANSI: LazyLock<Regex> = LazyLock::new(|| re(r"\x1b\[[0-9;]*m"));
-static STAGE: LazyLock<Regex> = LazyLock::new(|| re(r"\S*hyprazur-verify-[^/\s]*/"));
+static SETTINGS_PATH: LazyLock<Regex> = LazyLock::new(|| re(r"\S*hyprazur/settings/"));
+static LINE: LazyLock<Regex> = LazyLock::new(|| re(r":\d+:"));
 
 fn has_control(text: &str) -> bool {
     text.chars().any(is_control)
@@ -240,40 +241,73 @@ fn pw_node_id(name: &str) -> String {
     found.and_then(|o| o.get("id")).map(compat::str).unwrap_or_default()
 }
 
+/// A config error without what differs between two runs of the same config: line numbers, and
+/// where the settings files lie (long paths arrive shortened to "...rest/of/it").
+fn known_as(error: &str) -> String {
+    LINE.replace_all(&SETTINGS_PATH.replace_all(error, "settings/"), ":").into_owned()
+}
+
+/// The errors that aren't in `before` too: what a change broke, not what already was.
+fn only_new(errors: Vec<String>, before: &[String]) -> Vec<String> {
+    let mut before: Vec<String> = before.iter().map(|e| known_as(e)).collect();
+    let is_new = |error: &String| match before.iter().position(|b| *b == known_as(error)) {
+        Some(at) => {
+            before.swap_remove(at);
+            false
+        }
+        None => true,
+    };
+    errors.into_iter().filter(is_new).collect()
+}
+
+/// The errors in what `Hyprland --verify-config` printed. None: it accepts the config.
+fn verify_errors(printed: &str) -> Option<Vec<String>> {
+    if printed.contains("config ok") {
+        return None;
+    }
+    let printed = ANSI.replace_all(printed, "");
+    let listed = printed.split_once("Config parsing result").map_or(&*printed, |(_, after)| after);
+    let noise = |l: &str| l.is_empty() || l == ":" || l.starts_with("====") || l.contains("DEBUG") || l.contains("parsing result");
+    Some(listed.lines().map(str::trim).filter(|l| !noise(l)).map(String::from).collect())
+}
+
 /// Run `Hyprland --verify-config` with generated files (name -> text under
-/// hyprazur/settings/) staged ahead of the live ones. "" if Hyprland accepts them.
+/// hyprazur/settings/) staged ahead of the live ones. "" if Hyprland accepts them, or finds
+/// nothing wrong that isn't wrong already (a mistake in one of your own files).
 fn verify_hyprland(name: &str, text: &str) -> String {
     let entry = paths::home().join(".config/hypr/hyprland.lua");
     if !entry.exists() || sys::which("Hyprland").is_none() {
         return String::new();
     }
-    let staged = sys::temp_dir("hyprazur-verify").and_then(|tmp| {
+    let check = |staged: Option<&str>| -> Res<Option<Done>> {
+        let tmp = sys::temp_dir("hyprazur-verify")?;
         let stage = tmp.join("hyprazur/settings");
-        match fs::create_dir_all(&stage).and_then(|()| fs::write(stage.join(name), text)) {
-            Ok(()) => Ok(tmp),
-            Err(e) => {
-                let _ = fs::remove_dir_all(&tmp);
-                Err(format!("{}: {e}", stage.display()))
-            }
-        }
-    });
-    // The change couldn't be handed to Hyprland to check (no room in the temporary folder?):
-    // refuse it, rather than load a config nobody checked.
-    let tmp = match staged {
-        Ok(tmp) => tmp,
+        let written = staged.map_or(Ok(()), |text| fs::create_dir_all(&stage).and_then(|()| fs::write(stage.join(name), text)));
+        let done = written.map_err(|e| format!("{}: {e}", stage.display())).map(|()| {
+            sys::exec("Hyprland", &["--verify-config", "-c", &sys::text(&entry)], &[("HYPRAZUR_VERIFY_STATE", &sys::text(&tmp))], 20)
+        });
+        let _ = fs::remove_dir_all(&tmp);
+        done
+    };
+    let done = match check(Some(text)) {
+        Ok(Some(done)) => done,
+        // Hyprland itself didn't answer: fall back to the error check after reloading.
+        Ok(None) => return String::new(),
+        // The change couldn't be handed to Hyprland to check (no room in the temporary folder?):
+        // refuse it, rather than load a config nobody checked.
         Err(problem) => return format!("The change couldn't be checked with Hyprland first ({problem})"),
     };
-    let done = sys::exec("Hyprland", &["--verify-config", "-c", &sys::text(&entry)], &[("HYPRAZUR_VERIFY_STATE", &sys::text(&tmp))], 20);
-    let _ = fs::remove_dir_all(&tmp);
-    // Hyprland itself didn't answer: fall back to the error check after reloading.
-    let Some(done) = done else { return String::new() };
-    let out = done.out + &done.err;
-    if out.contains("config ok") {
-        return String::new();
+    let Some(errors) = verify_errors(&(done.out + &done.err)) else { return String::new() };
+    let mut broken = errors.clone();
+    if !errors.is_empty() {
+        if let Ok(Some(now)) = check(None) {
+            broken = only_new(errors, &verify_errors(&(now.out + &now.err)).unwrap_or_default());
+            if broken.is_empty() {
+                return String::new();
+            }
+        }
     }
-    let out = ANSI.replace_all(&out, "");
-    let last = out.lines().rfind(|l| !l.trim().is_empty() && !l.starts_with("====") && !l.contains("DEBUG") && !l.contains("parsing result"));
-    let detail = last.map(|l| STAGE.replace_all(l.trim(), "").into_owned()).unwrap_or_else(|| "unknown error".into());
+    let detail = broken.last().map(|e| SETTINGS_PATH.replace_all(e, "hyprazur/settings/").into_owned()).unwrap_or_else(|| "unknown error".into());
     format!("Hyprland rejected the change: {detail}")
 }
 
@@ -302,6 +336,21 @@ struct Applier<'a> {
     hypr_created: bool,
     /// Hyprland's events, listened to from before the first file is written.
     events: Option<std::os::unix::net::UnixStream>,
+    /// What the running config already complained about before that.
+    errors_before: Vec<String>,
+}
+
+/// The desktop entry of a terminal (System Settings > Default Apps), for xdg-terminal-exec.
+/// Not every one is named after its program.
+fn terminal_entry(terminal: &str) -> String {
+    match terminal {
+        "alacritty" => "Alacritty.desktop".into(),
+        "ghostty" => "com.mitchellh.ghostty.desktop".into(),
+        "wezterm" => "org.wezfurlong.wezterm.desktop".into(),
+        "konsole" => "org.kde.konsole.desktop".into(),
+        "gnome-terminal" => "org.gnome.Terminal.desktop".into(),
+        other => format!("{other}.desktop"),
+    }
 }
 
 fn touch(path: &Path) -> Res<()> {
@@ -368,7 +417,9 @@ impl Applier<'_> {
                 self.ensure_late_hook()?;
             }
             "themed" => {
-                if self.state.join("current/theme/source").exists() {
+                // (Not its `source` link: that breaks when the folder HyprAzur ran from moves, and
+                // `theme refresh` then finds the theme by its name.)
+                if self.state.join("current/theme").exists() {
                     match run_for(&[&cli(), "theme", "refresh"], 60) {
                         Some(done) if done.ok => {}
                         Some(done) => self.result.warnings.push(format!("re-rendering the theme failed: {}", done.err.trim())),
@@ -437,7 +488,7 @@ impl Applier<'_> {
             }
             "apps" => {
                 let terminal = self.text("apps.terminal")?;
-                write_if_changed(&paths::home().join(".config/xdg-terminals.list"), &format!("{terminal}.desktop\n"))?;
+                write_if_changed(&paths::home().join(".config/xdg-terminals.list"), &format!("{}\n", terminal_entry(&terminal)))?;
                 run(&["systemctl", "--user", "set-environment", &format!("TERMINAL={terminal}")]);
             }
             "wireplumber" => {
@@ -448,6 +499,7 @@ impl Applier<'_> {
                 }
             }
             "eq" => self.eq()?,
+            "island" => self.island()?,
             "hardware" => {
                 // Session variables and browser flags for this machine's GPU.
                 let result = hardware::apply()?;
@@ -550,6 +602,58 @@ impl Applier<'_> {
         Ok(())
     }
 
+    /// Start/stop the island, and tell it where the bar is, how the shell looks and its settings.
+    fn island(&mut self) -> Res<()> {
+        let is = |what: &str| succeeded(run(&["systemctl", "--user", what, "--quiet", island::UNIT]));
+        let units = paths::home().join(".config/systemd/user");
+        if self.value("bar.mode")? == "modules" {
+            let at_login = units.join("graphical-session.target.wants").join(island::UNIT);
+            if at_login.symlink_metadata().is_ok() || is("is-active") {
+                // Not `systemctl disable`: the unit is a link into HyprAzur, and that would delete it.
+                remove(&at_login);
+                run(&["systemctl", "--user", "stop", island::UNIT]);
+                self.note("island");
+            }
+            return Ok(());
+        }
+        let mut lines = island::place(&self.eff)?;
+        let read = |file: PathBuf| -> Value { serde_json::from_str(&fs::read_to_string(file).unwrap_or_default()).unwrap_or_default() };
+        lines.extend(island::look(&self.eff, &read(self.state.join("current/theme/colors.json")))?);
+        lines.extend(island::feel(&self.eff, &read(paths::hyprazur().join("default/motion.json")))?);
+        lines.extend(island::share(&self.eff)?);
+        lines.extend(island::own(&self.eff)?);
+        let file = island::file();
+        // A link (your own dotfiles) stays one: write what it leads to.
+        let file = fs::canonicalize(&file).unwrap_or(file);
+        let old = fs::read_to_string(&file).unwrap_or_default();
+        if write_if_changed(&file, &island::merge(&old, &lines))? {
+            self.note("island");
+        }
+        // Outside a session (an install over SSH, a migration) it is only set to start at login.
+        let (enable, start) = (!is("is-enabled"), hypr_socket().is_some() && !is("is-active"));
+        if enable || start {
+            let unit = units.join(island::UNIT);
+            if !unit.exists() {
+                remove(&unit);
+                fs::create_dir_all(&units).map_err(|e| format!("{}: {e}", units.display()))?;
+                let from = paths::hyprazur().join("default/systemd/user").join(island::UNIT);
+                std::os::unix::fs::symlink(&from, &unit).map_err(|e| format!("{}: {e}", unit.display()))?;
+                run(&["systemctl", "--user", "daemon-reload"]);
+            }
+            if enable {
+                run(&["systemctl", "--user", "enable", island::UNIT]);
+            }
+            if start {
+                // Turned on and off a few times in a row isn't a crash loop.
+                run(&["systemctl", "--user", "reset-failed", island::UNIT]);
+                // Not waited for: the first start may have to build it.
+                run(&["systemctl", "--user", "--no-block", "start", island::UNIT]);
+            }
+            self.note("island");
+        }
+        Ok(())
+    }
+
     /// toggles.lua (loaded last by hyprland.lua) pulls in late.lua; older installs need the line.
     fn ensure_late_hook(&self) -> Res<()> {
         let toggles = self.state.join("toggles.lua");
@@ -569,7 +673,8 @@ impl Applier<'_> {
             return;
         }
         self.note("hyprland");
-        let ours = |errors: Vec<String>| -> Vec<String> { errors.into_iter().filter(|e| e.contains("settings/")).collect() };
+        let before = std::mem::take(&mut self.errors_before);
+        let ours = |errors: Vec<String>| -> Vec<String> { only_new(errors, &before).into_iter().filter(|e| e.contains("settings/")).collect() };
         if let Some(mut events) = self.events.take() {
             // Reloads announced so far may have read only some of the files: forget them, ask for
             // one now that all are written, and check as soon as Hyprland says it is done.
@@ -647,6 +752,7 @@ pub fn apply_domains(flat: &Settings, schema: &Settings, domains: &[String]) -> 
         hypr_written: false,
         hypr_created: false,
         events: hypr_socket().and_then(|_| crate::settings::hypr_events()),
+        errors_before: hypr_config_errors(),
     };
     for domain in DOMAIN_ORDER {
         // Re-rendering the theme already re-applies GTK (theme refresh -> apply gtk).
@@ -932,6 +1038,27 @@ mod tests {
         drop(writer.join().unwrap());
         // Hyprland gone: no wait.
         assert!(!wait_for_event(&mut ours, "configreloaded", Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn only_what_a_change_broke_counts() {
+        assert_eq!(verify_errors("======== Config parsing result:\n\nconfig ok"), None);
+        let printed = "\x1b[1;31mERR \x1b[0m]: no socket\n\n======== Config parsing result:\n\n/h/.config/hypr/looknfeel.lua:9: unknown config key 'general.x'\n...12-3/hyprazur/settings/hyprland.lua:4: unknown config key 'misc.y'\n";
+        let errors = verify_errors(printed).unwrap();
+        assert_eq!(errors.len(), 2);
+        // The same mistakes, found on other lines and in the live folder: nothing new.
+        let before = ["/h/.config/hypr/looknfeel.lua:9: unknown config key 'general.x'", "/h/.local/state/hyprazur/settings/hyprland.lua:3: unknown config key 'misc.y'"].map(String::from);
+        assert!(only_new(errors.clone(), &before).is_empty());
+        assert_eq!(only_new(errors.clone(), &before[..1]), errors[1..]);
+        // Twice where it was once: one of them is new.
+        assert_eq!(only_new([errors.clone(), errors.clone()].concat(), &before).len(), 2);
+    }
+
+    #[test]
+    fn terminals_have_their_desktop_entry() {
+        assert_eq!(terminal_entry("kitty"), "kitty.desktop");
+        assert_eq!(terminal_entry("alacritty"), "Alacritty.desktop");
+        assert_eq!(terminal_entry("ghostty"), "com.mitchellh.ghostty.desktop");
     }
 
     fn map(v: Value) -> Settings {

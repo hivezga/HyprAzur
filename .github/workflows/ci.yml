@@ -50,6 +50,31 @@ jobs:
       - name: hyprazur command tests
         run: tests/cli/run.sh
 
+  island:
+    name: Island (build, lint, tests)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install what the build and the tests need
+        run: pacman -Syu --noconfirm --needed rust git pkgconf libxkbcommon noto-fonts
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_REF"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Build
+        working-directory: island
+        run: cargo build --release --locked --workspace
+      - name: Lint
+        working-directory: island
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Unit tests
+        working-directory: island
+        run: cargo test --locked --workspace
+
   oldest-rust:
     name: Backend builds with the oldest supported Rust
     runs-on: ubuntu-latest

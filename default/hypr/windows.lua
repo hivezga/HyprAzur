@@ -19,3 +19,6 @@ az.window({ tag = "terminal" }, {
 for _, file in ipairs({ "dialogs", "media", "system", "gaming" }) do
   require("default.hypr.apps." .. file)
 end
+
+-- The island's own settings: it draws its corners and outline itself.
+az.window("hyprazur-island-settings", { float = true, center = true, border_size = 0, rounding = 0, no_shadow = true, no_blur = true })

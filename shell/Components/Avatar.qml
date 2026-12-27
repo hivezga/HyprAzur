@@ -15,6 +15,7 @@ Item {
     visible: image.status !== Image.Ready
     color: Theme.accent
     Text {
+      textFormat: Text.PlainText
       anchors.centerIn: parent
       text: Account.initials
       color: Theme.onAccent

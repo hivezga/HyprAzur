@@ -1,0 +1,2 @@
+{"ok": true, "changed": ["bar.mode"], "domains": ["vars", "shell", "island"], "reloads": ["island"], "warnings": [], "errors": [], "relogin": false, "restartShell": false}
+rc=0

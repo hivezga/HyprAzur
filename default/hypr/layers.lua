@@ -9,3 +9,6 @@ hl.layer_rule({ match = { namespace = "^hyprazur-(wallpaper|corners)$" }, no_ani
 -- slower Hyprland fade on top made them feel laggy.
 hl.layer_rule({ match = { namespace = "^hyprazur-(panel|launcher|cheatsheet|overview|osd|notifications|lock-preview)$" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "^selection$" }, no_anim = true })
+
+-- The island animates itself. Its glass is clear, and this is what blurs behind it.
+hl.layer_rule({ match = { namespace = "^hyprazur-island$" }, blur = true, ignore_alpha = 0.3, no_anim = true })

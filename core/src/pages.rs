@@ -33,9 +33,16 @@ static SDDM_USER: LazyLock<Regex> = LazyLock::new(|| re(r"(?m)^\s*User\s*=\s*(\S
 
 // ---------------------------------------------------------------- helpers --
 
+/// Run a program in English: what pacman and the others print is read here, and their field
+/// names are translated otherwise.
 fn run(command: &[&str], seconds: u64) -> Option<Done> {
     let (program, args) = command.split_first()?;
-    sys::exec(program, args, &[], seconds)
+    sys::exec(program, args, &[("LC_ALL", "C.UTF-8"), ("LANGUAGE", "")], seconds)
+}
+
+/// The AUR helper that is installed (paru or yay: both take the same options).
+fn aur_helper() -> Option<&'static str> {
+    ["paru", "yay"].into_iter().find(|helper| sys::which(helper).is_some())
 }
 
 /// What a program printed, when it could be run at all.
@@ -335,7 +342,7 @@ fn software() -> Value {
     json!({"sets": sets, "lastUpgrade": last, "migrations": migrations})
 }
 
-/// `name old -> new` lines (checkupdates, yay -Qua) -> [{name, old, new, source}].
+/// `name old -> new` lines (checkupdates, paru -Qua) -> [{name, old, new, source}].
 fn parse_update_lines(listing: &str, source: &str) -> Vec<Value> {
     let found = listing.lines().filter_map(|line| UPDATE.captures(line.trim()));
     found.map(|m| json!({"name": m[1], "old": m[2], "new": m[3], "source": source})).collect()
@@ -344,7 +351,7 @@ fn parse_update_lines(listing: &str, source: &str) -> Vec<Value> {
 /// Available updates (checkupdates uses a private database copy; no root, no lock).
 fn updates() -> Value {
     let repo = run(&["checkupdates"], 90);
-    let aur = sys::which("yay").and_then(|_| run(&["yay", "-Qua"], 90));
+    let aur = aur_helper().and_then(|helper| run(&[helper, "-Qua"], 90));
     // checkupdates: 0 = updates listed, 2 = none, anything else = it couldn't check (offline, mirror down).
     let error = match &repo {
         None => "checkupdates is missing".to_string(),
@@ -413,10 +420,7 @@ fn pkg_search(words: &[String]) -> Value {
     }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut out = Vec::new();
-    for (command, source) in [(["pacman", "-Ss"], "repo"), (["yay", "-Ssa"], "aur")] {
-        if source == "aur" && sys::which("yay").is_none() {
-            continue;
-        }
+    for command in [Some(["pacman", "-Ss"]), aur_helper().map(|helper| [helper, "-Ssa"])].into_iter().flatten() {
         let listing = printed(&[&command[..], &words].concat(), 30);
         let lines: Vec<&str> = listing.lines().collect();
         for (i, line) in lines.iter().enumerate() {

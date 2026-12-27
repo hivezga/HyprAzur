@@ -18,6 +18,6 @@ IconButton {
   BarTooltip {
     bar: root.bar
     title: Audio.muted ? "Muted" : "Volume " + Math.round(Audio.volume * 100) + "%"
-    text: Audio.nodeName(Audio.sink)
+    text: Markup.plain(Audio.nodeName(Audio.sink))
   }
 }

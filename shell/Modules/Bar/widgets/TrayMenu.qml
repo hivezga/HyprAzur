@@ -151,6 +151,7 @@ BarMenu {
         }
       }
       Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         text: mrow.label
         elide: Text.ElideRight

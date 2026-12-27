@@ -108,6 +108,7 @@ Item {
         Layout.fillWidth: true
         implicitHeight: titleText.implicitHeight
         Text {
+          textFormat: Text.PlainText
           id: titleText
           width: Math.min(implicitWidth, parent.width - (tip.visible ? tip.width + 4 : 0))
           text: row.title
@@ -125,6 +126,7 @@ Item {
         }
       }
       Text {
+        textFormat: Text.PlainText
         visible: row.subtitle !== ""
         Layout.fillWidth: true
         text: row.subtitle
@@ -146,6 +148,7 @@ Item {
       color: Theme.alpha(Theme.orange, 0.18)
       readonly property string source: row.override ? row.override.source : ""
       Text {
+        textFormat: Text.PlainText
         id: badge
         anchors.centerIn: parent
         text: parent.source === "toggle:gaps" ? "Gaps toggled off"

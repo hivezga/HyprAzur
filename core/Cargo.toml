@@ -15,6 +15,8 @@ regex = "1"
 # preserve_order: palettes and generated JSON keep the order they were written in.
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = { version = "0.8", features = ["preserve_order"] }
+# Edits a colors.toml without losing what is around the colors (toml itself is built on it).
+toml_edit = "0.22"
 
 [profile.release]
 opt-level = 2

@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.8.9"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/COPPSARY/skylight"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Drawing in software on Linux has to keep up with the screen, so what does it
+# is built for speed rather than size. Windows uses none of these.
+[profile.release.package.tiny-skia]
+opt-level = 3
+
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+
+# The devices on the island turn in 3D for two seconds, on all systems.
+[profile.release.package.skylight-model]
+opt-level = 3
+
+[profile.release.package.skylight-compose]
+opt-level = 3
+
+# Code shared with Skylight keeps its own style, so its newer versions stay easy to bring over.
+# What could be a mistake still counts.
+[workspace.lints.clippy]
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
+
+# Parts that only the Windows and Mac versions use.
+[workspace.lints.rust]
+dead_code = "allow"

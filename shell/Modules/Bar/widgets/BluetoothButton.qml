@@ -17,6 +17,6 @@ IconButton {
   BarTooltip {
     bar: root.bar
     title: !Bt.enabled ? "Bluetooth off" : Bt.connected.length ? "Bluetooth" : "Bluetooth on"
-    text: Bt.connected.map(d => d.name).join("<br>")
+    text: Bt.connected.map(d => Markup.plain(d.name)).join("<br>")
   }
 }

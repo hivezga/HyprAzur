@@ -54,27 +54,71 @@ Singleton {
 
     onNotification: notification => {
       notification.tracked = true
+      // Its app took it back, or it was dismissed: it is destroyed right after this.
+      notification.closed.connect(() => root._gone(notification))
+      // Its app changed it (a finished download): shown again, or for longer.
+      notification.summaryChanged.connect(() => root._changed(notification))
+      notification.bodyChanged.connect(() => root._changed(notification))
       // Keep only the arrival times of notifications still tracked (the map grew all session).
       const at = {}
       for (const n of server.trackedNotifications.values) if (root.receivedAt[n.id]) at[n.id] = root.receivedAt[n.id]
       at[notification.id] = Date.now()
       root.receivedAt = at
       if (notification.lastGeneration) return
-      if (root.dnd && notification.urgency !== NotificationUrgency.Critical) return
-      root.showPopup(notification)
+      if (root._popsUp(notification)) root.showPopup(notification)
     }
+  }
+
+  function _popsUp(n) {
+    if (n.urgency === NotificationUrgency.Critical) return true
+    // One picked for the island comes up there instead (a critical one in both).
+    return !root.dnd && !Island.notifies(n)
+  }
+
+  // Title and text change one after the other: both count as one change, a moment later.
+  property var _updated: []
+  function _changed(n) {
+    if (root._updated.indexOf(n) < 0) root._updated = root._updated.concat([n])
+    Qt.callLater(root._showUpdated)
+  }
+  function _showUpdated() {
+    const list = root._updated
+    root._updated = []
+    for (const n of list) {
+      const at = Object.assign({}, root.receivedAt)
+      at[n.id] = Date.now()
+      root.receivedAt = at
+      root.now = Date.now()
+      if (!root._popsUp(n)) continue
+      // One that is already on its way out comes in again as a new card.
+      if (root.leaving.indexOf(n) >= 0) hidePopup(n)
+      if (root.popups.indexOf(n) < 0) root.showPopup(n)
+      else { root._expireLater(n); Qt.callLater(root._schedule) }
+    }
+  }
+
+  function _gone(n) {
+    root._updated = root._updated.filter(p => p !== n)
+    if (root.popups.indexOf(n) >= 0 || root.leaving.indexOf(n) >= 0) hidePopup(n)
+    const expiry = Object.assign({}, root._expiry), leaveAt = Object.assign({}, root._leaveAt)
+    delete expiry[n.id]
+    delete leaveAt[n.id]
+    root._expiry = expiry
+    root._leaveAt = leaveAt
   }
 
   function showPopup(n) {
     const limit = Config.notifications.maxPopups
     root.popups = [n].concat(root.popups.filter(p => p !== n)).slice(0, limit)
-    if (n.urgency !== NotificationUrgency.Critical) {
-      // expireTimeout is passed through from D-Bus unchanged, i.e. in milliseconds.
-      const ms = n.expireTimeout > 0 ? n.expireTimeout : Config.notifications.timeout
-      const expiry = Object.assign({}, root._expiry)
-      expiry[n.id] = Date.now() + ms
-      root._expiry = expiry
-    }
+    root._expireLater(n)
+  }
+
+  function _expireLater(n) {
+    const expiry = Object.assign({}, root._expiry)
+    // expireTimeout is passed through from D-Bus unchanged, i.e. in milliseconds.
+    if (n.urgency === NotificationUrgency.Critical) delete expiry[n.id]
+    else expiry[n.id] = Date.now() + (n.expireTimeout > 0 ? n.expireTimeout : Config.notifications.timeout)
+    root._expiry = expiry
   }
 
   function hidePopup(n) {
@@ -91,6 +135,7 @@ Singleton {
 
   // Close the popup and remove it from history.
   function dismiss(n) {
+    if (!n) return
     hidePopup(n)
     n.dismiss()
   }
@@ -102,6 +147,7 @@ Singleton {
 
   function dismissAll() {
     root.popups = []
+    root.leaving = []
     for (const n of server.trackedNotifications.values.slice()) n.dismiss()
   }
 
@@ -123,6 +169,7 @@ Singleton {
 
   // What clicking a notification does: its default action, else just dismiss.
   function activate(n) {
+    if (!n) return
     const actions = actionsOf(n)
     const action = actions.find(a => a.identifier === "default")
     if (action) invoke(n, action)
@@ -131,14 +178,16 @@ Singleton {
 
   function toggleDnd() {
     root.dnd = !root.dnd
-    if (root.dnd) root.popups = []
+    if (root.dnd) { root.popups = []; root.leaving = [] }
   }
 
   // image/appIcon may be a file path, a URL, or a freedesktop icon name.
   function resolveIcon(value) {
     if (!value) return ""
     if (value.startsWith("/")) return "file://" + value
-    if (/^(file:|image:|data:|qrc:|https?:)/.test(value)) return value
+    // From the web only when pictures may be (Privacy & Security): fetching one tells its site.
+    if (/^https?:/i.test(value)) return Config.get("privacy.notifications.images") === true ? value : ""
+    if (/^(file:|image:|data:|qrc:)/.test(value)) return value
     return Quickshell.iconPath(value, true)
   }
 

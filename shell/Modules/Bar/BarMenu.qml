@@ -15,6 +15,14 @@ PanelWindow {
   property int gap: 6
   signal dismissed()
 
+  // For the button it opens from. The click that closed it by landing outside may be on that
+  // same button: that one doesn't open it again.
+  property real closedAt: 0
+  function toggle() {
+    if (visible) visible = false
+    else if (Date.now() - closedAt > 300) visible = true
+  }
+
   visible: false
 
   readonly property string side: bar ? bar.position : "top"
@@ -54,6 +62,6 @@ PanelWindow {
   HyprlandFocusGrab {
     active: win.visible
     windows: [win]
-    onCleared: win.dismissed()
+    onCleared: { win.closedAt = Date.now(); win.dismissed() }
   }
 }

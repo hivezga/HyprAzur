@@ -13,6 +13,7 @@
 mod apply;
 mod generate;
 mod hardware;
+mod island;
 mod pages;
 mod paths;
 mod compat;

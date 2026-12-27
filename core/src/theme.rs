@@ -34,15 +34,19 @@ type Palette = Map<String, Value>;
 
 use crate::sys::re;
 
-static HEX: LazyLock<Regex> = LazyLock::new(|| re(r"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?\n?$"));
+static HEX: LazyLock<Regex> = LazyLock::new(|| re(r"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"));
 static HEX_BODY: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"));
-/// One word of a color spec in colors.toml: hex, rgb()/rgba(), another palette key, or a
-/// gradient angle ("rgba(26a269ee) accent 45deg"). Anything else is refused: palette values
-/// end up inside Hyprland's Lua config, so a theme must never be able to smuggle code in.
+/// The window borders may be gradients; every other key of colors.toml is one plain color.
+const GRADIENT_KEYS: [&str; 2] = ["hyprland_active_border", "hyprland_inactive_border"];
+/// One word of a gradient: hex, rgb()/rgba(), another palette key, or an angle
+/// ("rgba(26a269ee) accent 45deg"). Anything else is refused: palette values end up in
+/// Hyprland's Lua config and, unquoted, in fish's and kitty's, so a theme must never be able
+/// to smuggle code in.
 static SPEC_WORD: LazyLock<Regex> = LazyLock::new(|| {
     re(r"^(?:#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|rgba?\((?:[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?|\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*[\d.]+\s*)?)\)|[a-z][a-z0-9_]*|-?\d+(?:\.\d+)?deg)$")
 });
 static KEY_NAME: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z][a-z0-9_]*$"));
+static MODE: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z]+$"));
 static ANGLE: LazyLock<Regex> = LazyLock::new(|| re(r"^-?\d+(\.\d+)?deg$"));
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| re(r"\{\{\s*([^}]+?)\s*\}\}"));
 static SWATCH: LazyLock<Regex> = LazyLock::new(|| re(r"^\s*(\d+):.*?(#[0-9A-Fa-f]{6})"));
@@ -113,11 +117,18 @@ fn check_value(key: &str, value: &str) -> Res<String> {
     if !KEY_NAME.is_match(key) {
         return Err(format!("{key}: not a palette key name"));
     }
-    let mut words = value.split_whitespace().peekable();
-    if words.peek().is_none() || value.chars().count() > 200 || !words.all(|w| SPEC_WORD.is_match(w)) {
+    let words: Vec<&str> = value.split_whitespace().collect();
+    let plain = words.join(" ");
+    let fits = match key {
+        "mode" => MODE.is_match(&plain),
+        _ if GRADIENT_KEYS.contains(&key) => !words.is_empty() && plain.len() <= 200 && words.iter().all(|w| SPEC_WORD.is_match(w)),
+        _ => HEX.is_match(&plain),
+    };
+    // Control characters: a line break would start a line of its own in a generated file.
+    if !fits || value.chars().any(char::is_control) {
         return Err(format!("{key}: not a color: {value:?}"));
     }
-    Ok(norm(value))
+    Ok(norm(&plain))
 }
 
 /// Built-in themes, and ones you marked with `hyprazur theme trust <name>`.
@@ -422,28 +433,68 @@ const THEME_KEYS: [&str; 17] = [
     "red", "orange", "yellow", "green", "cyan", "blue", "magenta",
 ];
 
+/// A new colors.toml with these colors.
+fn new_colors(colors: &[(&str, Option<String>)]) -> String {
+    let mut lines = vec!["# Made with System Settings > Appearance > Create a theme.".to_string()];
+    for (key, color) in colors {
+        lines.extend(color.as_ref().map(|color| format!("{key} = \"{color}\"")));
+        if *key == "mode" {
+            lines.push(String::new());
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The colors.toml of a theme that exists with these colors changed (None: taken out, so it is
+/// derived again). What the theme editor doesn't know stays: other keys, comments, the order.
+fn changed_colors(text: &str, colors: &[(&str, Option<String>)]) -> Res<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{e}"))?;
+    for (key, color) in colors {
+        let Some(color) = color else {
+            doc.remove(key);
+            continue;
+        };
+        let mut new = toml_edit::Value::from(color.as_str());
+        if let Some(old) = doc.get(key).and_then(|item| item.as_value()) {
+            *new.decor_mut() = old.decor().clone();
+        }
+        doc[*key] = toml_edit::Item::Value(new);
+    }
+    Ok(doc.to_string())
+}
+
 /// Write a custom theme (colors.toml, preview.png); borrow the base theme's wallpapers if it has none.
 fn save(theme_dir: &Path, data: &Value, base: Option<&Path>) -> Res<Value> {
     let data = data.as_object().ok_or("the theme must be a JSON object")?;
-    let mut lines = vec!["# Made with System Settings > Appearance > Create a theme.".to_string()];
+    let mut colors: Vec<(&str, Option<String>)> = Vec::new();
     for key in THEME_KEYS {
         let v = data.get(key).unwrap_or(&Value::Null);
-        if key == "mode" {
-            lines.push(format!("mode = \"{}\"", if v == "light" { "light" } else { "dark" }));
-            lines.push(String::new());
-            continue;
-        }
-        if v.is_null() || v == "" {
-            continue;
-        }
-        let v = compat::str(v);
-        if !HEX.is_match(&v) {
-            return Err(format!("{key}: not a color: {v}"));
-        }
-        lines.push(format!("{key} = \"{}\"", norm(&v)));
+        colors.push((key, if key == "mode" {
+            Some(if v == "light" { "light" } else { "dark" }.to_string())
+        } else if v.is_null() || v == "" {
+            None
+        } else {
+            let v = compat::str(v);
+            if !HEX.is_match(&v) {
+                return Err(format!("{key}: not a color: {v}"));
+            }
+            Some(norm(&v))
+        }));
     }
     fs::create_dir_all(theme_dir).map_err(|e| format!("{}: {e}", theme_dir.display()))?;
-    write(&theme_dir.join("colors.toml"), &(lines.join("\n") + "\n"))?;
+    let file = theme_dir.join("colors.toml");
+    let content = match fs::read_to_string(&file) {
+        Ok(old) => match changed_colors(&old, &colors) {
+            Ok(changed) => changed,
+            Err(_) => {
+                // Not readable as TOML: start over, and keep it to look things up in.
+                write(&theme_dir.join("colors.toml.old"), &old)?;
+                new_colors(&colors)
+            }
+        },
+        Err(_) => new_colors(&colors),
+    };
+    write(&file, &content)?;
     let bgs = theme_dir.join("backgrounds");
     if let (false, Some(base_bgs)) = (bgs.exists(), base.map(|b| b.join("backgrounds")).filter(|b| b.is_dir())) {
         let target = std::path::absolute(&base_bgs).unwrap_or(base_bgs);
@@ -737,6 +788,44 @@ mod tests {
         assert!(load_palette(&s.theme(evil, &[]), false).is_err());
         assert!(load_palette(&s.theme("accent = true\n", &[]), false).is_err());
         assert!(load_palette(&s.theme("\"Bad Key\" = \"#ffffff\"\n", &[]), false).is_err());
+        // A line break would start a line of its own in fish.fish and kitty.conf; words and
+        // gradients are only for the borders.
+        for evil in [
+            r##"red = "#ff0000\nblue""##, r##"red = "#ff0000\n""##, r##"red = "\n#ff0000""##, r##"red = "#ff0000\r""##, r##"red = "blue\nmagenta""##,
+            r##"red = "#ff0000\tblue""##, r##"red = "#ff0000\u0000""##, r##"red = "#ff0000\u0085""##, r##"red = "blue""##, r##"red = "#ff0000 #00ff00""##,
+            r##"red = "45deg""##, r##"red = "rgba(26a269ee)""##, r##"red = """##, r##"anything_else = "launch xterm""##, r##"some_mode = "word""##,
+            r##"hyprland_active_border = "accent\ngreen""##, r##"hyprland_active_border = "accent green\n""##, r##"hyprland_active_border = "accent;x""##,
+            r##"hyprland_inactive_border = """##,
+        ] {
+            assert!(load_palette(&s.theme(&format!("{evil}\n"), &[]), false).is_err(), "{evil}");
+        }
+        for mode in ["dark\\n", "dark\\nlight", "dark light", ""] {
+            let d = s.theme("", &[]);
+            fs::write(d.join("colors.toml"), format!("mode = \"{mode}\"\nbackground = \"#101010\"\nforeground = \"#eeeeee\"\n")).unwrap();
+            assert!(load_palette(&d, false).is_err(), "{mode}");
+        }
+        assert_eq!(load_palette(&s.theme("red = \" #FF0000 \"\n", &[]), false).unwrap()["red"], "#ff0000");
+    }
+
+    #[test]
+    fn editing_a_theme_keeps_what_the_editor_does_not_know() {
+        let s = Scratch::new("edit");
+        let d = s.theme("# mine\ncolor8 = \"#555555\"\nred = \"#aa0000\" # brick\nblue = \"#0000aa\"\nhyprland_active_border = \"accent green 45deg\"\n\n[extra]\nx = 1\n", &[]);
+        let new = json!({"mode": "light", "background": "#202020", "foreground": "#eeeeee", "accent": "#7fbbb3", "red": "#bb0000", "green": "#00bb00"});
+        save(&d, &new, None).unwrap();
+        assert_eq!(
+            fs::read_to_string(d.join("colors.toml")).unwrap(),
+            "mode = \"light\"\nbackground = \"#202020\"\nforeground = \"#eeeeee\"\naccent = \"#7fbbb3\"\n# mine\ncolor8 = \"#555555\"\n\
+             red = \"#bb0000\" # brick\nhyprland_active_border = \"accent green 45deg\"\ngreen = \"#00bb00\"\n\n[extra]\nx = 1\n"
+        );
+        // One that isn't TOML is replaced, and kept beside the new one.
+        fs::write(d.join("colors.toml"), "not toml at all\n").unwrap();
+        save(&d, &new, None).unwrap();
+        assert_eq!(fs::read_to_string(d.join("colors.toml.old")).unwrap(), "not toml at all\n");
+        assert_eq!(load_palette(&d, false).unwrap()["red"], "#bb0000");
+        // A refused color changes nothing.
+        assert!(save(&d, &json!({"accent": "#ff0000\n"}), None).is_err());
+        assert_eq!(load_palette(&d, false).unwrap()["red"], "#bb0000");
     }
 
     #[test]

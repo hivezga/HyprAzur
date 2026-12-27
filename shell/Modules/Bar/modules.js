@@ -52,6 +52,21 @@ function clean(layout) {
   return out
 }
 
+// The layout while the island is there: without the modules it shows itself (taken). In the
+// middle of the bar it also needs the room, so the rest of what's there moves next to the
+// notifications (or to the end of the bar). That stays so while the island is on another
+// monitor: only the modules it can take over (shared) come back to the middle then.
+function withIsland(layout, taken, centered, shared) {
+  var out = {}
+  zones.forEach(function (z) { out[z] = layout[z].filter(function (id) { return taken.indexOf(id) < 0 }) })
+  if (!centered) return out
+  var at = ["notifications", "power"].map(function (id) { return out.end.indexOf(id) }).filter(function (i) { return i >= 0 })
+  out.end.splice.apply(out.end, [at.length ? Math.min.apply(null, at) : out.end.length, 0].concat(out.center.filter(function (id) { return shared.indexOf(id) < 0 })))
+  // In the order the island has them.
+  out.center = shared.filter(function (id) { return out.center.indexOf(id) >= 0 })
+  return out
+}
+
 // Modules not placed anywhere.
 function unused(layout) {
   var l = clean(layout)

@@ -44,6 +44,7 @@ HoverButton {
   }
   // Fallback when the app's icon can't be loaded: its first letter.
   Text {
+    textFormat: Text.PlainText
     anchors.centerIn: parent
     visible: !image.visible
     text: root.item ? (root.item.title || root.item.id || "?").charAt(0).toUpperCase() : ""
@@ -66,7 +67,7 @@ HoverButton {
     bar: root.bar
     active: !menu.visible
     title: root.item ? (root.item.tooltipTitle || root.item.title || root.item.id) : ""
-    text: root.item ? root.item.tooltipDescription : ""
+    text: root.item ? Markup.clean(root.item.tooltipDescription, false) : ""
   }
 
   TrayMenu {

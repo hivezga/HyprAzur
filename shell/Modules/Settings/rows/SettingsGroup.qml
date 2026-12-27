@@ -23,6 +23,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Layout.leftMargin: 4
     Text {
+      textFormat: Text.PlainText
       Layout.maximumWidth: implicitWidth
       Layout.fillWidth: true
       text: root.title

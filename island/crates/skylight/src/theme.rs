@@ -1,0 +1,627 @@
+//! What the island is made of: a plain colour, glass, or a picture. What is on
+//! it is white, so no setting may make it bright. Only its outline may be.
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::RwLock;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Back {
+    Solid,
+    /// Blurs what is behind the island.
+    Glass,
+    Picture,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Corner {
+    Round,
+    /// Straight across.
+    Cut,
+    /// Top-left and bottom-right straight across, and the others square.
+    Slash,
+    /// Top-right and bottom-left straight across, and the others square.
+    Backslash,
+    /// Crisp square corners.
+    Sharp,
+    /// Hexagonal pointed left and right ends.
+    Hex,
+    /// Sharp rectangular body framed by architectural bracket end-caps.
+    Bracket,
+}
+
+/// A theme that comes with a picture and corners of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kit {
+    Edgerunners,
+    Spider,
+    Hunter,
+}
+
+impl Kit {
+    pub const ALL: [Self; 3] = [Self::Edgerunners, Self::Spider, Self::Hunter];
+
+    /// Where its own picture looks best.
+    fn spot(self) -> Spot {
+        match self {
+            Self::Edgerunners => Spot { zoom: 125, across: 4, down: 35 },
+            Self::Spider => Spot { zoom: 100, across: 50, down: 30 },
+            Self::Hunter => Spot { zoom: 130, across: 0, down: 35 },
+        }
+    }
+}
+
+/// How a picture sits in the island.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spot {
+    /// In percent. At 100 it just fills the island.
+    pub zoom: u32,
+    /// Which part shows where it is larger than that, from the left and from
+    /// the top in percent.
+    pub across: u32,
+    pub down: u32,
+}
+
+impl Default for Spot {
+    fn default() -> Self {
+        Self { zoom: 100, across: 50, down: 50 }
+    }
+}
+
+/// What is shown as the background picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Art {
+    File(String),
+    /// The one that comes with a theme.
+    Own(Kit),
+}
+
+/// Themes with a picture each: the user's own, the kits, and the custom theme
+/// in use, so that one never takes the place of the user's picture.
+pub const SLOTS: usize = 2 + Kit::ALL.len();
+pub const LENT: usize = SLOTS - 1;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    pub back: Back,
+    pub tint: [u8; 3],
+    /// How much of the colour covers the glass or the picture, in percent.
+    pub cover: u32,
+    /// In DIPs, for glass and pictures.
+    pub blur: u32,
+    /// Colour strength of what is behind, in percent. 100 leaves it alone.
+    pub vivid: u32,
+    /// Outline and the light from above, in percent, and the colour of both.
+    pub edge: u32,
+    pub shine: u32,
+    pub line: [u8; 3],
+    /// Width of the outline in DIPs.
+    pub pen: u32,
+    /// Snow inside, behind what is written there.
+    pub snow: bool,
+    /// Christmas trees and a string of lights, likewise.
+    pub tree: bool,
+    /// A bow on the corner, with a pattern inside.
+    pub ribbon: bool,
+    /// Wings at the sides, with a pearly inside.
+    pub angel: bool,
+    /// Corners of the open island, and their size in DIPs.
+    pub corner: Corner,
+    pub round: u32,
+    /// The user's corners, to go back to after a kit, which has its own.
+    pub kept: Option<(Corner, u32)>,
+    pub kit: Option<Kit>,
+    /// The picture is that of a custom theme.
+    pub lent: bool,
+    /// Files the user chose, by slot. Kept when another theme is chosen. A kit
+    /// shows its own picture without one.
+    pub pictures: [Option<String>; SLOTS],
+    pub spots: [Spot; SLOTS],
+}
+
+pub const BLUR: (u32, u32) = (0, 60);
+/// Below this, white text gets lost over a bright window.
+pub const COVER: (u32, u32) = (15, 100);
+pub const VIVID: (u32, u32) = (0, 200);
+pub const ROUND: (u32, u32) = (0, 42);
+pub const PEN: (u32, u32) = (1, 4);
+pub const ZOOM: (u32, u32) = (100, 300);
+/// Brightest colour, for the same reason.
+pub const LIGHT: f32 = 0.45;
+
+/// The white of a paper island, which has dark writing instead of white.
+pub const PAPER: [u8; 3] = [255, 250, 250];
+
+/// Whether what is drawn now goes on paper.
+static ON_PAPER: AtomicBool = AtomicBool::new(false);
+
+/// Whether the Ribbon theme's own icons take the place of the usual ones.
+static CUTE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_cute(on: bool) {
+    CUTE.store(on, Relaxed);
+}
+
+pub fn cute() -> bool {
+    CUTE.load(Relaxed)
+}
+
+/// Whether the Angel theme's to-do marks and bolder card are used.
+static ANGEL: AtomicBool = AtomicBool::new(false);
+
+pub fn set_angel(on: bool) {
+    ANGEL.store(on, Relaxed);
+}
+
+pub fn angel() -> bool {
+    ANGEL.load(Relaxed)
+}
+
+/// Whether a picture or a tree is behind what is drawn, where clear buttons
+/// would be hard to read.
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_busy(on: bool) {
+    BUSY.store(on, Relaxed);
+}
+
+pub fn busy() -> bool {
+    BUSY.load(Relaxed)
+}
+
+/// The colour of the outline, as last set.
+pub fn line() -> (f32, f32, f32) {
+    let [_, r, g, b] = ACCENT.load(Relaxed).to_be_bytes();
+    rgb([r, g, b])
+}
+
+/// The Ribbon theme's colour, which is that of its outline.
+static ACCENT: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_accent([r, g, b]: [u8; 3]) {
+    ACCENT.store(u32::from_be_bytes([0, r, g, b]), Relaxed);
+}
+
+pub fn set_paper(on: bool) {
+    ON_PAPER.store(on, Relaxed);
+}
+
+pub fn on_paper() -> bool {
+    ON_PAPER.load(Relaxed)
+}
+
+/// Draws for a dark background, such as the settings window, whatever the
+/// island is made of.
+pub fn in_the_dark<T>(draw: impl FnOnce() -> T) -> T {
+    let was = (ON_PAPER.swap(false, Relaxed), CUTE.swap(false, Relaxed), ANGEL.swap(false, Relaxed));
+    let out = draw();
+    ON_PAPER.store(was.0, Relaxed);
+    CUTE.store(was.1, Relaxed);
+    ANGEL.store(was.2, Relaxed);
+    out
+}
+
+/// The colours of HyprAzur's shell, which the island is part of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    /// A light theme, with dark writing.
+    pub light: bool,
+    /// What the open island is made of, its text, and what is drawn on
+    /// something filled with a colour.
+    pub back: [u8; 3],
+    pub ink: [u8; 3],
+    pub on: [u8; 3],
+    pub accent: [u8; 3],
+    pub red: [u8; 3],
+    pub orange: [u8; 3],
+    pub yellow: [u8; 3],
+    pub green: [u8; 3],
+    pub purple: [u8; 3],
+}
+
+impl Palette {
+    /// `dark` or `light`, and then the colours in the order they have above.
+    pub fn read(text: &str) -> Option<Self> {
+        let mut words = text.split_whitespace();
+        let light = match words.next()? {
+            "light" => true,
+            "dark" => false,
+            _ => return None,
+        };
+        let all: Vec<[u8; 3]> = words.map(unhex).collect::<Option<_>>()?;
+        let [back, ink, on, accent, red, orange, yellow, green, purple] = all[..] else { return None };
+        Some(Self { light, back, ink, on, accent, red, orange, yellow, green, purple })
+    }
+
+    pub fn text(&self) -> String {
+        let all = [self.back, self.ink, self.on, self.accent, self.red, self.orange, self.yellow, self.green, self.purple];
+        format!("{} {}", if self.light { "light" } else { "dark" }, all.map(hex).join(" "))
+    }
+}
+
+static PALETTE: RwLock<Option<Palette>> = RwLock::new(None);
+
+pub fn set_palette(to: Option<Palette>) {
+    *PALETTE.write().unwrap() = to;
+}
+
+pub fn palette() -> Option<Palette> {
+    *PALETTE.read().unwrap()
+}
+
+/// The shell's own shade of a colour the views have a name for, such as their
+/// green. Any other, as that of a cover or a logo, is left as it is.
+pub fn shade(of: (f32, f32, f32)) -> (f32, f32, f32) {
+    match palette() {
+        Some(p) => shade_in(&p, of),
+        None => of,
+    }
+}
+
+fn shade_in(p: &Palette, of: (f32, f32, f32)) -> (f32, f32, f32) {
+    let (ink, back) = (rgb(p.ink), rgb(p.back));
+    match of {
+        (0.19, 0.82, 0.35) => rgb(p.green),
+        (1.0, 0.27, 0.23) => rgb(p.red),
+        (1.0, 0.62, 0.04) | (1.0, 0.7, 0.2) => rgb(p.orange),
+        (1.0, 0.84, 0.04) => rgb(p.yellow),
+        (0.68, 0.44, 0.98) => rgb(p.purple),
+        // Every blue the views have says that something is on or in use.
+        (0.04, 0.52, 1.0) | (0.25, 0.61, 1.0) | (0.39, 0.7, 1.0) | (0.45, 0.78, 1.0) => rgb(p.accent),
+        // Grey, as less of the ink.
+        (0.62, 0.62, 0.66) => {
+            let part = |ink: f32, back: f32| ink * 0.7 + back * 0.3;
+            (part(ink.0, back.0), part(ink.1, back.1), part(ink.2, back.2))
+        }
+        _ => of,
+    }
+}
+
+/// What the island is made of, for a ring that sets something apart.
+pub fn ground() -> (f32, f32, f32) {
+    palette().map_or((0.0, 0.0, 0.0), |p| rgb(p.back))
+}
+
+/// What is drawn on a button or a mark that is filled with a colour.
+pub fn on_colour() -> (f32, f32, f32) {
+    palette().map_or((1.0, 1.0, 1.0), |p| rgb(p.on))
+}
+
+/// What text and icons are drawn with.
+pub fn ink() -> (f32, f32, f32) {
+    if let Some(p) = palette() {
+        return rgb(p.ink);
+    }
+    if on_paper() { (0.17, 0.09, 0.11) } else { (1.0, 1.0, 1.0) }
+}
+
+/// What is drawn on a patch of ink.
+pub fn inverse() -> (f32, f32, f32) {
+    if let Some(p) = palette() {
+        return rgb(p.back);
+    }
+    if on_paper() { (1.0, 1.0, 1.0) } else { (0.0, 0.0, 0.0) }
+}
+
+/// A colour taken from a cover, which is too bright to read on paper.
+pub fn accent(of: (f32, f32, f32)) -> (f32, f32, f32) {
+    if !on_paper() {
+        return of;
+    }
+    let [_, r, g, b] = ACCENT.load(Relaxed).to_be_bytes();
+    let (r, g, b) = rgb([r, g, b]);
+    // A pale one is deepened, to stay legible.
+    let light = 0.3 * r + 0.6 * g + 0.1 * b;
+    let part = (0.4 / light.max(0.01)).min(1.0);
+    (r * part, g * part, b * part)
+}
+
+pub struct Preset {
+    pub name: &'static str,
+    pub back: Back,
+    pub tint: [u8; 3],
+    pub cover: u32,
+    pub line: [u8; 3],
+    pub kit: Option<Kit>,
+    pub snow: bool,
+    pub tree: bool,
+    pub ribbon: bool,
+    pub angel: bool,
+    blur: u32,
+    vivid: u32,
+    edge: u32,
+    shine: u32,
+    pen: u32,
+    corners: Option<(Corner, u32)>,
+}
+
+impl Preset {
+    pub fn corner(&self) -> Corner {
+        self.corners.map_or(Corner::Round, |c| c.0)
+    }
+}
+
+/// Name, back, tint, cover, blur, vivid, edge, shine.
+#[allow(clippy::too_many_arguments)]
+const fn plain(
+    name: &'static str, back: Back, tint: [u8; 3], cover: u32, blur: u32, vivid: u32, edge: u32, shine: u32,
+) -> Preset {
+    Preset { name, back, tint, cover, blur, vivid, edge, shine, line: [255; 3], pen: 1, corners: None, kit: None, snow: false, tree: false, ribbon: false, angel: false }
+}
+
+pub const PRESETS: [Preset; 16] = [
+    plain("Black", Back::Solid, [0, 0, 0], 100, 0, 100, 13, 0),
+    plain("Glass", Back::Glass, [16, 17, 22], 42, 26, 150, 42, 30),
+    plain("Frosted", Back::Glass, [30, 34, 42], 64, 46, 125, 30, 18),
+    plain("Clear", Back::Glass, [0, 0, 0], 26, 7, 125, 58, 42),
+    plain("Graphite", Back::Solid, [30, 30, 33], 100, 0, 100, 16, 10),
+    plain("Midnight", Back::Solid, [10, 18, 48], 100, 0, 100, 20, 16),
+    plain("Plum", Back::Solid, [38, 14, 52], 100, 0, 100, 20, 16),
+    plain("Forest", Back::Solid, [9, 36, 26], 100, 0, 100, 20, 16),
+    plain("Ember", Back::Solid, [54, 16, 12], 100, 0, 100, 20, 16),
+    plain("Picture", Back::Picture, [0, 0, 0], 38, 0, 100, 24, 0),
+    Preset {
+        name: "Edgerunners", back: Back::Picture, tint: [36, 13, 3], cover: 60, blur: 0, vivid: 125, edge: 100, shine: 0,
+        line: [252, 238, 10], pen: 2, corners: Some((Corner::Cut, 42)), kit: Some(Kit::Edgerunners), snow: false, tree: false, ribbon: false, angel: false,
+    },
+    Preset {
+        name: "Spider-Man", back: Back::Picture, tint: [6, 3, 18], cover: 48, blur: 0, vivid: 120, edge: 100, shine: 0,
+        line: [255, 36, 60], pen: 2, corners: Some((Corner::Slash, 42)), kit: Some(Kit::Spider), snow: false, tree: false, ribbon: false, angel: false,
+    },
+    Preset {
+        name: "Hunter x Hunter", back: Back::Picture, tint: [4, 14, 5], cover: 54, blur: 0, vivid: 115, edge: 100, shine: 0,
+        line: [168, 255, 32], pen: 2, corners: Some((Corner::Cut, 42)), kit: Some(Kit::Hunter), snow: false, tree: false, ribbon: false, angel: false,
+    },
+    Preset {
+        name: "Christmas", back: Back::Solid, tint: [98, 10, 22], cover: 100, blur: 0, vivid: 100, edge: 70, shine: 22,
+        line: [255, 205, 110], pen: 1, corners: None, kit: None, snow: true, tree: true, ribbon: false, angel: false,
+    },
+    Preset {
+        name: "Ribbon", back: Back::Solid, tint: PAPER, cover: 100, blur: 0, vivid: 100, edge: 100, shine: 0,
+        line: [218, 16, 40], pen: 3, corners: None, kit: None, snow: false, tree: false, ribbon: true, angel: false,
+    },
+    Preset {
+        name: "Angel", back: Back::Solid, tint: PAPER, cover: 100, blur: 0, vivid: 100, edge: 100, shine: 0,
+        line: [132, 178, 236], pen: 3, corners: None, kit: None, snow: false, tree: false, ribbon: false, angel: true,
+    },
+];
+
+impl Default for Theme {
+    fn default() -> Self {
+        let p = &PRESETS[0];
+        Self {
+            back: p.back, tint: p.tint, cover: p.cover, blur: p.blur, vivid: p.vivid, edge: p.edge, shine: p.shine,
+            line: p.line, pen: p.pen, snow: p.snow, tree: p.tree, ribbon: p.ribbon, angel: p.angel, corner: Corner::Round, round: 42, kept: None, kit: None, lent: false,
+            pictures: Default::default(),
+            spots: [Spot::default(), Kit::ALL[0].spot(), Kit::ALL[1].spot(), Kit::ALL[2].spot(), Spot::default()],
+        }
+    }
+}
+
+impl Theme {
+    /// Takes over a preset, but keeps the pictures. The corners stay too, except
+    /// that a kit brings its own.
+    pub fn apply(&mut self, preset: usize) {
+        let p = &PRESETS[preset.min(PRESETS.len() - 1)];
+        let now = (self.corner, self.round);
+        let (corners, kept) = match p.corners {
+            Some(own) => (own, self.kept.or(Some(now))),
+            None => (self.kept.unwrap_or(now), None),
+        };
+        (self.corner, self.round) = corners;
+        self.kept = kept;
+        self.lent = false;
+        (self.back, self.tint, self.cover, self.blur, self.vivid) = (p.back, p.tint, p.cover, p.blur, p.vivid);
+        (self.edge, self.shine, self.line, self.pen, self.kit) = (p.edge, p.shine, p.line, p.pen, p.kit);
+        (self.snow, self.tree, self.ribbon, self.angel) = (p.snow, p.tree, p.ribbon, p.angel);
+    }
+
+    /// White, with dark writing.
+    pub fn paper(&self) -> bool {
+        self.back == Back::Solid && self.tint == PAPER
+    }
+
+    /// The preset this still is, if nothing was changed since. A kit stays
+    /// itself, as its picture does.
+    pub fn preset(&self) -> Option<usize> {
+        PRESETS.iter().position(|p| {
+            // The Ribbon theme stays itself in any colour.
+            let line = if p.ribbon { self.line } else { p.line };
+            p.kit == self.kit
+                && (p.kit.is_some()
+                    || (p.back, p.tint, p.cover, p.blur, p.vivid, p.edge, p.shine, line, p.pen, (p.snow, p.tree, p.ribbon, p.angel))
+                        == (self.back, self.tint, self.cover, self.blur, self.vivid, self.edge, self.shine, self.line, self.pen, (self.snow, self.tree, self.ribbon, self.angel)))
+        })
+    }
+
+    /// Which of the pictures belongs to this theme.
+    pub fn slot(&self) -> usize {
+        if self.lent {
+            return LENT;
+        }
+        self.kit.map_or(0, |k| 1 + k as usize)
+    }
+
+    /// The picture it shows, if it has one.
+    pub fn art(&self) -> Option<Art> {
+        if self.back != Back::Picture {
+            return None;
+        }
+        self.pictures[self.slot()].clone().map(Art::File).or(self.kit.map(Art::Own))
+    }
+
+    pub fn spot(&self) -> Spot {
+        self.spots[self.slot()]
+    }
+
+    /// Puts the picture of a slot back to where it looks best at first. That is
+    /// the middle for one the user chose.
+    pub fn centre(&mut self, slot: usize) {
+        let own = Kit::ALL.get(slot.wrapping_sub(1)).filter(|_| self.pictures[slot].is_none());
+        self.spots[slot] = own.map_or(Spot::default(), |k| k.spot());
+    }
+
+    /// The tint, and the colour of the outline, as the sliders have them.
+    pub fn shades(&self) -> [(f32, f32, f32); 2] {
+        [to_hsv(self.tint), to_hsv(self.line)]
+    }
+
+
+    /// Puts values from a file edited by hand back into range.
+    /// `light` lets the colour be as bright as a light theme has it.
+    pub fn tidy(mut self, light: bool) -> Self {
+        let within = |v: u32, (from, to): (u32, u32)| v.clamp(from, to);
+        self.blur = within(self.blur, BLUR);
+        self.cover = within(self.cover, COVER);
+        self.vivid = within(self.vivid, VIVID);
+        self.round = within(self.round, ROUND);
+        self.edge = self.edge.min(100);
+        self.shine = self.shine.min(100);
+        self.pen = within(self.pen, PEN);
+        self.kept = self.kept.filter(|_| self.kit.is_some()).map(|(corner, size)| (corner, within(size, ROUND)));
+        // A kit is its picture.
+        if self.kit.is_some() {
+            self.back = Back::Picture;
+            self.lent = false;
+        }
+        for s in &mut self.spots {
+            *s = Spot { zoom: within(s.zoom, ZOOM), across: s.across.min(100), down: s.down.min(100) };
+        }
+        let (h, s, v) = to_hsv(self.tint);
+        if v > LIGHT + 0.01 && !self.paper() && !light {
+            self.tint = from_hsv(h, s, LIGHT);
+        }
+        self
+    }
+}
+
+/// A colour in parts from 0 to 1, for drawing.
+pub fn rgb(of: [u8; 3]) -> (f32, f32, f32) {
+    let [r, g, b] = of.map(|v| v as f32 / 255.0);
+    (r, g, b)
+}
+
+pub fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+pub fn unhex(text: &str) -> Option<[u8; 3]> {
+    let digits = text.trim().trim_start_matches('#');
+    let all = u32::from_str_radix(digits, 16).ok().filter(|_| digits.len() == 6)?;
+    Some([(all >> 16) as u8, (all >> 8) as u8, all as u8])
+}
+
+/// Hue, richness and lightness, each from 0 to 1.
+pub fn to_hsv(rgb: [u8; 3]) -> (f32, f32, f32) {
+    let [r, g, b] = rgb.map(|v| v as f32 / 255.0);
+    let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+    let span = high - low;
+    if span <= 0.0 {
+        return (0.0, 0.0, high);
+    }
+    let sixth = if high == r {
+        ((g - b) / span).rem_euclid(6.0)
+    } else if high == g {
+        (b - r) / span + 2.0
+    } else {
+        (r - g) / span + 4.0
+    };
+    (sixth / 6.0, span / high, high)
+}
+
+pub fn from_hsv(h: f32, s: f32, v: f32) -> [u8; 3] {
+    let part = |n: f32| {
+        let k = (n + h * 6.0).rem_euclid(6.0);
+        ((v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8
+    };
+    [part(5.0), part(3.0), part(1.0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shells_colours_take_the_place_of_the_named_ones() {
+        let line = "dark #101010 #d0d0d0 #111111 #aa00aa #bb0000 #bb7700 #bbbb00 #00bb00 #7700bb";
+        let p = Palette::read(line).unwrap();
+        assert_eq!(p.text(), line);
+        assert_eq!(shade_in(&p, (0.19, 0.82, 0.35)), rgb([0, 0xbb, 0]));
+        // One that comes from a cover stays.
+        assert_eq!(shade_in(&p, (0.2, 0.82, 0.35)), (0.2, 0.82, 0.35));
+        for bad in ["", "dark", "grey #101010", "dark #101010 #d0d0d0 #111111 #aa00aa #bb0000 #bb7700 #bbbb00 #00bb00 purple"] {
+            assert_eq!(Palette::read(bad), None, "{bad}");
+        }
+        // A light theme may be as bright as it is.
+        let white = Theme { back: Back::Glass, tint: [250, 240, 230], ..Default::default() };
+        assert_eq!(white.clone().tidy(true).tint, white.tint);
+        assert_ne!(white.clone().tidy(false).tint, white.tint);
+    }
+
+    #[test]
+    fn presets_know_themselves_and_are_in_range() {
+        for (i, p) in PRESETS.iter().enumerate() {
+            let mut t = Theme { pictures: [Some("a.png".into()), None, None, None, None], ..Default::default() };
+            t.apply(i);
+            assert_eq!((t.preset(), t.pictures[0].as_deref()), (Some(i), Some("a.png")));
+            assert_eq!(t.clone().tidy(false), t, "{}", p.name);
+            t.edge = 77;
+            assert_eq!(t.preset(), p.kit.map(|_| i));
+        }
+    }
+
+    #[test]
+    fn a_kit_gives_the_corners_back() {
+        let kits: Vec<usize> = (0..PRESETS.len()).filter(|i| PRESETS[*i].kit.is_some()).collect();
+        assert_eq!(kits.len(), Kit::ALL.len());
+        let mut t = Theme { round: 20, ..Default::default() };
+        t.apply(1);
+        assert_eq!((t.corner, t.round), (Corner::Round, 20));
+        // From one to the other, with a change in between.
+        t.apply(kits[0]);
+        assert_eq!((t.corner, t.round), PRESETS[kits[0]].corners.unwrap());
+        t.round = 5;
+        t.apply(kits[1]);
+        assert_eq!((t.corner, t.round), PRESETS[kits[1]].corners.unwrap());
+        t.apply(0);
+        assert_eq!((t.corner, t.round, t.kept), (Corner::Round, 20, None));
+    }
+
+    #[test]
+    fn each_theme_remembers_its_own_picture() {
+        let mut t = Theme::default();
+        assert_eq!(t.art(), None);
+        for (n, kit) in Kit::ALL.into_iter().enumerate() {
+            t.apply(PRESETS.iter().position(|p| p.kit == Some(kit)).unwrap());
+            assert_eq!((t.slot(), t.art(), t.spot()), (n + 1, Some(Art::Own(kit)), kit.spot()));
+        }
+        t.apply(11);
+        t.pictures[2] = Some("b.png".into());
+        t.centre(2);
+        assert_eq!((t.art(), t.spot()), (Some(Art::File("b.png".into())), Spot::default()));
+        t.apply(9);
+        assert_eq!((t.slot(), t.art()), (0, None));
+        t.apply(11);
+        assert_eq!(t.art(), Some(Art::File("b.png".into())));
+        t.pictures[2] = None;
+        t.centre(2);
+        assert_eq!((t.art(), t.spot()), (Some(Art::Own(Kit::Spider)), Kit::Spider.spot()));
+    }
+
+    #[test]
+    fn colours_survive_the_sliders() {
+        for rgb in [[0, 0, 0], [54, 16, 12], [9, 36, 26], [10, 18, 48], [40, 40, 40], [100, 0, 90]] {
+            let (h, s, v) = to_hsv(rgb);
+            assert_eq!(from_hsv(h, s, v), rgb);
+            assert_eq!(unhex(&hex(rgb)), Some(rgb));
+        }
+        assert_eq!((unhex("#12345"), unhex("nothex"), unhex("")), (None, None, None));
+    }
+
+    #[test]
+    fn nothing_gets_too_bright_to_read_on() {
+        let t = Theme { tint: [255, 255, 255], cover: 0, blur: 900, round: 90, pen: 0, ..Default::default() }.tidy(false);
+        assert_eq!((t.tint, t.cover, t.blur, t.round, t.pen), ([115, 115, 115], 15, 60, 42, 1));
+        // The outline has nothing written on it.
+        assert_eq!(t.line, [255; 3]);
+    }
+}

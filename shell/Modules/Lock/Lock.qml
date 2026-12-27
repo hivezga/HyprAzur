@@ -80,7 +80,14 @@ Scope {
     }
     root.busy = true
     root.error = false
-    pam.start()
+    // It couldn't even start (no PAM file): nothing will answer, so take a new try.
+    if (!pam.start() && root.busy) {
+      root.busy = false
+      root.password = ""
+      root.error = true
+      root.message = "Couldn't check the password"
+      root.failed()
+    }
   }
 
   PamContext {

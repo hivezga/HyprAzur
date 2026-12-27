@@ -2,4 +2,5 @@ module qs.Commons
 singleton Theme 1.0 Theme.qml
 singleton Config 1.0 Config.qml
 singleton Paths 1.0 Paths.qml
+singleton Markup 1.0 Markup.qml
 CliJson 1.0 CliJson.qml

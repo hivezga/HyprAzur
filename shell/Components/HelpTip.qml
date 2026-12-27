@@ -56,6 +56,7 @@ Item {
     contentItem: Column {
       spacing: 4
       Text {
+        textFormat: Text.PlainText
         id: heading
         visible: root.title !== ""
         width: Math.min(implicitWidth, 336)

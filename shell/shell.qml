@@ -32,6 +32,7 @@ ShellRoot {
 
   Background {}
   Bar {}
+  IslandSpace {}
   Corners {}
   Popups {}
   Launcher {}

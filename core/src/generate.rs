@@ -57,7 +57,7 @@ pub fn float(v: &Value) -> Res<f64> {
 }
 
 /// Python's int(): whole numbers, the whole part of a fraction, and numbers written as text.
-fn int(v: &Value) -> Res<i64> {
+pub fn int(v: &Value) -> Res<i64> {
     match v {
         Value::Number(n) if !n.is_f64() => n.as_i64().ok_or_else(|| format!("{n} is too big")),
         Value::String(s) => s.trim().parse().map_err(|_| format!("'{s}' is not a whole number")),

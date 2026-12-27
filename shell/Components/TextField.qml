@@ -37,6 +37,7 @@ Rectangle {
     Keys.onEscapePressed: focus = false
 
     Text {
+      textFormat: Text.PlainText
       anchors.fill: parent
       verticalAlignment: Text.AlignVCenter
       text: root.placeholder

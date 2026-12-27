@@ -101,6 +101,7 @@ ColumnLayout {
   Banner {
     Layout.fillWidth: true
     visible: browserCli.data !== null && page.browserInfo.command === undefined
+    dismissible: false
     icon: "󰀦"
     tint: Theme.orange
     text: "Web apps need a Chromium-based browser (Chromium, Chrome, Brave, Edge or Vivaldi). Install one under Software & Updates."
@@ -204,7 +205,7 @@ ColumnLayout {
       title: "Name"
       value: page.newName
       placeholder: "e.g. My bank"
-      onCommitted: t => page.newName = t
+      onEdited: t => page.newName = t
     }
     TextRow {
       title: "Address"
@@ -212,7 +213,7 @@ ColumnLayout {
       placeholder: "https://example.com"
       mono: true
       fieldWidth: 300
-      onCommitted: t => page.newUrl = t
+      onEdited: t => page.newUrl = t
     }
     SettingsRow {
       title: "Icon"

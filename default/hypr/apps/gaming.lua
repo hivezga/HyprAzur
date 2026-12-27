@@ -18,7 +18,10 @@ end
 
 -- Let games that are tagged "immediate" tear (lowest latency) when fullscreen,
 -- and scan out fullscreen games directly (skips compositing: less latency, more FPS).
+-- Not with NVIDIA's driver: native Wayland Proton games (Cities: Skylines II) flicker there.
+-- System Settings > Gaming > Direct scanout decides otherwise.
+local nvidia = az.file_exists("/sys/module/nvidia/version")
 hl.config({
   general = { allow_tearing = true },
-  render = { direct_scanout = 2 },
+  render = { direct_scanout = nvidia and 0 or 2 },
 })

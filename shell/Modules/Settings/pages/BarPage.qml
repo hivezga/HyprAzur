@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Components
 import qs.Services
 import "../rows"
+import "../../Bar/modules.js" as Modules
 
 // The bar: where it sits, its shape, which modules it shows and where,
 // the menu button's look, the clock, the weather location and the tray.
@@ -14,7 +15,13 @@ ColumnLayout {
   property var nav
   spacing: 22
 
+  readonly property string mode: Settings.get("bar.mode") || "modules"
+  readonly property bool island: mode !== "modules"
+  readonly property var unused: Modules.unused(Settings.get("bar.layout"))
   readonly property var monitors: Settings.get("bar.monitors") || []
+  readonly property bool barEverywhere: !Quickshell.screens.some(s => monitors.indexOf(s.name) >= 0)
+  // The keys that show and hide the bar now (Keyboard Shortcuts can change them).
+  property string barKeys: ""
   readonly property string clock: Settings.get("bar.clockFormat") || ""
   readonly property var clockPresets: [
     { value: "ddd d MMM   HH:mm", label: "Mon 5 Oct   14:30" },
@@ -39,11 +46,13 @@ ColumnLayout {
 
   function toggleMonitor(name, on) {
     const all = Quickshell.screens.map(s => s.name)
-    let list = monitors.length ? monitors.slice() : all.slice()
+    // With none of the chosen ones connected, every screen has a bar (Bar.qml).
+    let list = monitors.concat(barEverywhere ? all.filter(n => monitors.indexOf(n) < 0) : [])
     if (on && list.indexOf(name) < 0) list.push(name)
     if (!on) list = list.filter(n => n !== name)
-    if (list.length === 0) return            // keep the bar somewhere
-    Settings.set("bar.monitors", list.length === all.length ? null : list)
+    const here = all.filter(n => list.indexOf(n) >= 0)
+    if (here.length === 0) return            // keep the bar somewhere
+    Settings.set("bar.monitors", here.length === all.length ? null : list)
   }
 
   function searchCity(q) {
@@ -60,6 +69,18 @@ ColumnLayout {
     xhr.send()
   }
 
+  FileView {
+    path: Paths.state + "/keybinds.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const b = (JSON.parse(text()).bindings || []).find(b => b.id === "shell.bar")
+        page.barKeys = b && !b.disabled ? b.keys : ""
+      } catch (e) { console.warn("BarPage: couldn't read keybinds.json:", e) }
+    }
+  }
   Process {
     id: imagePicker
     command: ["zenity", "--file-selection", "--title=Picture for the menu button", "--file-filter=Images | *.png *.svg *.jpg *.jpeg *.webp"]
@@ -69,10 +90,27 @@ ColumnLayout {
   SettingsGroup {
     title: "Bar"
 
+    SegmentedRow {
+      key: "bar.mode"
+      title: "Use"
+      subtitle: page.mode === "island" ? "No bar: workspaces, tray and control center are only a shortcut away (SUPER + K lists them)"
+              : page.mode === "both" ? "The island in the bar. What both can show appears once"
+              : "The bar with its modules"
+      options: [{ value: "modules", label: "Modules" }, { value: "island", label: "Island" }, { value: "both", label: "Both" }]
+      // Without a bar, the island shows all it can.
+      onChosen: v => { if (v === "island") for (const f of ["media", "clock", "microphone"]) Settings.reset("bar.shared." + f) }
+    }
+    NavRow {
+      visible: page.island
+      title: "Island settings"
+      subtitle: "How it opens, its cards, AI tools and alerts"
+      onClicked: ShellState.openSettings("island")
+    }
     SwitchRow {
       anchor: "bar.visible"
+      visible: page.mode !== "island"
       title: "Show the bar"
-      subtitle: "Also SUPER + SHIFT + B (stays as you leave it)"
+      subtitle: page.barKeys ? "Also " + page.barKeys + " (stays as you leave it)" : "Stays as you leave it"
       checked: ShellState.barVisible
       onToggled: c => ShellState.barVisible = c
     }
@@ -85,6 +123,29 @@ ColumnLayout {
     SwitchRow { key: "bar.floating"; title: "Floating bar"; subtitle: "A rounded island with space around it, instead of edge to edge" }
     SliderRow { key: "bar.height"; title: "Thickness" }
     SliderRow { key: "bar.margin"; title: "Distance from the screen edge"; visible: !!Settings.get("bar.floating") }
+  }
+
+  SettingsGroup {
+    title: "Shown by"
+    visible: page.mode === "both"
+    footer: "Each of these is in only one of the two."
+
+    Repeater {
+      model: [
+        { key: "bar.shared.media", title: "Now playing", icon: "󰝚", module: "media" },
+        { key: "bar.shared.clock", title: "Clock and date", icon: "󰥔", module: "clock" },
+        { key: "bar.shared.microphone", title: "Microphone in use", icon: "󰍬", module: "privacy" }
+      ]
+      SegmentedRow {
+        required property var modelData
+        key: modelData.key
+        icon: modelData.icon
+        title: modelData.title
+        subtitle: Settings.get(modelData.key) === "bar" && page.unused.indexOf(modelData.module) >= 0
+                    ? "Shown nowhere: its module isn't in the bar. Add it under Modules" : ""
+        options: [{ value: "island", label: "Island" }, { value: "bar", label: "Bar" }]
+      }
+    }
   }
 
   SettingsGroup {
@@ -162,7 +223,7 @@ ColumnLayout {
         iconTint: Theme.green
         title: modelData.name
         subtitle: (modelData.model || "") + `  ·  ${modelData.width}×${modelData.height}`
-        checked: page.monitors.length === 0 || page.monitors.indexOf(modelData.name) >= 0
+        checked: page.barEverywhere || page.monitors.indexOf(modelData.name) >= 0
         onToggled: c => page.toggleMonitor(modelData.name, c)
       }
     }

@@ -42,7 +42,7 @@ Your installed version: `hyprazur --version`, or System Settings > About.
 
 ```sh
 ./install.sh --dev        # symlink to this repo (edit live); ./install.sh copies instead
-./system/apply.sh         # once, with sudo: sched-ext, login theme, boot splash/menu, gaming (asks)
+./system/apply.sh         # once, with sudo: packages, sched-ext, power button, login theme, boot splash/menu, gaming (asks)
 ```
 
 Then log out and pick **Hyprland (uwsm-managed)** in the login screen.
@@ -76,6 +76,18 @@ both (the AUR ones with paru or yay, after asking).
 | `SUPER + ALT + M` | Mute just the focused window |
 | `SUPER + ESCAPE` | Session menu (lock, sleep, log out, restart, shut down; log out/restart/shut down ask for a second press) |
 | `SUPER + CTRL + L` | Lock (`SUPER + CTRL + ALT + L` on the lock screen brings a crashed one back) |
+
+## The island
+
+System Settings > Bar > **Use** chooses what's at the top of the screen: **Modules** (the bar),
+**Island** ([Skylight](island/README.md): music and lyrics, Claude Code, calls, alerts, a focus timer
+and more) or **Both**. With both, what they have in common appears once: **Shown by** says whether
+the island or the bar has now playing, the clock and the microphone.
+
+Click the island to open it and scroll sideways for its other cards; right-click it for its settings
+(System Settings > Island). It goes to the display you're using, or **Show it on** there keeps it on
+one, several or every display. It asks before it connects to an AI tool; `hyprazur island disconnect`
+undoes that. Lyrics are looked up on lrclib.net by title and artist, which its settings can turn off.
 
 ## The `hyprazur` command
 
@@ -113,7 +125,7 @@ Hover the ⓘ next to a setting to see what it does.
   with its ↺ button). The backend (`core/`) turns them into files under `~/.local/state/hyprazur/settings/`
   and reloads only what changed. Scripts can do the same: `hyprazur settings set desktop.gaps.inner 8`.
 - Your own config files below still load **after** Settings and win; Settings marks rows that one of
-  them overrides.
+  them overrides. (Displays are the exception: once Settings manages them, `monitors.lua` isn't used.)
 - Display changes ask "Keep these display settings?" and undo themselves after 20 s if you don't answer.
 - Anything that needs your password (updates, packages, login/boot themes) opens a terminal for you —
   Settings never runs `sudo` in the background.
@@ -135,8 +147,8 @@ Your files load **after** HyprAzur's defaults and System Settings, so they win a
 `hyprazur update` updates your packages first (and offers to rebuild Qt plugins after a Qt upgrade),
 then HyprAzur: it fetches the clone you installed from, shows what's new and asks before installing it
 (and refuses if the source changed, until you confirm; `git config hyprazur.requireSigned true` in the
-clone also requires every new commit to be signed by a key you trust; the check needs a remote to pull
-from). A new HyprAzur is checked with `Hyprland --verify-config`, first with your config files and again
+clone also requires every new commit to be signed by a key you trust, and builds the backend and the
+island here instead of downloading them; the check needs a remote to pull from). A new HyprAzur is checked with `Hyprland --verify-config`, first with your config files and again
 after updating the ones you haven't edited, and swapped in at once, never half-copied. If Hyprland
 rejects it, the previous version comes back. The replaced version stays in `~/.local/share/hyprazur.prev`
 until the next update.
@@ -165,6 +177,8 @@ themes/          22 palettes    system/    sudo-level setup        packages/  pa
   `systemctl --user restart hyprazur-lock`.
 - A mistake in one of your `~/.config/hypr/*.lua` files is shown on screen and skips only that file.
   System Settings never writes a file Hyprland rejects (it checks with `Hyprland --verify-config` first).
+- The power button shuts the computer down at once: run `system/apply.sh --only powerkey`, which leaves
+  it to HyprAzur (System Settings > Power > Power button).
 - Shell crashed: it restarts by itself; if it keeps crashing, hyprpaper puts the wallpaper back, a notice
   says so, and pressing any shell key (`SUPER + SPACE`) starts it again (wofi opens meanwhile).
   By hand: `systemctl --user restart hyprazur-shell` · logs: `journalctl --user -u hyprazur-shell`.

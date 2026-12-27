@@ -51,6 +51,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 4
         Text {
+          textFormat: Text.PlainText
           text: Account.name
           color: Theme.foreground
           font.family: Theme.fontFamilyUi
@@ -58,6 +59,7 @@ ColumnLayout {
           font.weight: Font.Bold
         }
         Text {
+          textFormat: Text.PlainText
           text: Account.user + (page.info.admin ? "  ·  Administrator" : "  ·  Standard account")
           color: Theme.foregroundDim
           font.family: Theme.fontFamilyUi
@@ -80,6 +82,7 @@ ColumnLayout {
     icon: "󰀦"
     tint: Theme.red
     text: Account.error
+    onDismissed: Account.error = ""
   }
 
   SettingsGroup {

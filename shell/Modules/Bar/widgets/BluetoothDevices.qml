@@ -21,7 +21,6 @@ HoverButton {
   onRightClicked: ShellState.toggleLauncher("audio")
 
   function battery(d) { return d.batteryAvailable ? Math.round(d.battery * 100) : -1 }
-  function plain(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") }
 
   GridLayout {
     id: grid
@@ -61,7 +60,7 @@ HoverButton {
     title: Bt.connected.length === 1 ? "Bluetooth device" : Bt.connected.length + " Bluetooth devices"
     text: Bt.connected.map(d => {
       const b = root.battery(d)
-      return root.plain(d.name || d.address) + (b >= 0 ? " · " + b + "%" : "")
+      return Markup.plain(d.name || d.address) + (b >= 0 ? " · " + b + "%" : "")
     }).join("<br>") + "<br><i>Click for Bluetooth · right-click to switch audio</i>"
   }
 }

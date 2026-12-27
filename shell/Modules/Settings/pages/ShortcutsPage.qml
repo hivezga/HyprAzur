@@ -495,6 +495,7 @@ ColumnLayout {
       }
 
       Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
@@ -505,6 +506,7 @@ ColumnLayout {
         font.weight: Font.Bold
       }
       Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
@@ -540,6 +542,7 @@ ColumnLayout {
       }
 
       Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         visible: recorder.clash !== null
         wrapMode: Text.Wrap

@@ -24,6 +24,14 @@ az.def("panel.power", "SUPER + CTRL + P", "Power profiles panel", { shell = "pan
 az.def("panel.calendar", "SUPER + CTRL + D", "Calendar", { shell = "panel-calendar" })
 az.def("panel.notifications", "SUPER + CTRL + N", "Notification center", { shell = "notifications" })
 
+-- Only while the island is on (System Settings > Island), so apps keep these keys otherwise.
+if az.settings.bar and (az.settings.bar.mode or "modules") ~= "modules" then
+  az.section("Island")
+  az.def("island.open", "CTRL + ALT + I", "Open or close the island", "hyprazur island open")
+  az.def("island.next", "CTRL + ALT + M", "Island: show the next player", "hyprazur island next")
+  az.def("island.play", "CTRL + ALT + P", "Island: play or pause", "hyprazur island play")
+end
+
 az.section("Notifications")
 az.def("notif.dismiss", "SUPER + comma", "Dismiss notification", { shell = "notification-dismiss" })
 az.def("notif.dismiss-all", "SUPER + SHIFT + comma", "Dismiss all notifications", { shell = "notification-dismiss-all" })

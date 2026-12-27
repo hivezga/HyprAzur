@@ -14,6 +14,8 @@ ColumnLayout {
   spacing: Theme.pad
 
   property var pending: null   // network waiting for a password
+  property string refused: ""  // network that didn't take the last one
+  function ask(network, again) { refused = again ? network.name : ""; pending = network }
 
   Component.onCompleted: Net.scan(true)
   Component.onDestruction: Net.scan(false)
@@ -53,7 +55,15 @@ ColumnLayout {
       onClicked: {
         if (modelData.connected) modelData.disconnect()
         else if (modelData.known || !secured) modelData.connect()
-        else root.pending = modelData
+        else root.ask(modelData, false)
+      }
+      onRightClicked: if (modelData.known) modelData.forget()
+      // A wrong password is saved like a right one: ask again instead of failing with it forever.
+      Connections {
+        target: entry.modelData
+        function onConnectionFailed(reason) {
+          if (entry.secured && reason === ConnectionFailReason.NoSecrets) root.ask(entry.modelData, true)
+        }
       }
     }
   }
@@ -63,7 +73,7 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: root.pending !== null
     icon: "󰌾"
-    placeholder: root.pending ? "Password for " + root.pending.name : ""
+    placeholder: !root.pending ? "" : (root.refused === root.pending.name ? "Wrong password, try again: " : "Password for ") + root.pending.name
     input.echoMode: TextInput.Password
     onVisibleChanged: if (visible) input.forceActiveFocus()
     input.Keys.onEscapePressed: { input.text = ""; root.pending = null }
@@ -72,6 +82,16 @@ ColumnLayout {
       input.text = ""
       root.pending = null
     }
+  }
+
+  StyledText {
+    visible: Net.wifiEnabled && Net.wifiNetworks.some(n => n.known)
+    Layout.fillWidth: true
+    text: "Click to connect or disconnect · right click to forget a saved network"
+    wrapMode: Text.Wrap
+    font.pixelSize: Theme.fontXs
+    color: Theme.foregroundDim
+    horizontalAlignment: Text.AlignHCenter
   }
 
   SettingsLink { visible: !root.embedded; page: "network"; label: "Network Settings…" }

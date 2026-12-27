@@ -37,6 +37,7 @@ dependencies = [
  "regex",
  "serde_json",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]

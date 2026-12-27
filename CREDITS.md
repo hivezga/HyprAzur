@@ -51,10 +51,20 @@ please [open an issue](https://github.com/hivezga/HyprAzur/issues) and it will b
 Many palettes are Omarchy's versions of well-known color schemes, which belong to their own
 projects: Catppuccin, Everforest, Flexoki, Gruvbox, Kanagawa, Nord, Rosé Pine, Tokyo Night and others.
 
+## Skylight
+
+The island in `island/` is [Skylight](https://github.com/COPPSARY/skylight) 0.8.9 by the Skylight
+authors, changed to run on Hyprland. What differs is listed in [island/README.md](island/README.md).
+It is released under the MIT License, kept in [island/LICENSE](island/LICENSE); its fonts have their
+own licenses in `island/crates/skylight/assets/`. `island/crates/skylight/protocols/` has Hyprland's
+focus-grab protocol by outfoxxed, with its license (BSD 3-Clause) in the file. The pictures of its Edgerunners, Spider-Man and
+Hunter x Hunter themes belong to others and are not included: plain gradients made for HyprAzur
+stand in for them. Lyrics come from [LRCLIB](https://lrclib.net).
+
 ## Built on
 
-HyprAzur is a set of configs, scripts and a shell on top of these projects. None of their code
-is included in this repository; they're installed from your distribution's packages.
+HyprAzur is a set of configs, scripts and a shell on top of these projects. Except for Skylight
+(above), none of their code is included in this repository; they're installed from your distribution's packages.
 
 - [Hyprland](https://hyprland.org) and the Hypr ecosystem (hyprlock, hypridle, hyprpaper,
   hyprsunset, hyprpicker, hyprpolkitagent, hyprqt6engine)

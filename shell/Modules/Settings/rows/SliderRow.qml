@@ -42,6 +42,7 @@ SettingsRow {
   }
 
   Text {
+    textFormat: Text.PlainText
     Layout.preferredWidth: 58
     horizontalAlignment: Text.AlignRight
     text: row.label(row.value)

@@ -379,7 +379,7 @@ fn command(args: &[String]) -> Option<(Res<Value>, bool)> {
             let keys = if first == "--all" { load_schema().and_then(|schema| Ok(flatten(&load_user()?, &schema, "").keys().cloned().collect())) } else { Ok(rest.to_vec()) };
             changing(keys.and_then(|keys: Vec<String>| apply::patch(&keys.into_iter().map(|k| (k, Value::Null)).collect())))
         }
-        ("apply", domains) => reads(apply::apply(domains)),
+        ("apply", domains) => changing(apply::apply(domains)),
         ("revert", _) => reads(apply::revert()),
         ("confirm", _) => reads(apply::confirm()),
         (name, _) => reads(crate::pages::command(name, rest)?),
