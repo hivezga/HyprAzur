@@ -3,7 +3,7 @@
 #
 #   ~/HyprAzur/system/apply.sh            apply everything below
 #   ~/HyprAzur/system/apply.sh --dry-run  only print what would change
-#   --only scx,sleep,resolved,packages,faillock,sddm,plymouth,limine,gaming   just those steps
+#   --only packages,scx,resolved,powerkey,sleep,faillock,sddm,plymouth,limine,gaming   just those steps
 #   --theme <name>       login screen, splash and boot menu in that theme's colors
 #   --wallpaper <file>   ... with this picture as the login/boot background
 #   --sleep on|off|auto  allow sleep on an NVIDIA desktop (remembered; auto = off there)
@@ -48,7 +48,7 @@ while (($#)); do
   esac
   shift
 done
-STEPS=(scx sleep resolved packages faillock sddm plymouth limine gaming)
+STEPS=(packages scx resolved powerkey sleep faillock sddm plymouth limine gaming)
 IFS=, read -ra only_list <<<"$ONLY"
 for name in "${only_list[@]}"; do
   [[ " ${STEPS[*]} " == *" $name "* ]] || { echo "apply.sh: no step named '$name' (steps: ${STEPS[*]})" >&2; exit 2; }
@@ -111,14 +111,64 @@ step "Snapshot of / before changes"
 # (sched-ext, SDDM, Plymouth and package steps below are all reversible by this snapshot;
 #  /boot is FAT and not snapshotted, so the Limine step keeps its own backup.)
 if command -v snapper >/dev/null; then
-  run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorithm number
+  run sudo snapper -c root create -d "HyprAzur system/apply.sh" --cleanup-algorithm number \
+    || echo "    !! no snapshot was made (is there a Snapper config named root?), so these changes have none to roll back to" >&2
 else
   echo "    skipped: Snapper isn't installed, so these changes have no snapshot to roll back to"
+fi
+
+ask() {
+  # ask "question" -> 0 for yes. Dry runs answer no.
+  (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
+  local reply
+  read -r -p "    $1 [y/N] " reply
+  [[ $reply == [yY]* ]]
+}
+
+# First: the steps below configure what these install.
+if want packages; then
+packages_ok=1
+step "Packages HyprAzur needs that may still be missing"
+mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$REPO/packages/core.txt" "$REPO/packages/desktop.txt")
+missing=()
+for p in "${pkgs[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
+if (( ${#missing[@]} )); then
+  run sudo pacman -S --needed "${missing[@]}" || { packages_ok=0; echo "    !! the packages weren't installed; the other steps go on. Later: system/apply.sh --only packages" >&2; }
+else
+  echo "    all installed"
+fi
+# AUR packages (app2unit launches every app): with the AUR helper CachyOS ships (paru), or yay.
+# The helper runs as you and asks for sudo itself.
+mapfile -t aur < <(grep -hvE '^\s*(#|$)' "$REPO/packages/aur.txt")
+aur_missing=()
+for p in "${aur[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || aur_missing+=("$p"); done
+helper=$(command -v paru || command -v yay || true)
+if (( ! ${#aur_missing[@]} )); then
+  echo "    AUR packages: all installed"
+elif [[ -z $helper ]]; then
+  echo "    !! no AUR helper (paru or yay) to install: ${aur_missing[*]}. Install paru, then run this again." >&2
+elif ask "Install from the AUR with $(basename "$helper"): ${aur_missing[*]}?"; then
+  run "$helper" -S --needed "${aur_missing[@]}" || { packages_ok=0; echo "    !! the AUR packages weren't installed. Later: system/apply.sh --only packages" >&2; }
+else
+  echo "    skipped: HyprAzur can't launch apps without app2unit. Later: $(basename "$helper") -S --needed ${aur_missing[*]}"
+fi
+# install.sh couldn't enable the session services whose packages weren't installed yet.
+if (( ! DRY )) && systemctl --user daemon-reload 2>/dev/null; then
+  for unit in hyprpolkitagent.service hypridle.service cliphist.service; do
+    if systemctl --user cat "$unit" >/dev/null 2>&1 && ! systemctl --user is-enabled -q "$unit" 2>/dev/null; then
+      run systemctl --user enable "$unit" || true
+    fi
+  done
+fi
+(( packages_ok )) && DONE+=(packages)
 fi
 
 # ---------------------------------------------------------------- Phase 1 --
 if want scx; then
 step "sched-ext: scx_lavd (Auto mode, follows the power mode) via scx_loader"
+if ! systemctl cat scx_loader.service >/dev/null 2>&1; then
+  echo "    !! skipped: scx_loader isn't installed (the scx-tools package; the packages step installs it)" >&2
+else
 scx_changed=0
 cmp -s "$HERE/etc/scx_loader/config.toml" /etc/scx_loader/config.toml 2>/dev/null || scx_changed=1
 install_file etc/scx_loader/config.toml /etc/scx_loader/config.toml
@@ -126,10 +176,14 @@ if systemctl is-enabled --quiet scx.service 2>/dev/null; then
   # The old scx.service and scx_loader must not run together (CachyOS wiki).
   run sudo systemctl disable --now scx.service
 fi
-run sudo systemctl enable --now scx_loader.service
-# A running loader keeps its old config until restarted.
-(( scx_changed )) && run sudo systemctl restart scx_loader.service
-DONE+=(scx)
+if run sudo systemctl enable --now scx_loader.service; then
+  # A running loader keeps its old config until restarted.
+  if (( scx_changed )); then run sudo systemctl restart scx_loader.service || true; fi
+  DONE+=(scx)
+else
+  echo "    !! scx_loader didn't start (journalctl -u scx_loader); the other steps go on" >&2
+fi
+fi
 fi
 
 if want resolved; then
@@ -143,6 +197,17 @@ else
   echo "    systemd-resolved isn't running: nothing to change"
 fi
 DONE+=(resolved)
+fi
+
+if want powerkey; then
+step "Power button: leave it to HyprAzur (System Settings > Power > Power button)"
+# logind shuts the computer down at once when it's pressed, before the desktop can ask.
+powerkey_changed=0
+cmp -s "$HERE/etc/systemd/logind.conf.d/10-hyprazur.conf" /etc/systemd/logind.conf.d/10-hyprazur.conf 2>/dev/null || powerkey_changed=1
+install_file etc/systemd/logind.conf.d/10-hyprazur.conf /etc/systemd/logind.conf.d/10-hyprazur.conf
+# Reloaded, never restarted: that can end the sessions it looks after.
+(( powerkey_changed )) && { run sudo systemctl reload systemd-logind.service || echo "    it takes effect after a restart"; }
+DONE+=(powerkey)
 fi
 
 if want sleep; then
@@ -194,51 +259,7 @@ fi
 DONE+=(sleep)
 fi
 
-ask() {
-  # ask "question" -> 0 for yes. Dry runs answer no.
-  (( DRY )) && { echo "    (dry run: would ask) $1"; return 1; }
-  local reply
-  read -r -p "    $1 [y/N] " reply
-  [[ $reply == [yY]* ]]
-}
-
 # ---------------------------------------------------------------- Phase 2 --
-if want packages; then
-step "Packages HyprAzur needs that may still be missing"
-mapfile -t pkgs < <(grep -hvE '^\s*(#|$)' "$REPO/packages/core.txt" "$REPO/packages/desktop.txt")
-missing=()
-for p in "${pkgs[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || missing+=("$p"); done
-if (( ${#missing[@]} )); then
-  run sudo pacman -S --needed "${missing[@]}"
-else
-  echo "    all installed"
-fi
-# AUR packages (app2unit launches every app): with the AUR helper CachyOS ships (paru), or yay.
-# The helper runs as you and asks for sudo itself.
-mapfile -t aur < <(grep -hvE '^\s*(#|$)' "$REPO/packages/aur.txt")
-aur_missing=()
-for p in "${aur[@]}"; do pacman -Q "$p" >/dev/null 2>&1 || aur_missing+=("$p"); done
-helper=$(command -v paru || command -v yay || true)
-if (( ! ${#aur_missing[@]} )); then
-  echo "    AUR packages: all installed"
-elif [[ -z $helper ]]; then
-  echo "    !! no AUR helper (paru or yay) to install: ${aur_missing[*]}. Install paru, then run this again." >&2
-elif ask "Install from the AUR with $(basename "$helper"): ${aur_missing[*]}?"; then
-  run "$helper" -S --needed "${aur_missing[@]}"
-else
-  echo "    skipped: HyprAzur can't launch apps without app2unit. Later: $(basename "$helper") -S --needed ${aur_missing[*]}"
-fi
-# install.sh couldn't enable the session services whose packages weren't installed yet.
-if (( ! DRY )) && systemctl --user daemon-reload 2>/dev/null; then
-  for unit in hyprpolkitagent.service hypridle.service cliphist.service; do
-    if systemctl --user cat "$unit" >/dev/null 2>&1 && ! systemctl --user is-enabled -q "$unit" 2>/dev/null; then
-      run systemctl --user enable "$unit" || true
-    fi
-  done
-fi
-DONE+=(packages)
-fi
-
 if want faillock; then
 # Without options: Omarchy's values (10 attempts, 2-minute lockout). System Settings >
 # Login & Boot passes its own. Set in faillock.conf (pacman keeps local edits, .pacnew otherwise).
@@ -328,6 +349,9 @@ fi
 
 if want plymouth; then
 step "Boot splash: HyprAzur Plymouth theme${THEME:+ ($THEME)}"
+if ! command -v plymouth-set-default-theme >/dev/null || ! command -v limine-mkinitcpio >/dev/null; then
+  echo "    skipped: it needs Plymouth and limine-mkinitcpio, which CachyOS sets up with Limine"
+else
 changed=0
 install_dir "$PLYMOUTH_SRC" /usr/share/plymouth/themes/hyprazur && changed=1
 if [[ $(plymouth-set-default-theme 2>/dev/null) == hyprazur ]]; then
@@ -346,9 +370,13 @@ else
 fi
 DONE+=(plymouth)
 fi
+fi
 
 if want limine; then
 step "Boot menu: Limine colors + wallpaper${THEME:+ ($THEME)}"
+if ! command -v limine-enroll-config >/dev/null || { (( ! DRY )) && ! sudo test -f /boot/limine.conf; }; then
+  echo "    skipped: this computer doesn't start with Limine as CachyOS sets it up"
+else
 limine_themed() { (( ! DRY )) && sudo grep -q '>>> HyprAzur theme >>>' /boot/limine.conf 2>/dev/null; }
 if limine_themed && [[ -z $THEME ]] && ! ask "Limine is already themed. Refresh it?"; then
   echo "    unchanged"
@@ -389,6 +417,7 @@ else
 fi
 DONE+=(limine)
 fi
+fi
 
 # ---------------------------------------------------------------- Phase 7 --
 if want gaming; then
@@ -396,12 +425,16 @@ step "Gaming (optional): Steam, Proton-CachyOS, Lutris, Heroic, gamescope, Mango
 mapfile -t gaming < <(grep -hvE '^\s*(#|$)' "$REPO/packages/gaming.txt")
 if pacman -Q "${gaming[@]}" >/dev/null 2>&1; then
   echo "    already installed"
+  DONE+=(gaming)
 elif ask "Install the CachyOS gaming packages?"; then
-  run sudo pacman -S --needed "${gaming[@]}"
+  if run sudo pacman -S --needed "${gaming[@]}"; then
+    DONE+=(gaming)
+  else
+    echo "    !! the gaming packages weren't installed. Later: system/apply.sh --only gaming" >&2
+  fi
 else
   echo "    skipped"
 fi
-DONE+=(gaming)
 fi
 
 # What was applied and in which look, for System Settings > Login & Boot (world-readable).

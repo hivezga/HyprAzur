@@ -5,6 +5,8 @@ import qs.Components
 
 // Hover tooltip for a bar module. Fills its parent without taking clicks.
 //   BarTooltip { bar: root.bar; title: "Steam"; text: "Online" }
+// `text` may use simple markup (<b>, <i>, <br>): anything from outside in it goes through
+// Markup.plain() first. `title` is plain.
 Item {
   id: root
 
@@ -59,6 +61,7 @@ Item {
           width: box.width - 20
           spacing: 2
           Text {
+            textFormat: Text.PlainText
             visible: root.title !== ""
             width: Math.min(implicitWidth, 340)
             text: root.title

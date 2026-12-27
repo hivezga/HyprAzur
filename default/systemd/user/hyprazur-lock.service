@@ -11,6 +11,9 @@ StartLimitBurst=5
 [Service]
 Type=simple
 ExecStart=/usr/bin/hyprlock
+# Unlocked here: the shell, whose lock screen this may have stood in for, must not lock again when
+# it comes back (shell/Modules/Lock/Lock.qml remembers it in this file).
+ExecStopPost=/bin/sh -c 'if [ "$$EXIT_CODE" = exited ] && [ "$$EXIT_STATUS" = 0 ]; then rm -f "$$XDG_RUNTIME_DIR/hyprazur-shell-locked"; fi'
 # hyprlock exits 0 once you unlock. If it crashes instead, start it again: the
 # session stays locked (Hyprland's misc.allow_session_lock_restore lets the new
 # instance take the lock over).

@@ -70,9 +70,10 @@ Scope {
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-      // Monitor size in layout pixels (what window positions are measured in).
-      readonly property real monW: root.monitor ? root.monitor.width / (root.monitor.scale || 1) : width
-      readonly property real monH: root.monitor ? root.monitor.height / (root.monitor.scale || 1) : height
+      // Monitor size in layout pixels (what window positions are measured in): scaled and
+      // rotated, unlike the size Hyprland gives for the monitor.
+      readonly property real monW: (screen ? screen.width : width) || 1920
+      readonly property real monH: (screen ? screen.height : height) || 1080
       readonly property int columns: Math.min(root.workspaces.length, 4)
       readonly property real tileW: Math.min((width - 160 - (columns - 1) * 24) / Math.max(1, columns), width * 0.3)
       readonly property real tileH: tileW * monH / monW

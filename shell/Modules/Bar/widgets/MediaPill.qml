@@ -60,5 +60,5 @@ HoverButton {
       color: Theme.foregroundDim
     }
   }
-  BarTooltip { bar: root.bar; title: Media.title; text: (Media.artist ? Media.artist + "<br>" : "") + "Click: play/pause · right-click: next · scroll: skip" }
+  BarTooltip { bar: root.bar; title: Media.title; text: (Media.artist ? Markup.plain(Media.artist) + "<br>" : "") + "Click: play/pause · right-click: next · scroll: skip" }
 }

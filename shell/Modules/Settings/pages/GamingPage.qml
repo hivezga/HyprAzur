@@ -31,6 +31,15 @@ ColumnLayout {
   readonly property var otherImmediate: immediate.filter(c => gameClasses.indexOf(c) < 0)
 
   function rescan() { gamesCli.run() }
+  // The scan reads the saved settings: wait until a change to them is written.
+  property bool _rescanSaved: false
+  function rescanSaved() { _rescanSaved = true }
+  function _saved() {
+    if (!_rescanSaved || ["gaming.libraries", "gaming.classes"].some(k => k in Config.pending)) return
+    _rescanSaved = false
+    rescan()
+  }
+  Connections { target: Settings; function onRevisionChanged() { Qt.callLater(page._saved) } }
   Component.onCompleted: { rescan(); clientsCli.run(); hwCli.run() }
 
   function escapeClass(c) { return "^" + c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$" }
@@ -51,7 +60,7 @@ ColumnLayout {
     if (immediate.indexOf(g.class) >= 0) setImmediate(immediate.map(c => c === g.class ? next : c))
     const r = ruleFor(g)
     if (r) Settings.set("apps.rules", rules.map(x => x.id === r.id ? Object.assign({}, x, { match: "^(" + next + ")$" }) : x))
-    Qt.callLater(rescan)
+    rescanSaved()
   }
 
   CliJson {
@@ -69,7 +78,7 @@ ColumnLayout {
     stdout: StdioCollector {
       onStreamFinished: {
         const f = text.trim()
-        if (f && page.libraries.indexOf(f) < 0) { Settings.set("gaming.libraries", page.libraries.concat([f])); Qt.callLater(page.rescan) }
+        if (f && page.libraries.indexOf(f) < 0) { Settings.set("gaming.libraries", page.libraries.concat([f])); page.rescanSaved() }
       }
     }
   }
@@ -198,7 +207,7 @@ ColumnLayout {
           visible: page.libraries.indexOf(modelData.path) >= 0
           text: "Remove"
           destructive: true
-          onClicked: { Settings.set("gaming.libraries", page.libraries.filter(p => p !== modelData.path)); Qt.callLater(page.rescan) }
+          onClicked: { Settings.set("gaming.libraries", page.libraries.filter(p => p !== modelData.path)); page.rescanSaved() }
         }
       }
     }

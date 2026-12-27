@@ -33,6 +33,6 @@ HoverButton {
   BarTooltip {
     bar: root.bar
     title: Updates.count + " updates available" + (Updates.aur ? ` (${Updates.aur} from the AUR)` : "")
-    text: Updates.items.slice(0, 12).map(u => u.name).join(", ") + (Updates.items.length > 12 ? " …" : "")
+    text: Updates.items.slice(0, 12).map(u => Markup.plain(u.name)).join(", ") + (Updates.items.length > 12 ? " …" : "")
   }
 }

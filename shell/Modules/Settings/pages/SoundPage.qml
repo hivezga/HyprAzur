@@ -254,6 +254,7 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
             Text {
+              textFormat: Text.PlainText
               Layout.alignment: Qt.AlignHCenter
               text: (band.gain > 0 ? "+" : "") + band.gain.toFixed(1)
               color: band.gain === 0 ? Theme.foregroundDim : Theme.foreground
@@ -309,6 +310,7 @@ ColumnLayout {
               }
             }
             Text {
+              textFormat: Text.PlainText
               Layout.alignment: Qt.AlignHCenter
               text: page.freqs[band.index]
               color: Theme.foregroundDim

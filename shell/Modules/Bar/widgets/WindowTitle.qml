@@ -59,5 +59,5 @@ Item {
       font.pixelSize: Theme.fontSm
     }
   }
-  BarTooltip { bar: root.bar; active: root.vertical; text: root.shown ? root.window.title : "" }
+  BarTooltip { bar: root.bar; active: root.vertical; text: root.shown ? Markup.plain(root.window.title) : "" }
 }

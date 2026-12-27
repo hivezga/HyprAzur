@@ -59,3 +59,51 @@ jobs:
           gh release create "$tag" out/* --prerelease --target "$SHA" \
             --title "Backend build ${tree:0:12}" \
             --notes "hyprazur-core built from core/ at tree $tree (commit $SHA). install.sh downloads this when Rust isn't installed."
+
+  # The same for the island (island/), which `hyprazur island build` asks for by the tree hash of island/.
+  island:
+    runs-on: ubuntu-latest
+    # Arch, as the program uses the system's libxkbcommon and glibc.
+    container: archlinux:latest
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    env:
+      # The commit CI checked (a manual run publishes the branch it was started on).
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Install what the build needs
+        run: pacman -Syu --noconfirm --needed rust git pkgconf libxkbcommon github-cli
+      # This repository names its objects with SHA-256, which actions/checkout can't fetch yet.
+      - name: Check out
+        run: |
+          git init --quiet --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Already published?
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse HEAD:island)
+          echo "tree=$tree" >>"$GITHUB_OUTPUT"
+          if gh release view "island-$tree" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "island-$tree is already published"
+            echo "published=1" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.tag.outputs.published != '1'
+        working-directory: island
+        run: cargo build --release --locked --workspace
+      - name: Publish
+        if: steps.tag.outputs.published != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=${{ steps.tag.outputs.tree }}
+          mkdir out
+          tar -czf out/hyprazur-island-x86_64.tar.gz -C island/target/release skylight skylight-hook sky
+          (cd out && sha256sum hyprazur-island-x86_64.tar.gz > hyprazur-island-x86_64.tar.gz.sha256)
+          gh release create "island-$tree" out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$SHA" \
+            --title "Island build ${tree:0:12}" \
+            --notes "The island built from island/ at tree $tree (commit $SHA). hyprazur island build downloads this when Rust isn't installed."

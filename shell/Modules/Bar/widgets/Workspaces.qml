@@ -58,6 +58,7 @@ Rectangle {
         Behavior on color { ColorAnimation { duration: Theme.anim } }
 
         Text {
+          textFormat: Text.PlainText
           visible: root.numbers
           anchors.centerIn: parent
           text: pill.modelData.id

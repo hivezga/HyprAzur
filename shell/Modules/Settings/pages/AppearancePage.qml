@@ -138,6 +138,7 @@ ColumnLayout {
             }
 
             Text {
+              textFormat: Text.PlainText
               anchors.top: thumb.bottom
               anchors.topMargin: 6
               anchors.horizontalCenter: parent.horizontalCenter

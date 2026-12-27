@@ -104,6 +104,7 @@ Item {
             onClicked: root.back()
           }
           Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: root.info.title || ""
             color: Theme.foreground

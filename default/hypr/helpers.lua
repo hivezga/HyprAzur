@@ -3,6 +3,10 @@
 
 az = az or {}
 
+-- True while `Hyprland --verify-config` only checks a config (System Settings and install.sh do
+-- that): it must not write files the running desktop reads.
+az.verifying = (os.getenv("HYPRAZUR_VERIFY_STATE") or "") ~= ""
+
 function az.quote(value)
   return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
 end
@@ -210,6 +214,9 @@ end
 -- Write every binding Settings knows about to ~/.local/state/hyprazur/keybinds.json.
 -- Called at the very end of the config (settings/late.lua), after your own files.
 function az.dump_keybinds()
+  if az.verifying then
+    return
+  end
   local list = {}
   for _, id in ipairs(az.keybind_order) do
     local e = az.keybinds[id]

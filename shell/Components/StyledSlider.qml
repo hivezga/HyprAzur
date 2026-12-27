@@ -52,6 +52,7 @@ Item {
     onPressed: m => update(m.x)
     onPositionChanged: m => { if (pressed) update(m.x) }
     onReleased: root.released()
+    onCanceled: root.released()       // the page took over the drag: keep what was set
     onWheel: w => {
       const n = notches.take(w.angleDelta.y)
       if (n) { root.moved(Math.max(0, Math.min(1, root.value + n * 0.05))); wheelDone.restart() }

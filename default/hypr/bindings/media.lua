@@ -19,6 +19,6 @@ az.def("media.pause", "XF86AudioPause", "Play/pause", "playerctl play-pause", { 
 az.def("media.next", "XF86AudioNext", "Next track", "playerctl next", { locked = true })
 az.def("media.previous", "XF86AudioPrev", "Previous track", "playerctl previous", { locked = true })
 
--- External monitors over DDC/CI (ddcutil); slow-ish, so it runs in the background.
+-- A laptop's own screen (brightnessctl) and external monitors over DDC/CI (ddcutil, slow-ish).
 az.def("media.brightness-up", "XF86MonBrightnessUp", "Brightness up", "hyprazur brightness +10", opts)
 az.def("media.brightness-down", "XF86MonBrightnessDown", "Brightness down", "hyprazur brightness -10", opts)

@@ -3,7 +3,8 @@
     "bar.margin"
   ],
   "domains": [
-    "shell"
+    "shell",
+    "island"
   ],
   "errors": [],
   "ok": true,

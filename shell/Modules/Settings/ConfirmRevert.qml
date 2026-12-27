@@ -89,6 +89,7 @@ Scope {
             font.weight: Font.Bold
           }
           Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap

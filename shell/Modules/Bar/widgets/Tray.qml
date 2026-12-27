@@ -68,7 +68,7 @@ GridLayout {
     iconSize: Theme.fontMd
     iconColor: Theme.foregroundDim
     active: overflow.visible
-    onClicked: overflow.visible = !overflow.visible
+    onClicked: overflow.toggle()
     BarTooltip { bar: root.bar; active: !overflow.visible && !hiddenMenu.visible; title: root.overflowItems.length + " hidden icons" }
 
     TrayMenu {

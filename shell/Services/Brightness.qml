@@ -4,7 +4,8 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 
-// External monitor brightness over DDC/CI (the first display's level stands for all).
+// Screen brightness: a laptop's own screen (brightnessctl), else external monitors over DDC/CI
+// (the first display's level stands for all). `hyprazur brightness` changes both.
 // DDC is slow, so the level is read when something shows it and written on release.
 // A read also holds the GPU driver's lock on NVIDIA (the I2C buses are its adapters),
 // which stalls every window being drawn or created meanwhile — so reads are kept
@@ -12,7 +13,7 @@ import qs.Commons
 Singleton {
   id: root
 
-  property int level: -1          // 0..100, -1 = not available (no DDC/CI)
+  property int level: -1          // 0..100, -1 = not available
   readonly property bool available: level >= 0
 
   property string bus: ""         // the display's I2C bus, found once (finding it is the slow part)
@@ -31,9 +32,14 @@ Singleton {
     Quickshell.execDetached([Paths.cli, "brightness", String(level)])
   }
 
-  // Prints "<bus> <level>". The remembered bus is tried first; if it no longer answers
+  // Changed by the keys: the slider follows (Osd.qml).
+  function changed(percent) { level = percent; readAt = Date.now() }
+
+  // Prints "<bus> <level>", or "panel <level>" for a laptop's own screen. The remembered bus is tried first; if it no longer answers
   // (another monitor, another port) the displays are detected again.
   readonly property string readScript: `
+own=$(brightnessctl -m -c backlight 2>/dev/null | awk -F, 'NR == 1 { sub("%", "", $4); print $4 }')
+[ -n "$own" ] && { echo "panel $own"; exit; }
 level() { ddcutil --bus "$1" getvcp 10 --brief 2>/dev/null | awk '{print $4}'; }
 bus=$1 v=
 [ -n "$bus" ] && v=$(level "$bus")

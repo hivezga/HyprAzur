@@ -1,0 +1,287 @@
+# User guide
+
+[← Back to the README](../README.md) · [AI tools](ai-tools.md) · [Calls](calls.md) · [Windows](windows.md) · [macOS](macos.md) · [Linux](linux.md)
+
+- [Use](#use)
+- [Look](#look)
+- [Pet](#pet)
+- [Players and sound](#players-and-sound)
+- [Lyrics](#lyrics)
+- [Alerts](#alerts)
+- [Notifications](#notifications)
+  - [Messages from a chat app](#messages-from-a-chat-app)
+- [Memory](#memory)
+- [Focus timer](#focus-timer)
+- [To-do](#to-do)
+- [Your own things on the bar](#your-own-things-on-the-bar)
+- [Builds and tests](#builds-and-tests)
+- [Shortcuts](#shortcuts)
+- [Settings](#settings)
+
+## Use
+
+| Do this | To |
+|---|---|
+| Hover | Open it. Move away to close |
+| Two fingers up, or wheel up, while over it | Close it. Again hides it |
+| Touch the top edge of the screen where it was | Bring it back |
+| Scroll sideways, or drag it, while it is open | Switch activity, back and forth |
+| Click the song title | Go to the app that is playing |
+| Click the gear beside the open island, or open the app again from the Start menu | All settings |
+| Right-click | Quick settings, all settings, and quit |
+
+The island hides while an app window is where it sits, such as a maximized browser, and
+clicks go to the app. To call it back, rest the pointer on the middle of the top edge for a moment, or
+press Ctrl+Alt+I. On Linux this needs
+[its GNOME extension](linux.md#the-gnome-extension), and on a Mac it is off at first. Under Island in the settings you can turn this off, keep it hidden
+always, use only the shortcut, or silence alerts while it is hidden.
+
+## Look
+
+Open the island and click the gear beside it. Everything you change shows on the island at once.
+
+- **Themes:** plain colours, three kinds of glass, or your own picture. Each has its own
+  colour, blur, tint, outline and light to adjust.
+- **Edgerunners, Spider-Man and Hunter x Hunter:** themes with a picture, an outline and corners of their own. With
+  **Choose a picture** you can use another one, which the theme remembers. **Use the original picture**
+  brings the first one back. Your own corners return when you choose another theme.
+- **Ribbon:** a white theme with red edges, a bow on the corner of the island, and a faint pattern of bows, cats,
+  hearts and paws. **Hue** and **Richness** under **Outline** turn it any colour. It has icons of its own, and on Linux
+  a rounded font, Quicksand, if that is installed, whichever font you chose. The tasks of your to-do have hearts to tick. Under **Ribbon** you can have the bow
+  and pattern with any other theme. A screen with a camera shows it in red.
+- **Angel:** a pearl white theme with a sky blue outline, a little pixel wing at each side of the island, and "Angel"
+  in pixel script behind what the open island shows. Tasks of your
+  to-do have a halo to tick, which becomes a heart with wings. Under **Angel** you can have all this with any other
+  theme.
+- **Christmas:** a red snow globe with a string of lights along the top and Christmas trees in the snow. The snow
+  lies in a pile until you open the island, swipe to another card or pull it. Then it swirls up, falls and piles up
+  again. More falls while the island is open, and the pile grows up to a limit. Under **Christmas** you can have the
+  snow, or the tree and lights, in any other theme too, until you choose another one.
+- **Corners:** round, cut straight across, or **Slash**, which cuts two opposite ones. The size goes
+  from square to 42 pixels.
+- **Outline:** its strength, width and colour. The light from above takes the same colour.
+- **Picture:** zoom in, and choose which part of it shows.
+- **Style:** a floating island, or a notch joined to the edge of the screen.
+- **Movement:** it stretches when you pull it and springs back. One swipe moves one card, or
+  several if you choose so. If animations are switched
+  off in Windows, turn them on here for the island only.
+
+Glass blurs what is behind the island. On Windows, and on macOS 26 or later, it also bends it along
+the edge, like thick glass, unless the corners are cut. The island never sees itself, so it can be in
+screenshots and screen sharing with every theme. [Linux](linux.md#the-gnome-extension)
+and [macOS](macos.md#what-is-different) do this differently.
+
+On a Mac with a notch there is [more to choose](macos.md#on-a-mac-with-a-notch).
+
+## Pet
+
+Choose one on the **Pet** page of the settings, and it moves in at the right end of the closed bar: a
+capybara, fox, owl, cat, dog, panda, pig, red panda, penguin, bear or otter. The bar gets a little wider for it, so it
+never covers anything.
+
+Point at a pet there to see what it is like. **Give it a name** beside the chosen one gives it a nickname, which it also has
+in its card. Each pet keeps its own, and an empty name takes it away again.
+
+- It dances while music plays.
+- It cheers when a build or test you started with [`sky`](#builds-and-tests) passes, and sulks when it fails. The
+  card with the result shows first, and the pet once that has closed.
+- Point at it and it is glad. The island opens when you click it, or move on along the bar.
+- It yawns and falls asleep when nothing has happened for 20 seconds.
+- About every 45 minutes it pops up in a small card to say hi, and brings you something: the owl a letter, the pig a
+  cake, the panda a balloon. **Pops up now and then**, on the same page, turns that off, and the slider below it sets
+  how often, from 5 minutes to 2 hours.
+- It can also come when an AI tool is done, and after a notification (not on a Mac), at most once a minute. The card about that shows
+  first, and the pet once it has closed. If you point at the card, the pet stays away, as you have seen it. Both are off
+  at first.
+- It never pops up in a call, in a round of the focus timer, or over a fullscreen app.
+- Every few minutes it wakes up and plays by itself. Each pet has two games that no other one plays, listed below.
+  With something else on the bar there is no room to run, so it only plays the first. The naps get longer when nobody
+  is there for a while.
+
+| Pet | On the spot | With room to run |
+|---|---|---|
+| Capybara | Takes a hot bath | Goes for a walk with a duckling |
+| Fox | Follows a butterfly | Jumps into a heap of leaves |
+| Owl | Flies through the night sky | Flies to a fallen star and brings it back |
+| Cat | Hunts a dot of light | Gets tangled up in wool |
+| Dog | Runs after its tail | Kicks a ball |
+| Panda | Munches bamboo | Rolls head over heels |
+| Pig | Jumps in a puddle | Sniffs out a mushroom |
+| Red panda | Tries to scare a frog | Eats a strawberry |
+| Penguin | Catches snowflakes | Slides on its belly |
+| Bear | Eats honey from the pot, with a bee about | Raids a hive, and the bees chase it |
+| Otter | Juggles stones | Pops soap bubbles |
+
+Each also has its own way with everything else:
+
+| Pet | Awake | Music | Passed | Failed | Pointed at | Asleep |
+|---|---|---|---|---|---|---|
+| Capybara | Dozes | Nods, and its orange hops | Throws its orange up | Its orange rolls off | Its orange jumps for joy | With a duckling on its back |
+| Fox | Swishes its tail | Twists | Turns a backflip | Cries behind its tail | Cannot keep still | Curled up |
+| Owl | Turns its head all the way round | Sways its head | Takes off | Turns its back | Flaps its wings | Sitting, under the moon |
+| Cat | Washes | Beckons with its paws | Spins in the air | Cries in a box | Rubs its head on you | In its box |
+| Dog | Pants | Bounces | Gets a bone | Gets rained on | Jumps up at you | Dreams of a bone |
+| Panda | Nearly nods off | Drums on its belly | Rolls over and over | Stamps its feet | Turns a somersault | Hugging its bamboo |
+| Pig | Sniffs | Twirls on its toes | Is a piggy bank | Cries out loud | Twirls | Snores |
+| Red panda | Stands up to look | Points up and down | Wins the cup | Covers its eyes | Is shy | On a branch |
+| Penguin | Bows | Waddles | Waves a flag | Its heart breaks | Hops from foot to foot | With a nightcap on |
+| Bear | Scratches its back | Sways | Puts on a party hat | Comforts itself with honey | Hugs you | Under a blanket |
+| Otter | Turns its shell over | Shakes rattles | Blows a horn | Breaks its shell | Shows you its shell | Floats on water |
+
+It holds still when animations are off. While **Hide when nothing is active** is on, it goes away with the bar.
+
+## Players and sound
+
+Music apps win over web browsers, so a video does not replace your song. Under
+the controls is an icon for every player: click one to switch to it. The last
+button lists everything that makes sound, with a volume for each app. The star
+marks your favourite, which wins whenever it plays. A browser counts as one
+player, however many tabs are playing.
+
+## Lyrics
+
+When a song has synced lyrics, a speech bubble appears beside its title. Click it, or
+the two lines at the bottom, for the whole song. It opens over the player, or next to it with
+**Lyrics beside the player** on, under Music in settings. On a Mac's split card the words always go
+beside the player, in place of the AI tools until you close them. With the setting on they open there by themselves when you open a
+song that has them; the speech bubble closes them until the card is opened again. Scroll on the words to read ahead and it
+returns to the song by itself. Scroll up on the player to close the island. Click a line to jump there.
+
+## Alerts
+
+The island [asks before connecting to new AI tools](ai-tools.md#connecting). If the card closes
+before you decide, open the island and swipe to it.
+
+A short alert shows when you plug in or unplug, when the battery is low, when energy saver
+or the power mode changes, and when a Bluetooth device connects or leaves.
+
+### Bluetooth devices
+
+The device itself comes in and moves: a case opens and both earbuds rise out of it, headphones turn
+around, a controller tilts. The rings below it show the battery.
+
+| Device | What its rings show |
+|---|---|
+| AirPods and Beats | Left, right and case. In steps of 10% on Windows, exact on Linux and a Mac |
+| Earbuds with Google Fast Pair | Left, right and case on Windows and Linux |
+| Others | One level, if the device tells it |
+
+A device that tells nothing just says "Connected". Skylight does not guess.
+
+On Windows, AirPods tell their levels to everyone nearby. Skylight listens for eight seconds after
+yours connect, and shows nothing if a second pair of the same model is just as close.
+
+To see all of them without connecting anything, open **System** in settings and click one. If the
+picture does not look like yours, choose their shape and colour there while they
+are connected.
+
+### Pull requests
+
+Skylight can tell you when a check on your GitHub pull request passes or fails, when someone reviews it or
+asks for your review, and when it is merged. Click the alert to open it in your browser.
+
+1. Install the [GitHub CLI](https://cli.github.com/) and run `gh auth login` once in a terminal.
+2. In the settings, under **Notifications**, turn on **GitHub pull requests**. It is off until you do.
+
+Checks, reviews, review requests and merges each have a switch of their own below it. Skylight looks every few minutes.
+
+## Notifications
+
+Nothing from other apps is shown until you pick them under "Alerts" in
+settings. The system may still show its own banner as well.
+
+### Messages from a chat app
+
+Of a supported chat app the island shows the photo, the name and "Sent a message", never the text.
+"Calls" in settings says whether it is connected. On Windows, **Set up** there opens a guide with
+moving drawings of the steps below.
+
+It reads what the app hands to Windows, so notifications have to stay on, without their pop-up:
+
+1. In the chat app's notification settings, turn on **Desktop notifications** and
+   **Use Windows notifications**.
+2. Turn the app on under "Alerts" in settings.
+3. Click **Hide the … pop-up** below it. In the Windows settings that open, click the app, turn off
+   **Show notification banners** and leave **Show notifications in notification center** on.
+
+On Linux there is no photo, and the desktop decides whether it shows a pop-up. macOS does not allow it.
+
+## Memory
+
+Swipe to it in the open island for the total and the four largest apps. It shows beside the
+bar, as a chip and how full it is, only when memory runs low, or always if you prefer. Click it
+for the task manager.
+
+## Focus timer
+
+Its card is on the island to start it from: open the island, swipe to it and press play, for
+25 minutes of work, then a 5 minute break, and round again. **Add to island** (or **Add to
+notch**) under Focus timer in settings takes the card off or puts it back, as does **Show focus
+timer** in the right-click menu. Settings can change both lengths, and pause your music during breaks.
+
+## To-do
+
+A list of what needs doing today. It is off at first: turn on **Show to-do list** in the right-click
+menu, or **Add to island** (or **Add to notch**) under To-do in settings. Then open the island and
+swipe to it.
+
+Click the field, type a task and press Enter. Esc leaves the field. Click the circle when a task is
+done: it is crossed out and then removed. The cross removes it at once. **Undo** brings back the last task
+that went, either way. Five tasks show at once, and the rest scroll.
+
+The two arrows make a task daily. A daily task stays when ticked, and is unticked again the next day.
+Tasks you have not ticked stay until you do. Turning the list off keeps the tasks. They are in `todo.txt`, beside the settings.
+
+## Your own things on the bar
+
+Under **Bar** in settings you can put the time, the date, the battery, the number of tasks left and an
+icon of your own left of the music. Click the number of tasks to open the list.
+Switch off **AI tools** there to keep usage off the bar. You can still open the island and swipe to it. For the icon, pick an emoji, or copy your own emoji or emoticon and click
+**Paste emoji or emoticon**, or choose a picture such as a PNG, which is cut to a square. Your own things are all off at first and need the wide bar.
+If the bar gets too long, as can happen with music and several AI tools on it, the last of them are left out until there is room.
+
+On a bar split round a Mac's camera they are shared between the two outer ends, as evenly as they can be, and both sides grow to hold them.
+If there is no room, as can happen with long sides and several AI tools, they are not shown.
+
+## Builds and tests
+
+Put `sky` in front of a command:
+
+    sky cargo test
+
+It runs as usual, with the same output and exit code, and the island shows when it
+passes or fails. Only the program and one plain word after it are shown, since
+arguments can hold secrets.
+
+## Shortcuts
+
+| Press | To |
+|---|---|
+| Ctrl+Alt+I | Open or close |
+| Ctrl+Alt+M | Show the next player |
+| Ctrl+Alt+P | Play or pause |
+
+On a Mac it is Control+Option with the same letters. Change them under "Shortcuts" in settings, which also says when another app already
+uses one.
+
+## Settings
+
+Click the gear beside the open island, or open Skylight again from your apps.
+
+| Page | What is there |
+|---|---|
+| **Appearance** | Themes, colours, glass, corners, outline, background picture |
+| **Island** | Island or notch, wide bar, auto hide, animations, swiping, memory use |
+| **Alerts** | Charging, low battery, Bluetooth, and which apps may show notifications |
+| **Music** | Synced lyrics, and where they open, pausing during focus breaks |
+| **AI tools** | Which tools are connected, usage, replies |
+| **Calls** | The microphone, and who is talking |
+| **Focus timer** | Its card, and the length of work and breaks |
+| **To-do** | Its card |
+| **Plugins** | Cards made by others. [More about them](plugins.md) |
+| **Bar** | Time, date, battery, tasks left and your own icon |
+| **Pet** | Which [pet](#pet) lives on the bar, if any |
+| **Shortcuts** | On or off, and which keys |
+| **General** | Opening at sign-in, screenshots (not on Linux), language, font, version, updates, support, quit |
+
+The interface is in English until you pick another language. In **General**, open the list beside **Language** and pick **Khmer (ខ្មែរ)**, **English**, **Chinese (简体中文)** or **Turkish (Türkçe)** to switch right away. In `settings.txt` this is `language = khmer`, `english`, `chinese` or `turkish`, or `system` to follow the desktop where it is in one of these.

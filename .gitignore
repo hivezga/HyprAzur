@@ -11,3 +11,6 @@ graphify-out/
 
 # Rust build output
 core/target/
+
+# The island (Skylight for Hyprland)
+island/target/

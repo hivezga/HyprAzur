@@ -47,6 +47,7 @@ Row {
       border.width: 1
       border.color: Theme.border
       Text {
+        textFormat: Text.PlainText
         id: label
         anchors.centerIn: parent
         text: root.pretty(parent.modelData)

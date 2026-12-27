@@ -23,6 +23,7 @@ SettingsRow {
     radius: 9
     color: Theme.alpha(row.badgeTint, 0.2)
     Text {
+      textFormat: Text.PlainText
       id: badgeText
       anchors.centerIn: parent
       text: row.badge

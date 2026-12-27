@@ -138,7 +138,11 @@ Item {
         text: root.lock.password
         onTextChanged: root.lock.password = text
         onAccepted: root.lock.submit()
-        Keys.onEscapePressed: root.lock.password = ""
+        // The preview has nothing to unlock: Escape closes it.
+        Keys.onEscapePressed: {
+          if (root.lock.previewing && !root.lock.locked) root.lock.previewing = false
+          else root.lock.password = ""
+        }
         Component.onCompleted: forceActiveFocus()
       }
     }

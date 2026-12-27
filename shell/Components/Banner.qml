@@ -10,6 +10,8 @@ Rectangle {
   property string text: ""
   property string actionText: ""
   property color tint: Theme.accent
+  // Without a × for one that only goes when its cause does.
+  property bool dismissible: true
   signal action()
   signal dismissed()
 
@@ -29,6 +31,7 @@ Rectangle {
     Glyph { text: root.icon; color: root.tint; size: Theme.fontLg }
 
     Text {
+      textFormat: Text.PlainText
       Layout.fillWidth: true
       text: root.text
       wrapMode: Text.Wrap
@@ -53,6 +56,7 @@ Rectangle {
       radius: Theme.radiusSm
       color: actionMouse.containsMouse ? Qt.lighter(root.tint, 1.1) : root.tint
       Text {
+        textFormat: Text.PlainText
         id: actionLabel
         anchors.centerIn: parent
         text: root.actionText
@@ -67,9 +71,10 @@ Rectangle {
 
     Glyph {
       text: "󰅖"
+      visible: root.dismissible
       size: Theme.fontMd
       color: Theme.foregroundDim
-      activeFocusOnTab: true
+      activeFocusOnTab: visible
       Keys.onSpacePressed: root.dismissed()
       Keys.onReturnPressed: root.dismissed()
       Accessible.role: Accessible.Button

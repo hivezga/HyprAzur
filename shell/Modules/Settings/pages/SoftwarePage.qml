@@ -99,7 +99,7 @@ ColumnLayout {
 
   SettingsGroup {
     title: "HyprAzur"
-    footer: page.migrateLog
+    footer: Markup.plain(page.migrateLog).replace(/\n/g, "<br>")
     SettingsRow {
       anchor: "software.migrations"
       title: page.info.migrations.length ? page.info.migrations.length + " pending migrations" : "Migrations"
@@ -187,6 +187,7 @@ ColumnLayout {
           radius: 9
           color: modelData.repo === "aur" ? Theme.alpha(Theme.orange, 0.2) : Theme.alpha(Theme.blue, 0.2)
           Text {
+            textFormat: Text.PlainText
             id: repoText
             anchors.centerIn: parent
             text: modelData.repo

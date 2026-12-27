@@ -198,6 +198,7 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         Text {
+          textFormat: Text.PlainText
           text: page.preview
           color: Theme.foregroundDim
           font.family: Theme.fontFamily

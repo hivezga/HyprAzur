@@ -17,11 +17,35 @@ Rectangle {
   readonly property color surface: config.surface || "#cc21272c"
   property string userIcon: ""
   property string userRealName: ""
-  // userModel has no lookup by name: walk it once for the last user's picture and name.
+  // Who logs in: the last user, or the first one if nobody has yet. With more than one user,
+  // clicking the name goes to the next.
+  property string currentUser: userModel.lastUser || ""
+  property var users: []
+  // SDDM names some pictures as a path and others as an address, and its own stock face counts as none.
+  function picture(icon) {
+    const path = String(icon).replace(/^file:\/\//, "")
+    return path === "" || path.endsWith("/faces/.face.icon") ? "" : "file://" + path
+  }
+  function showUser(user) {
+    root.currentUser = user.name
+    root.userIcon = root.picture(user.icon)
+    root.userRealName = user.realName
+  }
+  function nextUser() {
+    root.showUser(root.users[(root.users.findIndex(u => u.name === root.currentUser) + 1) % root.users.length])
+    root.failed = false
+    password.text = ""
+    password.forceActiveFocus()
+  }
+  // userModel has no lookup by name: walk it once for the names and pictures.
   Repeater {
     model: userModel
     Item {
-      Component.onCompleted: if (model.name === userModel.lastUser) { root.userIcon = model.icon || ""; root.userRealName = model.realName || "" }
+      Component.onCompleted: {
+        const user = { name: model.name, icon: model.icon || "", realName: model.realName || "" }
+        root.users = root.users.concat([user])
+        if (user.name === root.currentUser || root.currentUser === "") root.showUser(user)
+      }
     }
   }
   readonly property string font: config.font || "JetBrainsMono Nerd Font"
@@ -68,6 +92,7 @@ Rectangle {
     anchors.topMargin: parent.height * 0.12
     spacing: 4
     Text {
+      textFormat: Text.PlainText
       id: time
       anchors.horizontalCenter: parent.horizontalCenter
       color: root.fg
@@ -77,6 +102,7 @@ Rectangle {
       text: Qt.formatTime(new Date(), "HH:mm")
     }
     Text {
+      textFormat: Text.PlainText
       id: date
       anchors.horizontalCenter: parent.horizontalCenter
       color: root.fgDim
@@ -126,20 +152,32 @@ Rectangle {
       // already cut into a circle), else the HyprAzur logo.
       Image {
         anchors.horizontalCenter: parent.horizontalCenter
-        source: root.userIcon !== "" ? "file://" + root.userIcon : "logo.png"
+        source: root.userIcon !== "" ? root.userIcon : "logo.png"
         height: 96
         width: 96
         fillMode: Image.PreserveAspectFit
         smooth: true
-        onStatusChanged: if (status === Image.Error && root.userIcon !== "") root.userIcon = ""
+        // (Later: not while the picture is still being set.)
+        onStatusChanged: if (status === Image.Error && root.userIcon !== "") Qt.callLater(() => { root.userIcon = "" })
       }
 
       Text {
+        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.userRealName || userModel.lastUser || "user"
-        color: root.fg
+        readonly property bool several: root.users.some(u => u.name !== root.currentUser)
+        text: (root.userRealName || root.currentUser || "user") + (several ? "  󰅀" : "")
+        color: several && userArea.containsMouse ? root.accent : root.fg
         font.family: root.font
         font.pixelSize: 18
+        MouseArea {
+          id: userArea
+          anchors.fill: parent
+          anchors.margins: -6
+          enabled: parent.several
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.nextUser()
+        }
       }
 
       // Password field.
@@ -164,10 +202,11 @@ Rectangle {
           font.pixelSize: 16
           focus: true
           onTextChanged: if (text) root.failed = false
-          onAccepted: sddm.login(userModel.lastUser, password.text, root.sessionIndex)
+          onAccepted: sddm.login(root.currentUser, password.text, root.sessionIndex)
           Component.onCompleted: forceActiveFocus()
         }
         Text {
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           visible: password.text === ""
           text: root.failed ? "Wrong password" : "Password"
@@ -179,6 +218,7 @@ Rectangle {
 
       // Session picker: click to cycle.
       Text {
+        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
         readonly property var current: root.sessions[root.sessionIndex]
         text: "󰍹  " + (current ? current.name : "Session") + "  󰅀"
@@ -217,6 +257,7 @@ Rectangle {
         radius: 24
         color: area.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : root.surface
         Text {
+          textFormat: Text.PlainText
           anchors.centerIn: parent
           text: parent.modelData.icon
           color: parent.modelData.label === "Shut down" ? root.errorColor : root.fg
@@ -235,6 +276,7 @@ Rectangle {
   }
 
   Text {
+    textFormat: Text.PlainText
     anchors.left: parent.left
     anchors.bottom: parent.bottom
     anchors.margins: 32

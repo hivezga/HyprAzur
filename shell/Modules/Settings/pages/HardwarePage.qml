@@ -77,6 +77,7 @@ ColumnLayout {
   Banner {
     Layout.fillWidth: true
     visible: !!page.plan && page.plan.vaapi.driver !== "" && !page.plan.vaapi.installed
+    dismissible: false
     icon: "󰀦"
     tint: Theme.orange
     text: page.plan ? `The video driver for your GPU isn't installed (${page.plan.vaapi.package}), so videos decode on the CPU.` : ""
@@ -89,6 +90,7 @@ ColumnLayout {
     model: page.plan ? (page.plan.warnings || []).filter(w => !page.plan.vaapi.package || !w.includes(page.plan.vaapi.package)) : []
     Banner {
       required property string modelData
+      dismissible: false
       Layout.fillWidth: true
       icon: "󰀦"
       tint: Theme.red

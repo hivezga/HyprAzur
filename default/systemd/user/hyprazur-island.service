@@ -1,0 +1,20 @@
+[Unit]
+Description=HyprAzur island (music, lyrics, Claude Code, alerts)
+Documentation=file:///home/%u/HyprAzur/island/README.md
+PartOf=graphical-session.target
+After=graphical-session.target hyprazur-shell.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=exec
+# Builds or downloads it first when it isn't there yet. System Settings > Island turns it on and off.
+ExecStart=%h/.local/bin/hyprazur island run
+# The bar takes back what the island showed.
+ExecStopPost=-/usr/bin/qs -p %h/.local/share/hyprazur/shell ipc call island refresh
+Restart=on-failure
+RestartSec=3
+Slice=session-graphical.slice
+
+[Install]
+WantedBy=graphical-session.target

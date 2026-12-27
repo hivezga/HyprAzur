@@ -10,6 +10,7 @@ SettingsRow {
   clickable: true
 
   Text {
+    textFormat: Text.PlainText
     visible: row.value !== ""
     text: row.value
     color: Theme.foregroundDim

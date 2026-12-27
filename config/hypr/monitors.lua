@@ -1,6 +1,7 @@
 -- Monitors. Easiest: System Settings > Displays (SUPER + I), which arranges them,
 -- sets refresh rates and VRR, and keeps workspaces on the right screen.
--- Rules you write here win over Settings. List outputs and modes with: hyprctl monitors all
+-- Once Settings manages your displays, its layout is used and the rules here are not.
+-- List outputs and modes with: hyprctl monitors all
 -- https://wiki.hypr.land/Configuring/Monitors/
 --
 -- Examples:

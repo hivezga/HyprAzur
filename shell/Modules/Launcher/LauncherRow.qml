@@ -71,6 +71,7 @@ HoverButton {
         color: row.modelData.danger ? Theme.red : row.selected ? Theme.accent : Theme.foregroundDim
       }
       Text {
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         visible: !!row.modelData.emoji
         text: row.modelData.emoji || ""

@@ -20,6 +20,10 @@ git ls-files -z '*.fish' | xargs -0 -n1 fish --no-execute
 step "Backend: build, clippy, tests"
 (cd core && cargo build --release --locked && cargo clippy --release --locked --all-targets -- -D warnings && cargo test --release --locked)
 
+step "Island: build, clippy, tests"
+(cd island && cargo build --release --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings \
+  && cargo test --locked --workspace)
+
 for suite in golden scenarios migrations cli; do
   step "tests/$suite"
   "tests/$suite/run.sh"

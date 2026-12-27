@@ -107,17 +107,16 @@ Rectangle {
       StyledText {
         Layout.fillWidth: true
         visible: text !== ""
-        // <img> in the text would load from the web (and tell the sender you looked): only
+        // A picture in the text would load from the web (and tell the sender you looked): only
         // when Privacy & Security allows it.
-        text: !root.notification ? "" : Config.get("privacy.notifications.images") === true
-          ? root.notification.body : root.notification.body.replace(/<img\b[^>]*>/gi, "")
+        text: root.notification ? Markup.clean(root.notification.body, Config.get("privacy.notifications.images") === true) : ""
         textFormat: Text.StyledText
         wrapMode: Text.WordWrap
         maximumLineCount: root.popup ? 4 : 8
         font.pixelSize: Theme.fontSm
         color: Theme.foregroundDim
         // Web and mail links only: a notification must not open files or custom URL schemes.
-        onLinkActivated: link => { if (/^(https?|mailto):/i.test(link)) Qt.openUrlExternally(link) }
+        onLinkActivated: link => { if (Markup.safeLink(link)) Qt.openUrlExternally(link) }
       }
 
       // Action buttons (excluding the implicit "default" click action).

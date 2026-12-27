@@ -70,11 +70,12 @@ ColumnLayout {
     InfoRow { visible: page.rules.length === 0; title: "No rules yet"; value: "" }
 
     Repeater {
-      model: page.rules
+      // By place, not by content: a change (dragging the opacity) must not rebuild the row.
+      model: page.rules.length
       ColumnLayout {
         id: block
-        required property var modelData
         required property int index
+        readonly property var modelData: page.rules[index] || ({})
         readonly property bool isRow: true
         readonly property bool open: page.editing === modelData.id
         readonly property var entry: page.entryFor(modelData)
@@ -84,7 +85,7 @@ ColumnLayout {
         SettingsRow {
           anchor: "apps.rules"
           separator: block.index > 0
-          title: block.modelData.name || block.modelData.match
+          title: block.modelData.name || block.modelData.match || ""
           subtitle: page.summary(block.modelData)
           resettable: false
           clickable: true
@@ -166,6 +167,7 @@ ColumnLayout {
               onMoved: t => page.update(block.modelData.id, { opacity: Math.round((0.3 + t * 0.7) * 100) / 100 })
             }
             Text {
+              textFormat: Text.PlainText
               text: Math.round((block.modelData.opacity === undefined ? 1 : block.modelData.opacity) * 100) + "%"
               color: Theme.foregroundDim
               font.family: Theme.fontFamilyUi

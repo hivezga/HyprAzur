@@ -61,6 +61,9 @@ local function fullscreen_game()
 end
 
 local function write_state()
+  if az.verifying then
+    return
+  end
   -- Written in place (one short line), so the shell's file watch keeps working.
   local file = io.open(STATE, "w")
   if not file then

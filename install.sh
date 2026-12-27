@@ -93,11 +93,26 @@ place() {
   record_stub "$dest" "$new"
 }
 
-hypr_accepts() {
-  # hypr_accepts <hyprazur dir>: Hyprland accepts that HyprAzur with your config files.
+hypr_errors() {
+  # hypr_errors <hyprazur dir> <log>: what Hyprland finds wrong with that HyprAzur and your config
+  # files, an error a line (nothing: it accepts them). Line numbers and the folder HyprAzur is in
+  # are left out, so the errors of two versions can be compared.
+  local found
   [[ -f $HOME/.config/hypr/hyprland.lua ]] && command -v Hyprland >/dev/null || return 0
-  HYPRAZUR_PATH="$1" Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua" >"$STATE/verify-config.log" 2>&1 \
-    && grep -q "config ok" "$STATE/verify-config.log"
+  # (HYPRAZUR_VERIFY_STATE: only checking, so nothing the running desktop reads is written.)
+  HYPRAZUR_PATH="$1" HYPRAZUR_VERIFY_STATE="$STATE/verify-only" \
+    Hyprland --verify-config -c "$HOME/.config/hypr/hyprland.lua" >"$2" 2>&1 || true
+  grep -q "config ok" "$2" && return 0
+  found=$(sed -e 's/\x1b\[[0-9;]*m//g' "$2" | sed -n '/Config parsing result/,$p' \
+    | sed -e 1d -e '/^[[:space:]]*$/d' -e 's#[^[:space:]]*/default/hypr/#default/hypr/#g' -e 's/:[0-9][0-9]*:/:/g')
+  printf '%s\n' "${found:-Hyprland gave no answer about $1}"
+}
+KNOWN_ERRORS=""   # what was wrong before this install: a mistake in your own files doesn't hold it up
+hypr_accepts() {
+  # hypr_accepts <hyprazur dir>: Hyprland finds nothing wrong with it that wasn't wrong before.
+  local found
+  found=$(hypr_errors "$1" "$STATE/verify-config.log")
+  [[ -z $found || -z $(comm -23 <(sort <<<"$found") <(sort <<<"$KNOWN_ERRORS")) ]]
 }
 
 say "Installing HyprAzur ($MODE mode) from $REPO"
@@ -124,8 +139,13 @@ fetch_core() {
   chmod +x "$dir/$name"
   "$dir/$name" theme >/dev/null 2>&1 || (($? == 2)) || return 1   # it runs here (usage: exit 2)
 }
+requires_signed() { [[ $(git -C "$REPO" config --type=bool --get hyprazur.requireSigned 2>/dev/null) == true ]]; }
 FETCHED=0
-if ! command -v cargo >/dev/null; then
+if ! command -v cargo >/dev/null && requires_signed; then
+  # The builds GitHub makes aren't signed by a key you trust.
+  say "Rust isn't installed, and this clone takes signed code only (hyprazur.requireSigned):"
+  echo "    the ready-made backend isn't downloaded, it has to be built here."
+elif ! command -v cargo >/dev/null; then
   say "Downloading the backend (Rust isn't installed, so it isn't built here)"
   if fetch_core; then
     FETCHED=1
@@ -158,7 +178,7 @@ elif command -v cargo >/dev/null; then
     exit 1
   fi
 else
-  echo "HyprAzur needs its backend, and there is no ready-made one for this source and no Rust" >&2
+  echo "HyprAzur needs its backend, and there is no ready-made one to use for this source and no Rust" >&2
   echo "to build it. Install Rust (sudo pacman -S --needed rust) and run this again." >&2
   echo "Nothing was changed." >&2
   exit 1
@@ -196,8 +216,17 @@ else
   # A copy has no git: keep which commit it is (`hyprazur --version`, System Settings > About).
   git -C "$REPO" describe --tags --match 'v[0-9]*' --always --dirty >"$NEXT/BUILD" 2>/dev/null || rm -f "$NEXT/BUILD"
   install -D "$CORE_BIN" "$NEXT/core/target/release/hyprazur-core"
+  # The island (optional, System Settings > Island) keeps its programs until step 6 renews them.
+  if [[ -d $TARGET/island/target/release && ! -L $TARGET ]]; then
+    mkdir -p "$NEXT/island/target"
+    cp -R "$TARGET/island/target/release" "$NEXT/island/target/release"
+  fi
   # Don't install defaults that Hyprland rejects together with your config files (also when
   # switching from a --dev link: the link stays until the new copy has passed).
+  if [[ -e $TARGET ]]; then
+    KNOWN_ERRORS=$(hypr_errors "$TARGET" "$STATE/verify-config.before.log")
+    [[ -z $KNOWN_ERRORS ]] || echo "    Your Hyprland config already has mistakes (see $STATE/verify-config.before.log)"
+  fi
   if [[ -e $TARGET ]] && ! hypr_accepts "$NEXT"; then
     rm -rf "${NEXT:?}"
     echo "Hyprland rejects the new HyprAzur defaults with your config; nothing was changed." >&2
@@ -310,15 +339,26 @@ fi
 
 # 5. Default applications
 say "Default applications"
-xdg-mime default org.gnome.Nautilus.desktop inode/directory
-for type in image/png image/jpeg image/webp image/gif image/bmp image/tiff image/avif image/jxl image/svg+xml; do
-  xdg-mime default imv.desktop "$type"
-done
-for type in video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo audio/mpeg audio/flac audio/ogg audio/x-wav; do
-  xdg-mime default mpv.desktop "$type"
-done
+default_app() {
+  # default_app <desktop entry> <type>...: on a first install. Later only for types nobody chose
+  # an app for: the ones you picked (System Settings > Default Apps) stay. (xdg-mime can't tell: it
+  # also names an app that merely can open the type, such as kitty for folders.)
+  local entry=$1 type
+  shift
+  for type in "$@"; do
+    ((FRESH)) || ! grep -qsF "$type=" "$HOME/.config/mimeapps.list" || continue
+    xdg-mime default "$entry" "$type" || true
+  done
+}
+if command -v xdg-mime >/dev/null; then
+  default_app org.gnome.Nautilus.desktop inode/directory
+  default_app imv.desktop image/png image/jpeg image/webp image/gif image/bmp image/tiff image/avif image/jxl image/svg+xml
+  default_app mpv.desktop video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo audio/mpeg audio/flac audio/ogg audio/x-wav
+else
+  echo "    xdg-utils isn't installed yet (system/apply.sh installs it): run install.sh again after that for these"
+fi
 mkdir -p "$HOME/.config"
-printf 'kitty.desktop\n' >"$HOME/.config/xdg-terminals.list"
+[[ -s $HOME/.config/xdg-terminals.list ]] || printf 'kitty.desktop\n' >"$HOME/.config/xdg-terminals.list"
 # App entries (System Settings shows up in the launcher).
 mkdir -p "$HOME/.local/share/applications"
 for entry in "$TARGET"/default/applications/*.desktop; do
@@ -336,7 +376,14 @@ fi
 # System Settings: adopt an old shell.json, then generate every file the configs include.
 say "System Settings"
 "$HOME/.local/bin/hyprazur" settings import-legacy >/dev/null || true
-"$HOME/.local/bin/hyprazur" settings apply --all >/dev/null || echo "    (couldn't apply settings; run: hyprazur settings apply)"
+"$HOME/.local/bin/hyprazur" settings apply --all >/dev/null || echo "    (couldn't apply every setting; to see why: hyprazur settings apply)"
+
+# The island, when it's on: the one that belongs to this version. It isn't worth failing for.
+if [[ $(jq -r '.bar.mode // "modules"' "$HOME/.config/hyprazur/settings.json" 2>/dev/null) =~ ^(island|both)$ ]]; then
+  say "Island"
+  "$HOME/.local/bin/hyprazur" island build >"$STATE/island-build.log" 2>&1 \
+    || echo "    It couldn't be built; the previous one stays, if there is one. Log: $STATE/island-build.log"
+fi
 
 # 7. Migrations: a fresh install already has everything they would change; a
 # re-run (an update) runs the new ones.

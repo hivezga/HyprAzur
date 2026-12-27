@@ -51,6 +51,7 @@ Rectangle {
         Layout.preferredWidth: modelData === 0 ? Math.max(44, valueText.implicitWidth + 12) : 28
 
         Text {
+          textFormat: Text.PlainText
           id: valueText
           anchors.centerIn: parent
           text: parent.modelData === 0 ? root.value.toFixed(root.decimals) + root.suffix : parent.modelData < 0 ? "−" : "+"
@@ -68,6 +69,7 @@ Rectangle {
           onClicked: root.bump(parent.modelData)
           onPressAndHold: holdTimer.start()
           onReleased: holdTimer.stop()
+          onCanceled: holdTimer.stop()      // the page took over the drag
           Timer { id: holdTimer; interval: 80; repeat: true; onTriggered: root.bump(cell.modelData) }
         }
       }

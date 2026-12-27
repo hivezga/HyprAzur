@@ -79,7 +79,8 @@ Scope {
       function placeOrigin() {
         const btn = Date.now() - ShellState.clickOriginAt < 600 ? ShellState.clickOrigin : null
         const near = root.side === "bottom" ? card.height : 0
-        if (!btn || !btn.visible) { origin = Qt.point(root.side === "left" ? 0 : card.width - 24, near); return }
+        // Those in the middle come from above it, where the island is.
+        if (!btn || !btn.visible) { origin = Qt.point(root.side === "left" ? 0 : root.centered && !root.sideBar ? card.width / 2 : card.width - 24, near); return }
         let p
         try { p = btn.mapToItem(null, btn.width / 2, btn.height / 2) } catch (e) { return }
         // Card's top-left on screen (the bar window starts at the bar's margin).

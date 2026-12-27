@@ -30,7 +30,15 @@ ColumnLayout {
 
   function refresh() { monProc.running = true }
   Component.onCompleted: { refresh(); Brightness.refresh(true) }
-  onSavedChanged: Qt.callLater(resetDraft)
+  // Only when it really is another layout: saving any other setting reads all of them again,
+  // and changes not applied yet would be lost.
+  property string _savedText: ""
+  onSavedChanged: {
+    const text = JSON.stringify(saved)
+    if (text === _savedText) return
+    _savedText = text
+    Qt.callLater(resetDraft)
+  }
 
   function resetDraft() {
     draft = JSON.parse(JSON.stringify(saved))
@@ -155,8 +163,8 @@ ColumnLayout {
 
           Column {
             anchors.centerIn: parent
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: box.modelData.name; color: Theme.foreground; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(box.modelData.w) + "×" + Math.round(box.modelData.h); color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontXs }
+            Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: box.modelData.name; color: Theme.foreground; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
+            Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: Math.round(box.modelData.w) + "×" + Math.round(box.modelData.h); color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontXs }
           }
 
           MouseArea {
@@ -303,7 +311,7 @@ ColumnLayout {
         value: Math.max(0, page.brightness) / 100
         onMoved: v => { page.brightDrag = Math.round(v * 100); brightTimer.restart() }
       }
-      Text { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: page.brightness >= 0 ? page.brightness + "%" : "—"; color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1 }
+      Text { textFormat: Text.PlainText; Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: page.brightness >= 0 ? page.brightness + "%" : "—"; color: Theme.foregroundDim; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1 }
       Timer { id: brightTimer; interval: 350; onTriggered: { Brightness.set(page.brightDrag); page.brightDrag = -1 } }
     }
     NavRow {

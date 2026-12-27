@@ -74,6 +74,8 @@ theme_current() { cat "$CURRENT/theme.name" 2>/dev/null || echo everforest; }
 theme_apply_apps() {
   # GTK / libadwaita: color scheme by mode, plus fonts, cursor and icons from System Settings.
   settings_backend apply gtk >/dev/null || true
+  # The island wears the theme's colors (when it's on).
+  settings_backend apply island >/dev/null || true
 
   # btop reads themes from its own dir.
   if [[ -f $CURRENT/theme/btop.theme ]]; then
@@ -118,8 +120,15 @@ theme_render() {
 theme_refresh() {
   # Re-render the current theme (System Settings changed fonts, accent or icons).
   local dir
-  dir=$(readlink -f "$CURRENT/theme/source" 2>/dev/null) || dir=$(theme_dir "$(theme_current)") || die "no current theme"
+  dir=$(readlink -f "$CURRENT/theme/source" 2>/dev/null) || dir=""
+  # The folder HyprAzur ran from may have moved (a --dev clone, or --dev swapped for a copy).
+  [[ -f $dir/colors.toml ]] || dir=$(theme_dir "$(theme_current)") || die "no current theme"
   theme_render "$dir"
+  if [[ -L $CURRENT/background && ! -e $CURRENT/background ]]; then
+    local bg
+    bg="$dir/backgrounds/$(basename "$(readlink "$CURRENT/background")")"
+    if [[ -f $bg ]]; then bg_set "$bg" --keep-colors; fi
+  fi
   theme_apply_apps
 }
 
@@ -428,7 +437,13 @@ lock() {
 hyprlock_start() {
   # hyprlock runs as its own unit (default/systemd/user/hyprazur-lock.service), which
   # starts it again if it crashes while the session is locked.
-  pidof hyprlock >/dev/null && return 0
+  if pidof hyprlock >/dev/null; then
+    # Running isn't locked: one that lost the lock to the shell's own lock screen stays behind.
+    # (It needs a moment to lock after it starts, so a new one is left alone.)
+    [[ $(hyprctl locked 2>/dev/null) == false* && $(ps -o etimes= -C hyprlock | sort -n | head -1) -gt 10 ]] || return 0
+    systemctl --user stop hyprazur-lock.service 2>/dev/null || true
+    pkill -x hyprlock 2>/dev/null || true
+  fi
   systemctl --user reset-failed hyprazur-lock.service 2>/dev/null || true
   systemctl --user start --no-block hyprazur-lock.service 2>/dev/null || exec hyprlock
 }
@@ -610,15 +625,37 @@ capture_unfreeze() {
 
 # ------------------------------------------------------------ brightness ---
 
+panel_level() {
+  # The brightness of a laptop's own screen in percent; nothing on computers without one.
+  have brightnessctl || return 0
+  brightnessctl -m -c backlight 2>/dev/null | awk -F, 'NR == 1 { sub("%", "", $4); print $4 }' || true
+}
+
 brightness() {
-  # External monitors over DDC/CI. ddcutil is slow, so set every display in parallel.
+  # A laptop's own screen, and external monitors over DDC/CI. ddcutil is slow, so it sets
+  # every display in parallel.
   local delta=${1:?usage: hyprazur brightness +10|-10|<0-100>}
-  local op value
+  local op value panel target
   case $delta in
     +*) op="+"; value=${delta#+} ;;
     -*) op="-"; value=${delta#-} ;;
     *) op=""; value=$delta ;;
   esac
+  [[ $value =~ ^[0-9]{1,3}$ ]] || die "usage: hyprazur brightness +10|-10|<0-100>"
+  value=$((10#$value))
+  panel=$(panel_level)
+  if [[ $panel =~ ^[0-9]+$ ]]; then
+    case $op in
+      +) target=$((panel + value)) ;;
+      -) target=$((panel - value)) ;;
+      *) target=$value ;;
+    esac
+    # Never 0: that turns some screens off.
+    target=$((target > 100 ? 100 : target < 1 ? 1 : target))
+    brightnessctl -q -c backlight set "$target%" || true
+    shell_ipc osd brightness "$target" || true
+  fi
+  have ddcutil || return 0
   local bus
   for bus in $(ddcutil detect --brief 2>/dev/null | awk '/I2C bus/ {sub("/dev/i2c-","",$3); print $3}'); do
     if [[ -n $op ]]; then
@@ -628,6 +665,7 @@ brightness() {
     fi
   done
   wait
+  [[ -z $panel ]] || return 0
   # DDC/CI has no change events: tell the shell's OSD the new level (first display).
   local first level
   first=$(ddcutil detect --brief 2>/dev/null | awk '/I2C bus/ {sub("/dev/i2c-","",$3); print $3; exit}')
@@ -833,7 +871,8 @@ login_check() {
   sleep 4
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
-  problems=$(journalctl -q -o cat _PID="$pid" 2>/dev/null | grep -E '\.qml:[0-9]+|Fallback to embedded theme' | head -n 4) || true
+  problems=$(journalctl -q -o cat _PID="$pid" 2>/dev/null | grep -E '\.qml:[0-9]+|Fallback to embedded theme' \
+    | grep -v 'QML Image: Cannot open' | head -n 4) || true   # (somebody's picture is missing: the logo shows)
   if [[ -n $problems ]]; then
     notify "The login screen's theme no longer loads" "After this update SDDM shows its plain login screen (logging in still works). Update HyprAzur, then run system/apply.sh --only sddm.
 $problems" -u critical -i dialog-warning
@@ -894,15 +933,19 @@ session() {
 
 # ---------------------------------------------------------------- update ---
 
+# The AUR helper that is installed (paru or yay: both take the same options).
+aur_helper() { command -v paru || command -v yay; }
+
 update() {
   # sudo without a terminal counts as a failed login (pam_faillock) and can lock the account.
   [[ -t 0 ]] || die "run 'hyprazur update' in a terminal (it needs your sudo password)"
   # Packages first: a new HyprAzur may need the new Hyprland/Quickshell, never the reverse.
   echo "==> Updating system packages (Snapper takes a snapshot automatically)"
   sudo pacman -Syu
-  if have yay; then
+  local helper
+  if helper=$(aur_helper); then
     echo "==> Updating AUR packages"
-    yay -Sua
+    "$helper" -Sua
   fi
   qt_rebuilds
   update_hyprazur
@@ -919,19 +962,19 @@ update() {
 qt_rebuilds() {
   # After a Qt minor upgrade, Qt-private-API packages must be rebuilt or they crash
   # (the shell; hyprqt6engine is loaded into every Qt app).
-  local report pkgs answer
+  local report pkgs answer helper
   report=$(settings_backend qt-check 2>/dev/null) || return 0
   pkgs=$(jq -r '.rebuild | join(" ")' <<<"$report")
-  if [[ -n $pkgs ]] && have yay; then
+  if [[ -n $pkgs ]] && helper=$(aur_helper); then
     echo "==> These AUR packages were built for the previous Qt and need a rebuild: $pkgs"
     read -r -p "    Rebuild them now? [Y/n] " answer
     # shellcheck disable=SC2086
-    [[ $answer == [nN]* ]] || yay -S --rebuild $pkgs
+    [[ $answer == [nN]* ]] || "$helper" -S --rebuild $pkgs
   fi
   if ! qs --private-check-compat >/dev/null 2>&1; then
     echo "==> Warning: quickshell was built for an older Qt and may crash until its package"
     echo "    is rebuilt. That usually arrives with the next update; until then, if the shell"
-    echo "    crashes, install the AUR build instead: yay -S quickshell-git"
+    echo "    crashes, install the AUR build instead: ${helper:-paru} -S quickshell-git"
   fi
   return 0
 }
@@ -962,6 +1005,13 @@ update_hyprazur() {
         echo "    The backend needs rebuilding: cargo build --release --locked   (in its core/ folder)"
       fi
     fi
+    if island_stale; then
+      if island_build; then
+        systemctl --user try-restart hyprazur-island.service 2>/dev/null || true
+      else
+        echo "    The island wasn't rebuilt; the previous one stays in use." >&2
+      fi
+    fi
     return 0
   fi
   src=$(cat "$STATE/source" 2>/dev/null) || true
@@ -984,6 +1034,11 @@ update_hyprazur() {
   "$src/install.sh"
 }
 
+requires_signed() {
+  # requires_signed <clone>: only code signed by a key you trust may be installed from it.
+  [[ $(git -C "$1" config --type=bool --get hyprazur.requireSigned 2>/dev/null) == true ]]
+}
+
 update_review() {
   # Fetch, check where it comes from, show what changed, and ask before installing it:
   # the update runs install.sh from the new version, so it must be code you expect.
@@ -997,7 +1052,7 @@ update_review() {
   fi
   if ! git -C "$src" fetch --quiet; then
     # With signed releases required, don't install unreviewed local state either.
-    [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]] && { echo "    couldn't fetch updates: not updating HyprAzur."; return 1; }
+    requires_signed "$src" && { echo "    couldn't fetch updates: not updating HyprAzur."; return 1; }
     echo "    couldn't fetch updates; installing what's there"; return 0
   fi
   incoming=$(git -C "$src" log --oneline --no-decorate 'HEAD..@{upstream}' 2>/dev/null || true)
@@ -1015,7 +1070,7 @@ update_review() {
   # Signed releases: every new commit must carry a good signature from a key you
   # trust, not just the newest one (an unsigned commit underneath a signed tip is
   # still code that runs).
-  if [[ $(git -C "$src" config --get hyprazur.requireSigned) == true ]]; then
+  if requires_signed "$src"; then
     local commit
     for commit in $(git -C "$src" rev-list 'HEAD..@{upstream}'); do
       if ! git -C "$src" verify-commit "$commit" >/dev/null 2>&1; then
@@ -1058,9 +1113,9 @@ migrate() {
 # ----------------------------------------------------------------- pkg ---
 
 pkg() {
-  # Install/remove go through yay (repos + AUR) and ask for your password, so
+  # Install/remove go through paru or yay (repos + AUR) and ask for your password, so
   # they only run in a terminal (System Settings opens one for you).
-  local action=${1:-}
+  local action=${1:-} helper
   shift || true
   case $action in
     search) settings_backend pkg-search "$@" ;;
@@ -1068,9 +1123,9 @@ pkg() {
       (($#)) || die "usage: hyprazur pkg $action <package>..."
       [[ -t 0 ]] || die "run 'hyprazur pkg $action' in a terminal (it needs your password)"
       if [[ $action == install ]]; then
-        if have yay; then yay -S --needed "$@"; else sudo pacman -S --needed "$@"; fi
+        if helper=$(aur_helper); then "$helper" -S --needed "$@"; else sudo pacman -S --needed "$@"; fi
       else
-        if have yay; then yay -Rns "$@"; else sudo pacman -Rns "$@"; fi
+        if helper=$(aur_helper); then "$helper" -Rns "$@"; else sudo pacman -Rns "$@"; fi
       fi
       ;;
     *) die "usage: hyprazur pkg search <words> | install <pkg>... | remove <pkg>..." ;;
@@ -1104,6 +1159,134 @@ settings() {
   esac
 }
 
+# --------------------------------------------------------------- island ---
+# Skylight for Hyprland (island/, Rust): three programs that System Settings > Island turns on.
+
+ISLAND="$HYPRAZUR_PATH/island/target/release"
+ISLAND_PROGRAMS=(skylight skylight-hook sky)
+
+# The folder with its source: this one (--dev), or the clone install.sh ran from.
+island_source() {
+  local src
+  for src in "$(readlink -f "$HYPRAZUR_PATH")" "$(cat "$STATE/source" 2>/dev/null || true)"; do
+    if [[ -n $src && -f $src/island/Cargo.toml ]]; then echo "$src"; return 0; fi
+  done
+  return 1
+}
+
+island_fetch() {
+  # island_fetch <source> <folder>: the build GitHub made from exactly this island/
+  # (.github/workflows/backend-release.yml), for computers without Rust.
+  local src=$1 dir=$2 tree url
+  if requires_signed "$src"; then
+    echo "    A ready-made island isn't signed, and $src takes signed code only (hyprazur.requireSigned)." >&2
+    return 1
+  fi
+  [[ $(uname -m) == x86_64 ]] && have curl || return 1
+  [[ -z $(git -C "$src" status --porcelain -- island 2>/dev/null) ]] || return 1
+  tree=$(git -C "$src" rev-parse --verify --quiet HEAD:island) || return 1
+  url="https://github.com/hivezga/HyprAzur/releases/download/island-$tree/hyprazur-island-x86_64.tar.gz"
+  curl -fsL --max-time 180 -o "$dir/island.tar.gz" "$url" || return 1
+  curl -fsL --max-time 30 -o "$dir/island.tar.gz.sha256" "$url.sha256" || return 1
+  [[ $(sha256sum <"$dir/island.tar.gz" | cut -d' ' -f1) == "$(cut -d' ' -f1 "$dir/island.tar.gz.sha256")" ]] || return 1
+  tar -xzf "$dir/island.tar.gz" -C "$dir" --no-same-owner "${ISLAND_PROGRAMS[@]}"
+}
+
+island_build() {
+  # Build it from source, or download it when Rust isn't installed.
+  local src work from program
+  if ! src=$(island_source); then
+    echo "hyprazur: the island's source isn't here; run install.sh again from your HyprAzur folder" >&2
+    return 1
+  fi
+  work=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" RETURN
+  if have cargo; then
+    echo "==> Building the island (a few minutes the first time)"
+    (cd "$src/island" && nice -n 19 cargo build --release --locked) || return 1
+    from="$src/island/target/release"
+    touch "$from/skylight"   # up to date, also when only another part was rebuilt (see island_stale)
+  else
+    echo "==> Downloading the island (Rust isn't installed, so it isn't built here)"
+    island_fetch "$src" "$work" || { echo "    There is no ready-made island to use. Install Rust (sudo pacman -S --needed rust) and try again." >&2; return 1; }
+    from=$work
+  fi
+  [[ $from -ef $ISLAND ]] && return 0
+  mkdir -p "$ISLAND"
+  for program in "${ISLAND_PROGRAMS[@]}"; do
+    # Replaced, not written over: the old one may still be running.
+    install -m 755 "$from/$program" "$ISLAND/$program.new" && mv -f "$ISLAND/$program.new" "$ISLAND/$program"
+  done
+}
+
+island_there() { local p; for p in "${ISLAND_PROGRAMS[@]}"; do [[ -x $ISLAND/$p ]] || return 1; done; }
+
+# A --dev install runs the checkout's own build, which a `git pull` or an edit leaves behind.
+island_stale() {
+  [[ -L $HYPRAZUR_PATH && -x $ISLAND/skylight ]] || return 1
+  [[ -n $(find "$HYPRAZUR_PATH/island/crates" "$HYPRAZUR_PATH/island/Cargo.toml" "$HYPRAZUR_PATH/island/Cargo.lock" \
+    -newer "$ISLAND/skylight" -type f -print -quit 2>/dev/null) ]]
+}
+
+island_key() {
+  [[ -x $ISLAND/skylight ]] || die "the island isn't on (System Settings > Island, or: hyprazur island on)"
+  "$ISLAND/skylight" --key "$1"
+}
+
+island() {
+  local link="$HOME/.local/bin/sky"
+  case ${1:-status} in
+    # (Applied again after: when the setting was on already, as after stopping its service,
+    # changing it does nothing.)
+    on)
+      settings_backend set bar.mode both
+      settings_backend apply island >/dev/null || die "couldn't start the island; to see why: hyprazur settings apply island" ;;
+    only)
+      settings_backend patch '{"bar.mode": "island", "bar.shared.media": null, "bar.shared.clock": null, "bar.shared.microphone": null}'
+      settings_backend apply island >/dev/null || die "couldn't start the island; to see why: hyprazur settings apply island" ;;
+    off)  settings_backend set bar.mode modules ;;
+    status)
+      if systemctl --user is-active --quiet hyprazur-island.service; then echo "on"; else echo "off"; fi ;;
+    open) island_key 1 ;;
+    next) island_key 2 ;;
+    play) island_key 3 ;;
+    settings) shell_ipc settings open island || die "the HyprAzur shell isn't running" ;;
+    # What a click on its clock does.
+    calendar) shell_ipc shell run panel-calendar ;;
+    ask)
+      # From System Settings > Island (island/crates/skylight/src/linux/panel.rs).
+      [[ -x $ISLAND/skylight ]] && systemctl --user is-active --quiet hyprazur-island.service || die "the island isn't on (hyprazur island on)"
+      "$ISLAND/skylight" --ask "${2:?usage: hyprazur island ask <json>}" ;;
+    disconnect)
+      # Takes its hooks out of Claude Code and the like, and forgets the Discord sign-in.
+      [[ -x $ISLAND/skylight ]] || die "the island isn't built"
+      "$ISLAND/skylight" --disconnect ;;
+    build)
+      island_build
+      systemctl --user try-restart hyprazur-island.service 2>/dev/null || true ;;
+    run)
+      # What hyprazur-island.service starts.
+      if ! island_there; then
+        notify-send -a HyprAzur "Setting up the island" "It appears when it's ready, in a few minutes at most." 2>/dev/null || true
+        if ! island_build; then
+          notify-send -a HyprAzur -u critical "The island couldn't be set up" "Run this in a terminal to see why: hyprazur island build" 2>/dev/null || true
+          exit 0   # trying again right away would fail the same way
+        fi
+      fi
+      # `sky cargo test` shows on the island when a command passes or fails.
+      # The bar gives up what the island shows once it is really there.
+      (sleep 2; shell_ipc island refresh >/dev/null 2>&1) &
+      # A `sky` of your own stays.
+      if [[ ! -e $link && ! -L $link || $(readlink "$link" 2>/dev/null) == */island/target/release/sky ]]; then
+        ln -sfn "$ISLAND/sky" "$link"
+      fi
+      # Its settings open pages of System Settings through this command.
+      PATH="$HOME/.local/bin:$PATH" exec "$ISLAND/skylight" ;;
+    *) die "usage: hyprazur island on|only|off|status|open|next|play|settings|calendar|disconnect|build" ;;
+  esac
+}
+
 # ----------------------------------------------------------------- main ---
 
 usage() {
@@ -1125,8 +1308,9 @@ hyprazur — HyprAzur control
   toggle idle|nightlight|gaps|perf|mute-window
   capture region|screen|window|record|color|ocr
   webapp list | add <name> <url> [--icon <file|url>] [--separate-profile] [--hidden] | remove <id> | open <id>
+  island on | only | off | settings    the island: in the bar, instead of it, or not (also: open, next, play, build, disconnect)
   hardware detect | plan | apply
-  brightness +N | -N | N               external monitor brightness (DDC/CI)
+  brightness +N | -N | N               screen brightness (a laptop's own, external monitors over DDC/CI)
   keys [--json]                        list keybindings
   update                               update HyprAzur, system + AUR packages, run migrations
   restart-needed                       say why an update needs a restart (exit 1: it doesn't)
@@ -1163,7 +1347,7 @@ case $cmd in
     # hyprazur hardware [detect|plan|apply]: the hardware profile and the settings that suit it.
     case ${1:-plan} in
       apply) settings_backend apply hardware ;;
-      detect|plan) backend hardware "$1" ;;
+      detect|plan) backend hardware "${1:-plan}" ;;
       *) die "usage: hyprazur hardware detect|plan|apply" ;;
     esac
     ;;
@@ -1174,7 +1358,7 @@ case $cmd in
         webapp_file="$HOME/.local/share/applications/hyprazur-webapp-${2:?usage: hyprazur webapp open <id>}.desktop"
         [[ -f $webapp_file ]] || die "no web app called ${2}"
         app2unit "$(basename "$webapp_file")" ;;
-      *) backend webapps "$@" ;;
+      *) backend webapps "${@:-list}" ;;
     esac
     ;;
   bg)
@@ -1193,6 +1377,7 @@ case $cmd in
     esac
     ;;
   settings) settings "$@" ;;
+  island) island "$@" ;;
   term) term "$@" ;;
   dropdown) dropdown ;;
   lock) lock "$@" ;;

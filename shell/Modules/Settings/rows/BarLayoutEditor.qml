@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.Commons
 import qs.Components
 import qs.Services
@@ -26,6 +27,13 @@ Item {
 
   Layout.fillWidth: true
   implicitHeight: col.implicitHeight + 28
+
+  // The island shows it, so the bar doesn't, wherever it is placed (System Settings > Bar > Shown by).
+  function onIsland(id) {
+    const mode = Settings.get("bar.mode")
+    const feature = { media: "media", clock: "clock" }[id]
+    return !!feature && (mode === "island" || mode === "both" && Settings.get("bar.shared." + feature) !== "bar")
+  }
 
   function info(id) { return Modules.modules[id] || { label: id, icon: "?" } }
 
@@ -91,6 +99,7 @@ Item {
     Text {
       Layout.fillWidth: true
       text: editor.hoverId ? "<b>" + editor.info(editor.hoverId).label + ":</b> " + editor.info(editor.hoverId).description
+                             + (editor.onIsland(editor.hoverId) ? " <b>The island shows this now</b>, so it isn't in the bar" + (Island.fixed.length > 0 && Island.fixed.length < Quickshell.screens.length ? " on " + Island.fixed.join(" and ") : "") + "." : "")
                              + (editor.info(editor.hoverId).auto ? " <i>(only shows while it has something to show)</i>" : "")
                            : "Drag modules to arrange them. Hover one to see what it does."
       textFormat: Text.StyledText
@@ -117,7 +126,7 @@ Item {
       anchors.centerIn: parent
       spacing: 6
       Glyph { text: editor.dragId ? editor.info(editor.dragId).icon : ""; size: Theme.fontMd; color: Theme.onAccent }
-      Text { text: editor.dragId ? editor.info(editor.dragId).label : ""; color: Theme.onAccent; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
+      Text { textFormat: Text.PlainText; text: editor.dragId ? editor.info(editor.dragId).label : ""; color: Theme.onAccent; font.family: Theme.fontFamilyUi; font.pixelSize: Theme.fontSm + 1; font.weight: Font.DemiBold }
     }
   }
 
@@ -154,6 +163,7 @@ Item {
       spacing: 6
 
       Text {
+        textFormat: Text.PlainText
         text: zoneBox.title
         color: Theme.foregroundDim
         font.family: Theme.fontFamilyUi
@@ -177,6 +187,7 @@ Item {
         Repeater { model: zoneBox.flowing ? zoneBox.ids : []; Chip { inBar: false } }
       }
       Text {
+        textFormat: Text.PlainText
         visible: zoneBox.ids.length === 0
         text: zoneBox.flowing ? "Every module is in the bar." : "Drop modules here"
         color: Theme.textMuted
@@ -192,11 +203,12 @@ Item {
     readonly property string moduleId: modelData
     property bool inBar: true
     readonly property var meta: editor.info(modelData)
+    readonly property bool away: inBar && editor.onIsland(modelData)
 
     implicitWidth: chipRow.implicitWidth + 16
     height: 30
     radius: Theme.radiusSm + 2
-    opacity: editor.dragId === modelData ? 0.35 : 1
+    opacity: editor.dragId === modelData ? 0.35 : away ? 0.55 : 1
     color: mouse.containsMouse ? Theme.alpha(Theme.foreground, 0.13) : Theme.alpha(Theme.foreground, 0.07)
 
     RowLayout {
@@ -207,12 +219,20 @@ Item {
       spacing: 6
       Glyph { text: chip.meta.icon; size: Theme.fontMd; color: Theme.accent }
       Text {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         text: chip.meta.label
         elide: Text.ElideRight
         color: Theme.foreground
         font.family: Theme.fontFamilyUi
         font.pixelSize: Theme.fontSm + 1
+      }
+      Text {
+        visible: chip.away
+        text: "on the island"
+        color: Theme.textMuted
+        font.family: Theme.fontFamilyUi
+        font.pixelSize: Theme.fontXs + 1
       }
       // × removes from the bar, + adds to the end.
       Rectangle {

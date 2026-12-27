@@ -18,7 +18,7 @@ HoverButton {
   implicitHeight: vertical ? grid.implicitHeight + 10 : (bar ? bar.inner : 28)
   accessibleName: "EAC kernel " + (Kernel.eac ? "enabled" : "disabled")
   active: ask.visible
-  onClicked: { Kernel.refresh(); ask.visible = !ask.visible }
+  onClicked: { Kernel.refresh(); ask.toggle() }
 
   GridLayout {
     id: grid
@@ -35,7 +35,7 @@ HoverButton {
     bar: root.bar
     active: !ask.visible
     title: Kernel.eac ? "EAC: enabled" : Kernel.next ? "EAC: on the next restart" : "EAC: disabled"
-    text: "Kernel " + Kernel.release
+    text: "Kernel " + Markup.plain(Kernel.release)
   }
 
   BarMenu {

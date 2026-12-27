@@ -19,7 +19,7 @@ Rectangle {
   property string filter: ""
   readonly property var shown: filter ? options.filter(o => String(o.label).toLowerCase().includes(filter.toLowerCase())) : options
 
-  function openPopup() { root.filter = ""; popup.open() }
+  function openPopup() { filterField.text = ""; root.filter = ""; popup.open() }
   // Up/Down pick the previous/next option without opening the list.
   function step(d) {
     const i = options.findIndex(o => o.value === value)
@@ -45,6 +45,7 @@ Rectangle {
   Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
   Text {
+    textFormat: Text.PlainText
     id: label
     anchors.left: parent.left
     anchors.leftMargin: 10
@@ -157,6 +158,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
+              textFormat: Text.PlainText
               width: parent.width
               text: item.modelData.label
               elide: Text.ElideRight
@@ -165,6 +167,7 @@ Rectangle {
               font.pixelSize: Theme.fontSm + 1
             }
             Text {
+              textFormat: Text.PlainText
               visible: !!item.modelData.sublabel
               width: parent.width
               text: item.modelData.sublabel || ""

@@ -108,6 +108,7 @@ ColumnLayout {
     icon: "󰀦"
     tint: Theme.orange
     text: Power.error
+    onDismissed: Power.error = ""
   }
 
   SettingsGroup {

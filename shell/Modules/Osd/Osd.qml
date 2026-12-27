@@ -48,7 +48,7 @@ Scope {
   // `hyprazur brightness` reports the new level here (DDC/CI has no change events).
   IpcHandler {
     target: "osd"
-    function brightness(percent: int): void { root.show("󰃠", percent / 100, false) }
+    function brightness(percent: int): void { Brightness.changed(percent); root.show("󰃠", percent / 100, false) }
   }
 
   LazyLoader {

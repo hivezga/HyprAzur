@@ -128,6 +128,7 @@ Rectangle {
           Layout.fillWidth: true
           spacing: 0
           Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: Account.name
             color: Theme.foreground
@@ -182,6 +183,7 @@ Rectangle {
           Layout.fillWidth: true
           spacing: 0
           Text {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: root.themeName ? root.pretty(root.themeName) : "HyprAzur"
             color: Theme.foreground
@@ -255,6 +257,7 @@ Rectangle {
               Layout.fillWidth: true
               spacing: 0
               Text {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: root.searching ? entry.modelData.label : (entry.page.title || "")
                 elide: Text.ElideRight
@@ -264,6 +267,7 @@ Rectangle {
                 font.weight: entry.active ? Font.DemiBold : Font.Normal
               }
               Text {
+                textFormat: Text.PlainText
                 visible: root.searching && entry.modelData.anchor !== ""
                 Layout.fillWidth: true
                 text: (Pages.pages[entry.page.parent] ? Pages.pages[entry.page.parent].title + " › " : "") + (entry.page.title || "")
